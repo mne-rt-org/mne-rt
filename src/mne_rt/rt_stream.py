@@ -135,6 +135,25 @@ def _sleep(seconds: float) -> None:
     time.sleep(seconds / _SPEED)
 
 
+def _wait_until_visible(name: str, source_id: str, timeout: float) -> None:
+    """Wait until a stream can be resolved, at most ``timeout`` seconds.
+
+    LSL's multicast takes a moment to start, and a player to advertise: about
+    a second, often less. A fixed 3 s sleep made every mock connection take 3 s.
+    """
+    from mne_lsl.lsl import resolve_streams
+
+    # Every stream, filtered here: by name and source_id in resolve_streams,
+    # another stream sharing one of them (the player's annotations share its
+    # source_id) can fill the scan and hide this one.
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for info in resolve_streams(timeout=0.2):
+            if info.name == name and info.source_id == source_id:
+                return
+    logger.debug("Stream %r not visible after %.1f s; connecting anyway.", name, timeout)
+
+
 def _session_timing(stream) -> tuple:
     """The ``(now, sleep)`` a session on ``stream`` runs on.
 
@@ -1171,7 +1190,11 @@ class RTStream(ModalityMixin):
                 source_id=self.source_id,
             )
             self._mock_player.start()
-            time.sleep(3.0)  # let LSL multicast initialize on first use and player advertise
+            try:
+                _wait_until_visible(_MOCK_STREAM_NAME, self.source_id, timeout=3.0)
+            except BaseException:  # not left publishing on the network
+                self._stop_mock_player()
+                raise
 
         if stream_name is not None:
             stream = Stream(bufsize=self.bufsize, name=stream_name)
@@ -1188,11 +1211,16 @@ class RTStream(ModalityMixin):
             # ever find a mock player.
             stream = Stream(bufsize=self.bufsize, **_find_signal_stream(timeout))
 
-        stream.connect(
-            acquisition_delay=acquisition_delay,
-            processing_flags=processing_flags,
-            timeout=timeout,
-        )
+        try:
+            stream.connect(
+                acquisition_delay=acquisition_delay,
+                processing_flags=processing_flags,
+                timeout=timeout,
+            )
+        except BaseException:
+            if mock_lsl:  # the player this call started: not left publishing
+                self._stop_mock_player()
+            raise
         # Recorded because StreamLSL does not expose the flags it connected
         # with, and connect_marker_stream needs to know whether the two streams
         # share a clock.
@@ -3505,6 +3533,10 @@ class RTStream(ModalityMixin):
         """
         self._teardown_session_streams()
         self._teardown_marker_stream(announce=announce)
+        self._stop_mock_player()
+
+    def _stop_mock_player(self) -> None:
+        """Stop the mock LSL player, if one is running."""
         if getattr(self, "_mock_player", None) is not None:
             try:
                 self._mock_player.stop()

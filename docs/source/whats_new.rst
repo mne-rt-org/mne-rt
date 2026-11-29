@@ -17,6 +17,9 @@ Bug fixes
   :class:`~mne_rt.viz.BrainPlot` on its own, raised ``AttributeError`` while
   sizing its window, as there was no screen to measure yet. It now keeps its
   requested size.
+- :meth:`~mne_rt.RTStream.connect_to_lsl` with ``mock_lsl=True`` (and so
+  ``mne-rt demo``) connects about 2 s sooner: it waits until the mock stream
+  can be found, about a second, rather than a fixed 3 s.
 
 Documentation
 ^^^^^^^^^^^^^

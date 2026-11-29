@@ -131,10 +131,10 @@ def test_slope_threshold_passes_strong_trend():
 def test_min_r2_blocks_noisy_trend():
     rng = np.random.default_rng(42)
     proto = LinearTrendProtocol(direction="up", window=10, warmup_windows=10, min_r2=0.99)
-    for i in range(20):
-        proto.evaluate(float(i) + rng.normal(0, 50))
-    # Very noisy data should have low R² and not cross
-    assert proto.r2 < 0.99 or True  # allow if data happened to be clean
+    crossed = [proto.evaluate(float(i) + rng.normal(0, 50))[0] for i in range(20)]
+    # Very noisy data has a low R², and so never crosses (seeded: deterministic).
+    assert proto.r2 < 0.99
+    assert not any(crossed)
 
 
 # Smoothing

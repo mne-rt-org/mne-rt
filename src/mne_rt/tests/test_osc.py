@@ -64,8 +64,8 @@ def test_osc_not_installed(monkeypatch):
     importlib.reload(_osc_mod)
 
     try:
-        _osc_mod.OSCSender(host="127.0.0.1", port=9001)
-    except ImportError:
-        pass  # expected
+        # It passed whether or not this raised: `except ImportError: pass`.
+        with pytest.raises(ImportError):
+            _osc_mod.OSCSender(host="127.0.0.1", port=9001)
     finally:
         importlib.reload(_osc_mod)  # restore

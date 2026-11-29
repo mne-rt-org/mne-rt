@@ -36,48 +36,34 @@ def _make_chunk():
 
 
 def test_fit(denoiser):
+    """One fit: its bands, their frequencies and time constants, and filters."""
     denoiser.fit(_make_baseline())
     assert denoiser.n_bands == 4  # wavelet_level=3 -> 4 bands
     assert len(denoiser.eigenvalues) == denoiser.n_bands
     for eigvals in denoiser.eigenvalues:
         assert len(eigvals) == N_CH
 
-
-def test_band_frequencies_cover_spectrum(denoiser):
-    denoiser.fit(_make_baseline())
     freqs = denoiser.band_frequencies
     assert len(freqs) == denoiser.n_bands
     assert freqs[0][1] == pytest.approx(SFREQ / 2)  # finest band upper edge
     assert freqs[-1][0] == 0.0  # coarsest band is a lowpass
 
-
-def test_time_constants_scale_with_band(denoiser):
-    """Lower-frequency (coarser) bands should have longer time constants."""
-    denoiser.fit(_make_baseline())
+    # Lower-frequency (coarser) bands have longer time constants: band 0 is the
+    # finest/highest frequency, the last the coarsest/lowest.
     taus = denoiser.band_time_constants
     assert len(taus) == denoiser.n_bands
-    # band 0 is finest/highest frequency, last band is coarsest/lowest frequency
     assert taus[0] < taus[-1]
 
-
-def test_spatial_filters_and_patterns_shape(denoiser):
-    denoiser.fit(_make_baseline())
     for W, A in zip(denoiser.spatial_filters, denoiser.activation_patterns):
         assert W.shape == (N_CH, N_CH)
         assert A.shape == (N_CH, N_CH)
 
 
-def test_update_and_denoise_shape(denoiser):
+def test_update_and_denoise_keeps_the_chunk_shape(denoiser):
     denoiser.fit(_make_baseline())
     chunk = _make_chunk()
-    cleaned = denoiser.update_and_denoise(chunk)
-    assert cleaned.shape == chunk.shape
-
-
-def test_update_and_denoise_with_template(denoiser):
-    denoiser.fit(_make_baseline())
+    assert denoiser.update_and_denoise(chunk).shape == chunk.shape
     template = denoiser.activation_patterns[0][:, 0]
-    chunk = _make_chunk()
     cleaned = denoiser.update_and_denoise(chunk, template_map=template, threshold=0.0)
     assert cleaned.shape == chunk.shape
 
@@ -394,9 +380,23 @@ def test_dynamic_cutoff_uses_baseline_sensitivity(denoiser):
     assert band["threshold"] == baseline_threshold
 
 
-@pytest.mark.parametrize("sfreq, radius", [(200, 127), (256, 127), (500, 255)])
-@pytest.mark.parametrize("cycles", [2, 4, 6])
-@pytest.mark.parametrize("mode", ["lowcut", "none"])
+# Every sampling rate with every cycle count, each meeting both prefilter
+# modes: the delay depends on the rate and the mode, the time constant on the
+# rate and the cycles. The full 18-case cross added nothing for twice the time.
+@pytest.mark.parametrize(
+    "sfreq, radius, cycles, mode",
+    [
+        (200, 127, 2, "lowcut"),
+        (200, 127, 4, "none"),
+        (200, 127, 6, "lowcut"),
+        (256, 127, 2, "none"),
+        (256, 127, 4, "lowcut"),
+        (256, 127, 6, "none"),
+        (500, 255, 2, "lowcut"),
+        (500, 255, 4, "none"),
+        (500, 255, 6, "lowcut"),  # the largest delay and longest time constant
+    ],
+)
 def test_shortened_haar_delay_and_epochs(sfreq, radius, cycles, mode):
     from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
 

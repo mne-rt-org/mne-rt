@@ -67,8 +67,6 @@ class TestWeightedSumCombiner:
 
     def test_negative_weight(self):
         c = WeightedSumCombiner(weights={"a": 1.0, "b": -1.0})
-        result = c.combine({"a": 3.0, "b": 1.0})
-        assert math.isclose(result, (3.0 - 1.0) / 0.0) if False else True
         # Σwᵢ = 0 when weights cancel — check that we don't crash
         # (a=1, b=-1 → total_weight = 0 → warn + return 0)
         with pytest.warns(RuntimeWarning):
