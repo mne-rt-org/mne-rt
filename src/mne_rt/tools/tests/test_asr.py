@@ -3,10 +3,19 @@
 import numpy as np
 import pytest
 
-RNG = np.random.default_rng(42)
+_SEED = 42
+RNG = np.random.default_rng(_SEED)
 N_CH = 16
 SFREQ = 256.0
 N_T = int(SFREQ * 4)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
 
 
 @pytest.fixture()
@@ -22,25 +31,19 @@ def asr():
 # Constructor validation
 
 
-def test_invalid_cutoff():
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"cutoff": -1}, id="cutoff"),
+        pytest.param({"max_dropout_fraction": 1.1}, id="dropout_fraction"),
+        pytest.param({"window_overlap": 1.0}, id="window_overlap"),
+    ],
+)
+def test_invalid_arguments_raise(kwargs):
     from mne_rt.tools import ASRDenoiser
 
     with pytest.raises(ValueError):
-        ASRDenoiser(cutoff=-1)
-
-
-def test_invalid_dropout_fraction():
-    from mne_rt.tools import ASRDenoiser
-
-    with pytest.raises(ValueError):
-        ASRDenoiser(max_dropout_fraction=1.1)
-
-
-def test_invalid_window_overlap():
-    from mne_rt.tools import ASRDenoiser
-
-    with pytest.raises(ValueError):
-        ASRDenoiser(window_overlap=1.0)
+        ASRDenoiser(**kwargs)
 
 
 # Fit

@@ -18,21 +18,18 @@ class TestRLProtocol:
         assert p.n_evaluated == 0
         assert p.n_explored == 0
 
-    def test_invalid_direction(self):
-        with pytest.raises(ValueError, match="direction"):
-            RLProtocol(direction="sideways")
-
-    def test_invalid_lr(self):
-        with pytest.raises(ValueError, match="lr"):
-            RLProtocol(lr=0.0)
-
-    def test_invalid_target_hit_rate(self):
-        with pytest.raises(ValueError, match="target_hit_rate"):
-            RLProtocol(target_hit_rate=1.5)
-
-    def test_invalid_epsilon(self):
-        with pytest.raises(ValueError, match="epsilon"):
-            RLProtocol(epsilon=1.5)
+    @pytest.mark.parametrize(
+        "kwargs, match",
+        [
+            pytest.param({"direction": "sideways"}, "direction", id="direction"),
+            pytest.param({"lr": 0.0}, "lr", id="lr"),
+            pytest.param({"target_hit_rate": 1.5}, "target_hit_rate", id="target_hit_rate"),
+            pytest.param({"epsilon": 1.5}, "epsilon", id="epsilon"),
+        ],
+    )
+    def test_invalid_arguments_raise(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            RLProtocol(**kwargs)
 
     def test_warmup_returns_no_reward(self):
         p = RLProtocol(warmup_windows=10, epsilon=0.0)

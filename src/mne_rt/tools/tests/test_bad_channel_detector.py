@@ -3,10 +3,19 @@
 import numpy as np
 import pytest
 
-RNG = np.random.default_rng(42)
+_SEED = 42
+RNG = np.random.default_rng(_SEED)
 SFREQ = 256.0
 N_CH = 8
 N_SAMPLES = 512  # 2-second window at 256 Hz
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
 
 
 # Fixtures
@@ -39,25 +48,19 @@ def clean_data():
 # Constructor validation
 
 
-def test_invalid_method(fake_info):
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"method": "invalid_criterion"}, id="method"),
+        pytest.param({"flat_threshold": -1e-8}, id="flat_threshold"),
+        pytest.param({"min_bad_frac": 0.0}, id="min_bad_frac"),
+    ],
+)
+def test_invalid_arguments_raise(fake_info, kwargs):
     from mne_rt.tools import BadChannelDetector
 
     with pytest.raises(ValueError):
-        BadChannelDetector(fake_info, method="invalid_criterion")
-
-
-def test_invalid_flat_threshold(fake_info):
-    from mne_rt.tools import BadChannelDetector
-
-    with pytest.raises(ValueError):
-        BadChannelDetector(fake_info, flat_threshold=-1e-8)
-
-
-def test_invalid_min_bad_frac(fake_info):
-    from mne_rt.tools import BadChannelDetector
-
-    with pytest.raises(ValueError):
-        BadChannelDetector(fake_info, min_bad_frac=0.0)
+        BadChannelDetector(fake_info, **kwargs)
 
 
 def test_method_all(fake_info):

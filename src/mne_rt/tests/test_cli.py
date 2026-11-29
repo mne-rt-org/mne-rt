@@ -5,6 +5,12 @@ import pytest
 from mne_rt.cli import _build_parser, _build_protocol_from_args
 from mne_rt.protocols import ThresholdProtocol, ZScoreProtocol
 
+# The arguments a session needs, under both subcommands that run one.
+_SESSION = {
+    "demo": ["demo"],
+    "run": ["run", "--subject", "sub01", "--subjects-dir", "/tmp", "--duration", "60"],
+}
+
 
 @pytest.fixture()
 def parser():
@@ -87,8 +93,9 @@ def test_demo_decode_custom(parser):
     assert args.no_save is True
 
 
-def test_demo_protocol_defaults(parser):
-    args = parser.parse_args(["demo"])
+@pytest.mark.parametrize("command", list(_SESSION))
+def test_protocol_defaults(parser, command):
+    args = parser.parse_args(_SESSION[command])
     assert args.protocol is None
     assert not hasattr(args, "threshold")
     assert args.threshold_direction == "up"
@@ -97,27 +104,22 @@ def test_demo_protocol_defaults(parser):
     assert not hasattr(args, "zscore_min_std")
 
 
-def test_demo_protocol_threshold_custom(parser):
+@pytest.mark.parametrize("command", list(_SESSION))
+def test_protocol_threshold_custom(parser, command):
     args = parser.parse_args(
-        [
-            "demo",
-            "--protocol",
-            "threshold",
-            "--threshold",
-            "0.5",
-            "--threshold-direction",
-            "down",
-        ]
+        _SESSION[command]
+        + ["--protocol", "threshold", "--threshold", "0.5", "--threshold-direction", "down"]
     )
     assert args.protocol == "threshold"
     assert args.threshold == 0.5
     assert args.threshold_direction == "down"
 
 
-def test_demo_protocol_zscore_custom(parser):
+@pytest.mark.parametrize("command", list(_SESSION))
+def test_protocol_zscore_custom(parser, command):
     args = parser.parse_args(
-        [
-            "demo",
+        _SESSION[command]
+        + [
             "--protocol",
             "zscore",
             "--zscore-threshold",
@@ -137,14 +139,28 @@ def test_demo_protocol_zscore_custom(parser):
     assert args.threshold_direction == "down"
 
 
-def test_demo_invalid_protocol_raises(parser):
+@pytest.mark.parametrize(
+    "argv",
+    [
+        pytest.param(_SESSION["demo"] + ["--protocol", "staircase"], id="demo_invalid_protocol"),
+        pytest.param(
+            _SESSION["demo"] + ["--threshold-direction", "sideways"], id="demo_invalid_direction"
+        ),
+        pytest.param(_SESSION["demo"] + ["--surf", "banana"], id="demo_invalid_surf"),
+        pytest.param(["baseline", "--subjects-dir", "/tmp"], id="baseline_missing_subject"),
+        pytest.param(
+            ["run", "--subject", "sub01", "--subjects-dir", "/tmp"], id="run_missing_duration"
+        ),
+        pytest.param(_SESSION["run"] + ["--protocol", "staircase"], id="run_invalid_protocol"),
+        pytest.param(
+            _SESSION["run"] + ["--threshold-direction", "sideways"], id="run_invalid_direction"
+        ),
+    ],
+)
+def test_invalid_arguments_exit(parser, argv):
+    """argparse rejects them, exiting with its usage message."""
     with pytest.raises(SystemExit):
-        parser.parse_args(["demo", "--protocol", "staircase"])
-
-
-def test_demo_invalid_threshold_direction_raises(parser):
-    with pytest.raises(SystemExit):
-        parser.parse_args(["demo", "--threshold-direction", "sideways"])
+        parser.parse_args(argv)
 
 
 def test_baseline_required_args(parser):
@@ -164,11 +180,6 @@ def test_baseline_required_args(parser):
     assert args.mock is False
 
 
-def test_baseline_missing_subject_raises(parser):
-    with pytest.raises(SystemExit):
-        parser.parse_args(["baseline", "--subjects-dir", "/tmp"])
-
-
 def test_run_required_args(parser):
     args = parser.parse_args(
         [
@@ -183,19 +194,6 @@ def test_run_required_args(parser):
     )
     assert args.command == "run"
     assert args.duration == 300.0
-
-
-def test_run_missing_duration_raises(parser):
-    with pytest.raises(SystemExit):
-        parser.parse_args(
-            [
-                "run",
-                "--subject",
-                "sub01",
-                "--subjects-dir",
-                "/tmp",
-            ]
-        )
 
 
 def test_run_osc_args(parser):
@@ -237,109 +235,6 @@ def test_run_artifact_correction(parser):
             ]
         )
         assert args.artifact_correction == method
-
-
-def test_run_protocol_defaults(parser):
-    args = parser.parse_args(
-        [
-            "run",
-            "--subject",
-            "sub01",
-            "--subjects-dir",
-            "/tmp",
-            "--duration",
-            "60",
-        ]
-    )
-    assert args.protocol is None
-    assert not hasattr(args, "threshold")
-    assert args.threshold_direction == "up"
-    assert not hasattr(args, "zscore_threshold")
-    assert not hasattr(args, "zscore_warmup")
-    assert not hasattr(args, "zscore_min_std")
-
-
-def test_run_protocol_threshold_custom(parser):
-    args = parser.parse_args(
-        [
-            "run",
-            "--subject",
-            "sub01",
-            "--subjects-dir",
-            "/tmp",
-            "--duration",
-            "60",
-            "--protocol",
-            "threshold",
-            "--threshold",
-            "0.5",
-            "--threshold-direction",
-            "down",
-        ]
-    )
-    assert args.protocol == "threshold"
-    assert args.threshold == 0.5
-    assert args.threshold_direction == "down"
-
-
-def test_run_protocol_zscore_custom(parser):
-    args = parser.parse_args(
-        [
-            "run",
-            "--subject",
-            "sub01",
-            "--subjects-dir",
-            "/tmp",
-            "--duration",
-            "60",
-            "--protocol",
-            "zscore",
-            "--zscore-threshold",
-            "1.5",
-            "--zscore-warmup",
-            "10",
-            "--zscore-min-std",
-            "1e-15",
-        ]
-    )
-    assert args.protocol == "zscore"
-    assert args.zscore_threshold == 1.5
-    assert args.zscore_warmup == 10
-    assert args.zscore_min_std == 1e-15
-
-
-def test_run_invalid_protocol_raises(parser):
-    with pytest.raises(SystemExit):
-        parser.parse_args(
-            [
-                "run",
-                "--subject",
-                "sub01",
-                "--subjects-dir",
-                "/tmp",
-                "--duration",
-                "60",
-                "--protocol",
-                "staircase",
-            ]
-        )
-
-
-def test_run_invalid_threshold_direction_raises(parser):
-    with pytest.raises(SystemExit):
-        parser.parse_args(
-            [
-                "run",
-                "--subject",
-                "sub01",
-                "--subjects-dir",
-                "/tmp",
-                "--duration",
-                "60",
-                "--threshold-direction",
-                "sideways",
-            ]
-        )
 
 
 def test_build_protocol_from_args_none(parser):
@@ -423,11 +318,6 @@ def test_surf_choices(parser):
     for surf in ("inflated", "pial", "white", "sphere"):
         args = parser.parse_args(["demo", "--surf", surf])
         assert args.surf == surf
-
-
-def test_invalid_surf_raises(parser):
-    with pytest.raises(SystemExit):
-        parser.parse_args(["demo", "--surf", "banana"])
 
 
 def test_epoch_windows_are_shown_then_tiled(monkeypatch):

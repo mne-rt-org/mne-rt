@@ -3,10 +3,19 @@
 import numpy as np
 import pytest
 
-RNG = np.random.default_rng(7)
+_SEED = 7
+RNG = np.random.default_rng(_SEED)
 N_CH = 16
 SFREQ = 256.0
 N_T = int(SFREQ * 4)  # 4-second segment
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
 
 
 @pytest.fixture()

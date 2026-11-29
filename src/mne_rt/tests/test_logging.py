@@ -25,39 +25,25 @@ def test_set_log_level_none_is_noop():
     assert logger.level == logging.WARNING
 
 
-def test_set_log_level_true_is_info():
-    set_log_level(True)
-    assert logger.level == logging.INFO
-
-
-def test_set_log_level_false_is_warning():
-    set_log_level(False)
-    assert logger.level == logging.WARNING
-
-
 @pytest.mark.parametrize(
-    "name,expected",
+    "value, expected",
     [
         ("DEBUG", logging.DEBUG),
         ("INFO", logging.INFO),
         ("WARNING", logging.WARNING),
         ("ERROR", logging.ERROR),
         ("CRITICAL", logging.CRITICAL),
+        ("debug", logging.DEBUG),  # any case
+        (True, logging.INFO),
+        (False, logging.WARNING),
+        (logging.ERROR, logging.ERROR),  # an int level
     ],
 )
-def test_set_log_level_string_levels(name, expected):
-    set_log_level(name)
+def test_set_log_level_levels(value, expected):
+    # From another level: the logger starts at WARNING, so a no-op would pass.
+    logger.setLevel(logging.ERROR if expected != logging.ERROR else logging.DEBUG)
+    set_log_level(value)
     assert logger.level == expected
-
-
-def test_set_log_level_lowercase_string():
-    set_log_level("debug")
-    assert logger.level == logging.DEBUG
-
-
-def test_set_log_level_int():
-    set_log_level(logging.ERROR)
-    assert logger.level == logging.ERROR
 
 
 def test_set_log_level_invalid_raises():

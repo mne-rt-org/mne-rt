@@ -543,14 +543,26 @@ def test_resolve_n_cycles_rejects_wavelet_longer_than_window():
         resolve_n_cycles(np.array([4.0, 8.0]), 5, winsize=1.0)
 
 
-def test_resolve_n_cycles_error_names_the_offending_frequency():
-    with pytest.raises(ValueError, match="4 Hz"):
-        resolve_n_cycles(np.array([4.0, 20.0]), 5, winsize=1.0)
-
-
-def test_resolve_n_cycles_rejects_unknown_string():
-    with pytest.raises(ValueError, match="'auto'"):
-        resolve_n_cycles(np.array([10.0]), "sensible", winsize=2.0)
+@pytest.mark.parametrize(
+    "args, kwargs, match",
+    [
+        pytest.param(
+            (np.array([4.0, 20.0]), 5),
+            {"winsize": 1.0},
+            "4 Hz",
+            id="offending_frequency",
+        ),
+        pytest.param(
+            (np.array([10.0]), "sensible"),
+            {"winsize": 2.0},
+            "'auto'",
+            id="unknown_string",
+        ),
+    ],
+)
+def test_invalid_arguments_raise(args, kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        resolve_n_cycles(*args, **kwargs)
 
 
 def test_resolve_n_cycles_matches_upstream_constraint():

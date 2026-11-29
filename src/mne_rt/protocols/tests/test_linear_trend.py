@@ -8,34 +8,20 @@ from mne_rt.protocols import LinearTrendProtocol
 # Constructor validation
 
 
-def test_invalid_direction():
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"direction": "sideways"}, id="direction"),
+        pytest.param({"window": 2}, id="window_too_small"),
+        pytest.param({"slope_threshold": -0.1}, id="slope_threshold_negative"),
+        pytest.param({"min_r2": 1.5}, id="min_r2_out_of_range"),
+        pytest.param({"smoothing": 1.0}, id="smoothing_out_of_range"),
+        pytest.param({"window": 10, "warmup_windows": 5}, id="warmup_less_than_window"),
+    ],
+)
+def test_invalid_arguments_raise(kwargs):
     with pytest.raises(ValueError):
-        LinearTrendProtocol(direction="sideways")
-
-
-def test_invalid_window_too_small():
-    with pytest.raises(ValueError):
-        LinearTrendProtocol(window=2)
-
-
-def test_invalid_slope_threshold_negative():
-    with pytest.raises(ValueError):
-        LinearTrendProtocol(slope_threshold=-0.1)
-
-
-def test_invalid_min_r2_out_of_range():
-    with pytest.raises(ValueError):
-        LinearTrendProtocol(min_r2=1.5)
-
-
-def test_invalid_smoothing_out_of_range():
-    with pytest.raises(ValueError):
-        LinearTrendProtocol(smoothing=1.0)
-
-
-def test_invalid_warmup_less_than_window():
-    with pytest.raises(ValueError):
-        LinearTrendProtocol(window=10, warmup_windows=5)
+        LinearTrendProtocol(**kwargs)
 
 
 # Default constructor

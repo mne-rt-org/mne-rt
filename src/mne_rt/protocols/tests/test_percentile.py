@@ -8,29 +8,19 @@ from mne_rt.protocols import PercentileProtocol
 # Constructor validation
 
 
-def test_invalid_percentile_zero():
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"percentile": 0.0}, id="percentile_zero"),
+        pytest.param({"percentile": 100.0}, id="percentile_hundred"),
+        pytest.param({"direction": "sideways"}, id="direction"),
+        pytest.param({"history_len": 1}, id="history_len"),
+        pytest.param({"smoothing": 1.0}, id="smoothing"),
+    ],
+)
+def test_invalid_arguments_raise(kwargs):
     with pytest.raises(ValueError):
-        PercentileProtocol(percentile=0.0)
-
-
-def test_invalid_percentile_hundred():
-    with pytest.raises(ValueError):
-        PercentileProtocol(percentile=100.0)
-
-
-def test_invalid_direction():
-    with pytest.raises(ValueError):
-        PercentileProtocol(direction="sideways")
-
-
-def test_invalid_history_len():
-    with pytest.raises(ValueError):
-        PercentileProtocol(history_len=1)
-
-
-def test_invalid_smoothing():
-    with pytest.raises(ValueError):
-        PercentileProtocol(smoothing=1.0)
+        PercentileProtocol(**kwargs)
 
 
 # Default constructor

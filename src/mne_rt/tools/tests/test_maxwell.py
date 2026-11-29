@@ -3,7 +3,17 @@
 import numpy as np
 import pytest
 
-RNG = np.random.default_rng(0)
+_SEED = 0
+RNG = np.random.default_rng(_SEED)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
+
 
 # `meg_info` fixture is shared via conftest.py
 
@@ -11,25 +21,19 @@ RNG = np.random.default_rng(0)
 # Group A — interface tests (no MEG data needed)
 
 
-def test_invalid_int_order():
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"int_order": 0}, id="int_order"),
+        pytest.param({"ext_order": -1}, id="ext_order"),
+        pytest.param({"st_correlation": 1.5}, id="st_correlation"),
+    ],
+)
+def test_invalid_arguments_raise(kwargs):
     from mne_rt.tools import RTMaxwellFilter
 
     with pytest.raises(ValueError):
-        RTMaxwellFilter(int_order=0)
-
-
-def test_invalid_ext_order():
-    from mne_rt.tools import RTMaxwellFilter
-
-    with pytest.raises(ValueError):
-        RTMaxwellFilter(ext_order=-1)
-
-
-def test_invalid_st_correlation():
-    from mne_rt.tools import RTMaxwellFilter
-
-    with pytest.raises(ValueError):
-        RTMaxwellFilter(st_correlation=1.5)
+        RTMaxwellFilter(**kwargs)
 
 
 def test_mode_sss():
