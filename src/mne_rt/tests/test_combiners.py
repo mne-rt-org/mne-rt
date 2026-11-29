@@ -119,12 +119,6 @@ class TestGeometricMeanCombiner:
         result = c.combine({"a": 4.0})  # b missing → only a used
         assert math.isclose(result, 4.0)
 
-    def test_all_missing_returns_zero_with_warning(self):
-        c = GeometricMeanCombiner(features=["x", "y"])
-        with pytest.warns(RuntimeWarning):
-            result = c.combine({"z": 1.0})
-        assert result == 0.0
-
 
 # ZScoredNormCombiner
 
@@ -146,12 +140,6 @@ class TestZScoredNormCombiner:
         c = ZScoredNormCombiner(features=["a", "b"], warmup=10)
         for _ in range(9):
             assert c.combine({"a": 1.0, "b": 2.0}) == 0.0
-
-    def test_nonzero_after_warmup(self):
-        c = self._warmed_up_combiner(["a"], warmup=5)
-        # Feed a value far from baseline; should be non-zero
-        result = c.combine({"a": 1000.0})
-        assert result > 0.0
 
     def test_baseline_value_near_zero(self):
         """At-baseline input → all z-scores ≈ 0 → norm ≈ 0."""

@@ -35,35 +35,19 @@ def _sine_data(freq_hz, sfreq=SFREQ, n_samples=N_SAMPLES, n_channels=N_CHANNELS,
     return np.tile(signal, (n_channels, 1))
 
 
-# Phase is in [-π, π]
+# Phase is in [-π, π], amplitude non-negative, both floats
 
 
-def test_phase_range_random():
-    rng = np.random.default_rng(0)
-    data = rng.standard_normal((N_CHANNELS, N_SAMPLES))
-    phase, _ = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0))
+@pytest.mark.parametrize("signal", ["random", "sine"])
+def test_phase_and_amplitude_ranges(signal):
+    if signal == "random":
+        data = np.random.default_rng(0).standard_normal((N_CHANNELS, N_SAMPLES))
+    else:
+        data = _sine_data(10.0)
+    phase, amplitude = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0))
+    assert isinstance(phase, float)
+    assert isinstance(amplitude, float)
     assert -math.pi <= phase <= math.pi
-
-
-def test_phase_range_pure_sine():
-    data = _sine_data(10.0)
-    phase, _ = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0))
-    assert -math.pi <= phase <= math.pi
-
-
-# Amplitude is non-negative
-
-
-def test_amplitude_non_negative_random():
-    rng = np.random.default_rng(1)
-    data = rng.standard_normal((N_CHANNELS, N_SAMPLES))
-    _, amplitude = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0))
-    assert amplitude >= 0.0
-
-
-def test_amplitude_non_negative_sine():
-    data = _sine_data(10.0)
-    _, amplitude = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0))
     assert amplitude >= 0.0
 
 
@@ -121,16 +105,6 @@ def test_channel_indices_none_uses_all():
     )
     assert phase_none == pytest.approx(phase_all, abs=1e-10)
     assert amp_none == pytest.approx(amp_all, abs=1e-10)
-
-
-# Return types
-
-
-def test_return_types():
-    data = _sine_data(10.0)
-    phase, amp = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0))
-    assert isinstance(phase, float)
-    assert isinstance(amp, float)
 
 
 # timed
@@ -361,10 +335,6 @@ def test_compute_fft_shapes():
     assert fft_window.shape == (256,)
     assert len(freq_band) == len(freq_band_idxs)
     assert np.all(frequencies[freq_band_idxs] == freq_band)
-
-
-def test_compute_fft_freq_band_within_range():
-    _, freq_band, _, _ = compute_fft(sfreq=256.0, winsize=1.0, freq_range=(8.0, 13.0))
     assert np.all(freq_band >= 8.0) and np.all(freq_band <= 13.0)
 
 
@@ -397,13 +367,7 @@ def test_remove_blinks_lms_shape_preserved():
     data = rng.standard_normal((6, 500))
     cleaned = remove_blinks_lms(data, ref_ch_idx=0)
     assert cleaned.shape == data.shape
-
-
-def test_remove_blinks_lms_reference_channel_unchanged():
-    rng = np.random.default_rng(0)
-    data = rng.standard_normal((6, 500))
-    cleaned = remove_blinks_lms(data, ref_ch_idx=0)
-    np.testing.assert_array_equal(cleaned[0], data[0])
+    np.testing.assert_array_equal(cleaned[0], data[0])  # the reference, unchanged
 
 
 def test_remove_blinks_lms_attenuates_correlated_artifact():
@@ -425,45 +389,27 @@ def test_remove_blinks_lms_attenuates_correlated_artifact():
 
 
 def test_weight_to_degree_map_shapes():
+    """With all edge weights = 1, every node's degree equals n_nodes - 1 (a
+    fully-connected unweighted graph); the adjoint maps back to the edges."""
     n_nodes = 5
     n_edges = n_nodes * (n_nodes - 1) // 2
     k, kt = weight_to_degree_map(n_nodes)
-    w = np.ones(n_edges)
-    d = k(w)
-    assert d.shape == (n_nodes,)
-    w_back = kt(d)
-    assert w_back.shape == (n_edges,)
-
-
-def test_weight_to_degree_map_unit_weights_give_complete_graph_degree():
-    """With all edge weights = 1, every node's degree equals n_nodes - 1
-    (a fully-connected unweighted graph)."""
-    n_nodes = 4
-    n_edges = n_nodes * (n_nodes - 1) // 2
-    k, _ = weight_to_degree_map(n_nodes)
     d = k(np.ones(n_edges))
+    assert d.shape == (n_nodes,)
     np.testing.assert_allclose(d, np.full(n_nodes, n_nodes - 1))
+    assert kt(d).shape == (n_edges,)
 
 
 # log_degree_barrier (2-node analytic fast path — no pyunlocbox needed)
 
 
 def test_log_degree_barrier_two_node_shape():
+    """A symmetric, non-negative 2 x 2 adjacency with a zero diagonal."""
     signals = np.array([[0.0, 1.0, 2.0], [1.0, 1.0, 1.0]])
     mat = log_degree_barrier(signals, dist_type="euclidean", alpha=1.0, beta=0.1)
     assert mat.shape == (2, 2)
-
-
-def test_log_degree_barrier_two_node_symmetric_zero_diagonal():
-    signals = np.array([[0.0, 1.0, 2.0], [1.0, 1.0, 1.0]])
-    mat = log_degree_barrier(signals, dist_type="euclidean", alpha=1.0, beta=0.1)
     assert mat[0, 0] == 0.0 and mat[1, 1] == 0.0
     assert mat[0, 1] == pytest.approx(mat[1, 0])
-
-
-def test_log_degree_barrier_two_node_nonnegative():
-    signals = np.array([[0.0, 1.0, 2.0], [1.0, 1.0, 1.0]])
-    mat = log_degree_barrier(signals, dist_type="euclidean", alpha=1.0, beta=0.1)
     assert np.all(mat >= 0.0)
 
 
@@ -491,59 +437,17 @@ def _lagged_pair(seed=3, sfreq=500.0, n_times=2000, phase=0.9):
     )[np.newaxis]
 
 
-def test_cohy_imag_agrees_with_native_imcoh_when_available():
-    """Cross-check the remap against native ``imcoh`` where the version has it.
-
-    ``spectral_connectivity_time`` gained ``imcoh`` in mne-connectivity 0.9;
-    before that it raised ``KeyError``. We request ``cohy`` and take the
-    imaginary part on every version, so results do not silently change with the
-    resolved dependency. This test asserts the two agree where both exist, and
-    otherwise documents the gap the remap works around.
-    """
-    mne_connectivity = pytest.importorskip("mne_connectivity")
-    data = _lagged_pair()
-    indices = (np.array([0]), np.array([1]))
-    kwargs = dict(
-        freqs=np.linspace(8, 13, 6),
-        indices=indices,
-        sfreq=500.0,
-        fmin=8,
-        fmax=13,
-        faverage=True,
-        mode="cwt_morlet",
-        n_cycles=5,
-        average=False,
-        verbose=False,
-    )
-
-    remapped = float(
-        np.imag(
-            np.asarray(
-                mne_connectivity.spectral_connectivity_time(
-                    data, method="cohy", **kwargs
-                ).get_data()
-            ).ravel()[0]
-        )
-    )
-
-    try:
-        native = np.asarray(
-            mne_connectivity.spectral_connectivity_time(data, method="imcoh", **kwargs).get_data()
-        ).ravel()[0]
-    except KeyError:
-        # mne-connectivity < 0.9 — exactly the gap resolve_connectivity_method
-        # exists for. The remap must still produce a usable, non-trivial value.
-        assert abs(remapped) > 1e-6
-        return
-
-    np.testing.assert_allclose(remapped, float(np.real(native)), atol=1e-9)
-
-
 def test_cohy_imag_matches_epochs_imcoh():
     """imag(cohy) is imcoh by definition — check against the epochs implementation.
 
     ``spectral_connectivity_epochs`` has had ``imcoh`` all along, so this holds
     on every supported mne-connectivity version.
+
+    And against native ``imcoh`` where the version has it:
+    ``spectral_connectivity_time`` gained ``imcoh`` in mne-connectivity 0.9;
+    before that it raised ``KeyError``. We request ``cohy`` and take the
+    imaginary part on every version, so results do not silently change with the
+    resolved dependency.
     """
     mne_connectivity = pytest.importorskip("mne_connectivity")
     sfreq = 500.0
@@ -584,6 +488,30 @@ def test_cohy_imag_matches_epochs_imcoh():
     # Different internal normalisations, but they must agree in sign and scale.
     assert np.sign(got) == np.sign(expected)
     assert abs(got - expected) < 0.1
+
+    try:
+        native = np.asarray(
+            mne_connectivity.spectral_connectivity_time(
+                data,
+                freqs=np.linspace(8, 13, 6),
+                indices=indices,
+                sfreq=sfreq,
+                fmin=8,
+                fmax=13,
+                faverage=True,
+                mode="cwt_morlet",
+                method="imcoh",
+                n_cycles=5,
+                average=False,
+                verbose=False,
+            ).get_data()
+        ).ravel()[0]
+    except KeyError:
+        # mne-connectivity < 0.9 — exactly the gap resolve_connectivity_method
+        # exists for. The remap must still produce a usable, non-trivial value.
+        assert abs(got) > 1e-6
+    else:
+        np.testing.assert_allclose(got, float(np.real(native)), atol=1e-9)
 
 
 # resolve_n_cycles

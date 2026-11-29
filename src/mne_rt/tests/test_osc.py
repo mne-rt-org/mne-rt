@@ -19,30 +19,11 @@ def test_osc_sender_init():
     assert sender.prefix == "/test"
     assert "127.0.0.1" in sender.target
     assert "9001" in sender.target
+    assert "127.0.0.1" in repr(sender)
+    sender.close()  # does not raise
 
-
-@requires_osc
-def test_osc_sender_repr():
-    from mne_rt.osc import OSCSender
-
-    s = OSCSender(host="127.0.0.1", port=9001)
-    assert "127.0.0.1" in repr(s)
-
-
-@requires_osc
-def test_osc_sender_close():
-    from mne_rt.osc import OSCSender
-
-    s = OSCSender(host="127.0.0.1", port=9001)
-    s.close()  # should not raise
-
-
-@requires_osc
-def test_osc_context_manager():
-    from mne_rt.osc import OSCSender
-
-    with OSCSender(host="127.0.0.1", port=9001) as s:
-        assert s is not None
+    with OSCSender(host="127.0.0.1", port=9001) as s:  # a context manager
+        assert isinstance(s, OSCSender)
 
 
 @pytest.mark.skipif(pythonosc_available, reason="python-osc IS installed")

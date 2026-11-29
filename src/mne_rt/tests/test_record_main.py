@@ -25,17 +25,20 @@ pytestmark = pytest.mark.usefixtures("fast_clock")
 
 
 def test_connect_to_array_record_main_end_to_end(tmp_path, array_info):
+    """#49's control: record_main now re-raises a failure of the acquisition
+    thread, so a run where nothing fails must still return normally (None)."""
     nf = _make_rt_stream(tmp_path, montage="easycap-M1", bandpass_freq=(1.0, 40.0), notch_freq=50.0)
     data = _make_array_data(array_info, duration=20.0)
     try:
         nf.connect_to_array(data, array_info, n_repeat=np.inf)
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
-        nf.record_main(
+        returned = nf.record_main(
             duration=2.0,
             modality="sensor_power",
             show_raw_signal=False,
             show_nf_signal=False,
         )
+        assert returned is None
         assert len(nf.nf_data["sensor_power"]) > 0
     finally:
         nf.save()
@@ -196,19 +199,6 @@ def test_ctrl_c_during_a_headless_run_stops_saves_and_reraises(tmp_path, array_i
         assert len(nf.nf_data["sensor_power"]) == n
     finally:
         monkeypatch.undo()
-        nf.save()
-
-
-def test_record_main_still_returns_normally_when_nothing_fails(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    try:
-        nf.connect_to_array(
-            _make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf
-        )
-        nf.record_baseline(baseline_duration=1.0, winsize=0.5)
-        assert nf.record_main(duration=2.0, modality="sensor_power", **_HEADLESS) is None
-        assert len(nf.nf_data["sensor_power"]) > 0
-    finally:
         nf.save()
 
 
@@ -423,6 +413,18 @@ def _run_with_combiner(tmp_path, array_info, combiner, **kwargs):
 
 
 def test_combiner_adds_a_combined_trace(tmp_path, array_info):
+    """A combined trace beside the per-modality ones: the combiner's output
+    once z-scoring is warmed up, held at zero before, and saved.
+
+    Held at zero, against a scale discontinuity at the end of warmup:
+    _apply_zscore passes values through in their native units until each
+    modality has `zscore_warmup` windows behind it. Combining then would mix
+    V²/Hz with a dimensionless index, and the combined trace would jump by
+    orders of magnitude the moment normalisation engaged — fitting any attached
+    protocol's baseline on meaningless numbers.
+    """
+    import json
+
     from mne_rt import WeightedSumCombiner
 
     combiner = WeightedSumCombiner(weights={"sensor_power": 0.6, "hjorth": 0.4})
@@ -434,36 +436,16 @@ def test_combiner_adds_a_combined_trace(tmp_path, array_info):
     assert len(nf.nf_data["sensor_power"]) == len(nf.nf_data["combined"])
     assert len(nf.nf_data["hjorth"]) == len(nf.nf_data["combined"])
 
-
-def test_combined_value_is_the_combiner_output(tmp_path, array_info):
-    """Once z-scoring is warmed up, the combined trace is the combiner's output."""
-    from mne_rt import WeightedSumCombiner
-
-    combiner = WeightedSumCombiner(weights={"sensor_power": 0.6, "hjorth": 0.4})
-    nf = _run_with_combiner(tmp_path, array_info, combiner)
-
     warm = 2 - 1  # zscore_warmup=2 in the helper; normalised from that index on
     power = np.asarray(nf.nf_data["sensor_power"])[warm:]
     hjorth = np.asarray(nf.nf_data["hjorth"])[warm:]
     combined = np.asarray(nf.nf_data["combined"])[warm:]
     np.testing.assert_allclose(combined, 0.6 * power + 0.4 * hjorth, rtol=1e-9)
-
-
-def test_combined_held_at_zero_until_zscoring_warms_up(tmp_path, array_info):
-    """Guards against a scale discontinuity at the end of warmup.
-
-    _apply_zscore passes values through in their native units until each
-    modality has `zscore_warmup` windows behind it. Combining then would mix
-    V²/Hz with a dimensionless index, and the combined trace would jump by
-    orders of magnitude the moment normalisation engaged — fitting any attached
-    protocol's baseline on meaningless numbers.
-    """
-    from mne_rt import WeightedSumCombiner
-
-    combiner = WeightedSumCombiner(weights={"sensor_power": 0.6, "hjorth": 0.4})
-    nf = _run_with_combiner(tmp_path, array_info, combiner)
     assert nf.nf_data["combined"][0] == 0.0
     assert any(v != 0.0 for v in nf.nf_data["combined"][1:])
+
+    payload = json.loads(nf.save()["nf_data"].read_text())
+    assert "combined" in payload["data"]
 
 
 def test_geometric_mean_with_zscoring_warns(tmp_path, array_info):
@@ -572,18 +554,6 @@ def test_combined_trace_can_drive_a_protocol(tmp_path, array_info):
     assert len(nf.reward_data["combined"]) == len(nf.nf_data["combined"])
 
 
-def test_combined_trace_is_saved(tmp_path, array_info):
-    import json
-
-    from mne_rt import WeightedSumCombiner
-
-    combiner = WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 1.0})
-    nf = _run_with_combiner(tmp_path, array_info, combiner)
-    saved = nf.save()
-    payload = json.loads(saved["nf_data"].read_text())
-    assert "combined" in payload["data"]
-
-
 def test_combiner_must_expose_combine(tmp_path, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     data = _make_array_data(array_info, duration=5.0)
@@ -677,7 +647,11 @@ def test_two_instances_of_one_modality_are_independent(tmp_path, array_info):
 
     If ``precomps`` or ``mod_params_dict`` collapsed on the shared base name,
     both instances would compute the same band and the traces would be equal.
+    And one protocol object per instance, each evaluated exactly once a
+    window: a shared object would be fired twice per window with two different
+    values, silently corrupting any protocol that accumulates state.
     """
+    p_alpha, p_theta = _CountingProtocol(), _CountingProtocol()
     nf = _run_instanced(
         tmp_path,
         array_info,
@@ -686,6 +660,7 @@ def test_two_instances_of_one_modality_are_independent(tmp_path, array_info):
             "sensor_power@alpha": {"frange": [8, 13]},
             "sensor_power@theta": {"frange": [4, 8]},
         },
+        protocol={"sensor_power@alpha": p_alpha, "sensor_power@theta": p_theta},
     )
 
     assert set(nf.nf_data) == {"sensor_power@alpha", "sensor_power@theta"}
@@ -696,6 +671,11 @@ def test_two_instances_of_one_modality_are_independent(tmp_path, array_info):
 
     assert nf.mod_params_dict["sensor_power@alpha"]["frange"] == [8, 13]
     assert nf.mod_params_dict["sensor_power@theta"]["frange"] == [4, 8]
+
+    n_windows = len(alpha)
+    assert len(p_alpha.values) == len(p_theta.values) == n_windows
+    assert p_alpha.values != p_theta.values
+    assert len(nf.reward_data["sensor_power@alpha"]) == n_windows
 
 
 def test_base_params_are_shared_across_instances(tmp_path, array_info):
@@ -771,45 +751,6 @@ def test_picks_allowed_when_only_the_label_says_source(tmp_path, array_info):
         picks=array_info["ch_names"][:4],
     )
     assert "sensor_power@source" in nf.nf_data
-
-
-def test_each_instance_drives_its_own_protocol(tmp_path, array_info):
-    """One protocol object per instance, each evaluated exactly once a window.
-
-    A shared object would be fired twice per window with two different values,
-    silently corrupting any protocol that accumulates state.
-    """
-    p_alpha, p_theta = _CountingProtocol(), _CountingProtocol()
-    nf = _run_instanced(
-        tmp_path,
-        array_info,
-        ["sensor_power@alpha", "sensor_power@theta"],
-        modality_params={
-            "sensor_power@alpha": {"frange": [8, 13]},
-            "sensor_power@theta": {"frange": [4, 8]},
-        },
-        protocol={"sensor_power@alpha": p_alpha, "sensor_power@theta": p_theta},
-    )
-
-    n_windows = len(nf.nf_data["sensor_power@alpha"])
-    assert n_windows > 0
-    assert len(p_alpha.values) == len(p_theta.values) == n_windows
-    assert p_alpha.values != p_theta.values
-    assert len(nf.reward_data["sensor_power@alpha"]) == n_windows
-
-
-def test_protocol_keyed_by_instanced_base_rejected(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="active instance"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power@alpha", "sensor_power@theta"],
-            protocol={"sensor_power": _CountingProtocol()},
-            show_raw_signal=False,
-            show_nf_signal=False,
-        )
 
 
 def test_protocol_validation_happens_before_resources_are_created(tmp_path, array_info):

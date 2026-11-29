@@ -68,20 +68,12 @@ class TestRTDecodeConstruction:
 
 
 class TestRTDecodeFit:
-    def test_fit_returns_self(self, info):
+    def test_fit_returns_self_with_its_classes_and_channels(self, info):
         X, y = _make_calibration_data()
         d = RTDecode(info=info, n_components=2)
+        assert d.n_channels_ is None
         assert d.fit(X, y, verbose=False) is d
-
-    def test_fit_sets_classes(self, info):
-        X, y = _make_calibration_data()
-        d = RTDecode(info=info, n_components=2).fit(X, y, verbose=False)
         np.testing.assert_array_equal(d.classes_, [0, 1])
-
-    def test_fit_sets_n_channels(self, info):
-        X, y = _make_calibration_data()
-        assert RTDecode(info=info, n_components=2).n_channels_ is None
-        d = RTDecode(info=info, n_components=2).fit(X, y, verbose=False)
         assert d.n_channels_ == N_CHANNELS
 
     def test_fit_rejects_non_3d_input(self, info):
@@ -100,15 +92,11 @@ class TestRTDecodeFit:
 
 
 class TestRTDecodeCSP:
-    def test_predict_before_fit_raises(self, info):
+    @pytest.mark.parametrize("method", ["predict", "predict_proba"])
+    def test_predicting_before_fit_raises(self, info, method):
         d = RTDecode(info=info, n_components=2)
         with pytest.raises(RuntimeError, match="fit"):
-            d.predict(_make_window())
-
-    def test_predict_proba_before_fit_raises(self, info):
-        d = RTDecode(info=info, n_components=2)
-        with pytest.raises(RuntimeError, match="fit"):
-            d.predict_proba(_make_window())
+            getattr(d, method)(_make_window())
 
     def test_predict_returns_known_class(self, info):
         X, y = _make_calibration_data()

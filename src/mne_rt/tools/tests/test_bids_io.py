@@ -48,7 +48,11 @@ def nf_data():
 
 
 def test_creates_expected_files(tmp_path, minimal_raw, nf_data):
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="01", session="nf", task="neurofeedback")
+    out = save_as_bids(
+        minimal_raw, nf_data, tmp_path, subject="01", session="nf", task="neurofeedback"
+    )
+    assert isinstance(out, Path)
+    assert out == tmp_path  # the dataset's root
     assert (tmp_path / "dataset_description.json").exists()
     assert (tmp_path / "participants.tsv").exists()
     # Minimal backend: eeg .fif file
@@ -79,18 +83,9 @@ def test_beh_tsv_columns(tmp_path, minimal_raw, nf_data):
     save_as_bids(minimal_raw, nf_data, tmp_path, subject="04", session="nf")
     tsv_path = next(tmp_path.rglob("*_beh.tsv"))
     with open(tsv_path, newline="", encoding="utf-8") as fh:
-        reader = csv.reader(fh, delimiter="\t")
-        header = next(reader)
-    assert set(header) == {"alpha_power", "theta_power"}
-
-
-def test_beh_tsv_row_count(tmp_path, minimal_raw, nf_data):
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="05", session="nf")
-    tsv_path = next(tmp_path.rglob("*_beh.tsv"))
-    with open(tsv_path, newline="", encoding="utf-8") as fh:
         rows = list(csv.reader(fh, delimiter="\t"))
-    # 1 header + 3 data rows
-    assert len(rows) == 4
+    assert set(rows[0]) == {"alpha_power", "theta_power"}
+    assert len(rows) == 4  # 1 header + 3 data rows
 
 
 def test_beh_tsv_na_for_missing_values(tmp_path, minimal_raw):
@@ -150,15 +145,6 @@ def test_overwrite_true_succeeds(tmp_path, minimal_raw, nf_data):
     save_as_bids(minimal_raw, nf_data, tmp_path, subject="11", session="nf")
     # Should not raise
     save_as_bids(minimal_raw, nf_data, tmp_path, subject="11", session="nf", overwrite=True)
-
-
-# Return value
-
-
-def test_returns_output_dir_path(tmp_path, minimal_raw, nf_data):
-    result = save_as_bids(minimal_raw, nf_data, tmp_path, subject="12")
-    assert isinstance(result, Path)
-    assert result == tmp_path
 
 
 # empty nf_data

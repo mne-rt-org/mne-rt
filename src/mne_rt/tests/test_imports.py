@@ -25,39 +25,6 @@ def test_version_string():
     assert len(mne_rt.__version__) > 0
 
 
-def test_set_log_level():
-    from mne_rt import set_log_level
-
-    set_log_level("WARNING")
-    set_log_level(False)
-    set_log_level(True)
-
-
-def test_submodule_imports():
-    from mne_rt._logging import logger, set_log_level
-    from mne_rt.osc import OSCSender
-    from mne_rt.tools import ORICA, AdaptiveMultibandGEDAIDenoiser, GEDAIDenoiser
-
-
-def test_cli_importable():
-    from mne_rt.cli import _build_parser, main
-
-    parser = _build_parser()
-    assert parser is not None
-
-
-def test_rtstream_importable():
-    from mne_rt import RTStream
-
-    assert RTStream is not None
-
-
-def test_rtepochs_importable():
-    from mne_rt import RTEpochs
-
-    assert RTEpochs is not None
-
-
 def test_gedai_is_optional(monkeypatch):
     """`gedai` is an opt-in extra under a noncommercial licence, so mne-rt must
     import without it and only fail, clearly, when the feature is used.

@@ -70,15 +70,6 @@ def test_repr_unfitted():
     assert "not fitted" in r
 
 
-def test_repr_fitted_state(meg_info):
-    from mne_rt.tools import RTMaxwellFilter
-
-    filt = RTMaxwellFilter()
-    filt.fit(meg_info)
-    r = repr(filt)
-    assert "fitted" in r
-
-
 def test_default_params():
     from mne_rt.tools import RTMaxwellFilter
 
@@ -98,33 +89,19 @@ def test_default_params():
 # Group B — integration tests (skip if MNE sample data absent)
 
 
-def test_fit_sss_sets_fitted(meg_info):
+def test_fit(meg_info):
+    """One fit of the 306-channel basis: fitted, with a 2-D SSS projector, and
+    a transform that keeps the data's shape."""
     from mne_rt.tools import RTMaxwellFilter
 
     filt = RTMaxwellFilter()
     filt.fit(meg_info)
     assert filt._fitted is True
-
-
-def test_sss_projector_shape(meg_info):
-    from mne_rt.tools import RTMaxwellFilter
-
-    filt = RTMaxwellFilter()
-    filt.fit(meg_info)
+    assert "not fitted" not in repr(filt)  # "fitted" alone also matches it
     P = filt.sss_projector
     assert isinstance(P, np.ndarray)
     assert P.ndim == 2
 
-
-def test_transform_shape(meg_info):
-    import mne
-
-    from mne_rt.tools import RTMaxwellFilter
-
-    filt = RTMaxwellFilter()
-    filt.fit(meg_info)
-
     n_ch = len(meg_info["ch_names"])
     data = RNG.standard_normal((n_ch, 250))
-    out = filt.transform(data)
-    assert out.shape == data.shape
+    assert filt.transform(data).shape == data.shape

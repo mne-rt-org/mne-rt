@@ -10,13 +10,6 @@ pytestmark = pytest.mark.usefixtures("_destroy_widgets")
 
 
 class TestCompareEvoked:
-    def test_construct(self, qt_app, common_kw):
-        from mne_rt.viz.compare_evoked import CompareEvoked
-
-        w = CompareEvoked(**common_kw)
-        assert w is not None
-        w.close()
-
     def test_construct_with_channels(self, qt_app, common_kw):
         from mne_rt.viz.compare_evoked import CompareEvoked
 

@@ -11,13 +11,6 @@ pytestmark = pytest.mark.usefixtures("_destroy_widgets")
 
 
 class TestButterflyPlot:
-    def test_construct(self, qt_app, common_kw):
-        from mne_rt.viz.butterfly_plot import ButterflyPlot
-
-        w = ButterflyPlot(**common_kw)
-        assert w is not None
-        w.close()
-
     def test_update_buffer_counts(self, qt_app, common_kw):
         from mne_rt.viz.butterfly_plot import ButterflyPlot
 

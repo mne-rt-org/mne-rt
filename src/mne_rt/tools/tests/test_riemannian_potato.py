@@ -98,15 +98,19 @@ def test_importerror_when_pyriemann_missing():
 
 
 def test_fit_sets_attributes(detector):
-    detector.fit(_clean_windows(n_win=20))
+    """Unfitted at first; fit returns the detector, fitted on its windows; a
+    refit replaces them."""
+    assert detector.is_fitted_ is False
+    assert detector.n_channels_ == 0
+    assert detector.n_calibration_windows_ == 0
+
+    assert detector.fit(_clean_windows(n_win=20)) is detector
     assert detector.is_fitted_ is True
     assert detector.n_channels_ == N_CH
     assert detector.n_calibration_windows_ == 20
 
-
-def test_fit_returns_self(detector):
-    ret = detector.fit(_clean_windows())
-    assert ret is detector
+    detector.fit(_clean_windows(n_win=40))
+    assert detector.n_calibration_windows_ == 40
 
 
 def test_fit_wrong_ndim(detector):
@@ -149,9 +153,14 @@ def test_detect_clean_data_is_clean(fitted_detector):
     accepted = 0
     for _ in range(20):
         window = _clean_windows(n_win=1)[0]
-        is_clean, z_score = fitted_detector.detect(window)
+        result = fitted_detector.detect(window)
+        assert len(result) == 2
+        is_clean, z_score = result
         assert isinstance(is_clean, bool)
         assert isinstance(z_score, float)
+        # A standardised distance, (d - mean) / std: negative for a window
+        # nearer the centre than most (`>= 0`, checked once, passed by chance).
+        assert np.isfinite(z_score)
         if is_clean:
             accepted += 1
     # At least half of clean windows should be accepted
@@ -168,29 +177,7 @@ def test_detect_artifact_high_zscore(fitted_detector):
     assert np.mean(z_scores) > fitted_detector.threshold
 
 
-def test_detect_returns_tuple(fitted_detector):
-    window = _clean_windows(n_win=1)[0]
-    result = fitted_detector.detect(window)
-    assert len(result) == 2
-    is_clean, z_score = result
-    assert isinstance(is_clean, bool)
-    assert z_score >= 0.0
-
-
 # Attributes after fit
-
-
-def test_not_fitted_initially(detector):
-    assert detector.is_fitted_ is False
-    assert detector.n_channels_ == 0
-    assert detector.n_calibration_windows_ == 0
-
-
-def test_refit_updates_attributes(detector):
-    detector.fit(_clean_windows(n_win=20))
-    assert detector.n_calibration_windows_ == 20
-    detector.fit(_clean_windows(n_win=40))
-    assert detector.n_calibration_windows_ == 40
 
 
 # __repr__

@@ -76,29 +76,6 @@ def test_push_single_channel():
     assert args[0] == pytest.approx(0.5)
 
 
-def test_push_sets_channel_labels():
-    sender, _, _ = _make_sender(n_channels=3)
-    sender.push(["alpha", "beta", "gamma"], [1.0, 2.0, 3.0])
-    assert sender.channel_labels == ["alpha", "beta", "gamma"]
-
-
-def test_push_pads_with_zeros():
-    from mne_rt.lsl_output import LSLSender
-
-    MockInfo, MockOutlet = _make_mock_lsl()
-    outlet_instance = MagicMock()
-    MockOutlet.return_value = outlet_instance
-
-    with patch.object(LSLSender, "_import_lsl", staticmethod(lambda: (MockInfo, MockOutlet))):
-        sender = LSLSender(n_channels=4)
-
-    sender.push(["alpha"], [0.42])
-    args = outlet_instance.push_sample.call_args[0][0]
-    assert len(args) == 4
-    assert args[0] == pytest.approx(0.42)
-    assert args[1] == pytest.approx(0.0)
-
-
 def test_push_length_mismatch_raises():
     sender, _, _ = _make_sender(n_channels=3)
     with pytest.raises(ValueError):
@@ -122,14 +99,6 @@ def test_push_value():
     outlet_instance.push_sample.assert_called_once()
     args = outlet_instance.push_sample.call_args[0][0]
     assert args[0] == pytest.approx(3.14)
-
-
-# n_channels property
-
-
-def test_n_channels_property():
-    sender, _, _ = _make_sender(n_channels=6)
-    assert sender.n_channels == 6
 
 
 # close

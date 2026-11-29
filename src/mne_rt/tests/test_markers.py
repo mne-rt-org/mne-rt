@@ -388,7 +388,8 @@ def test_no_marker_stream_leaves_the_table_unchanged(tmp_path, array_info):
     """The marker columns must not appear for a session that had no markers.
 
     They are appended per window, so placeholders would give every existing
-    user's table three new all-empty columns.
+    user's table three new all-empty columns. (No save() here: record_main
+    writes the JSON and the TSV by default.)
     """
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)
@@ -405,8 +406,9 @@ def test_no_marker_stream_leaves_the_table_unchanged(tmp_path, array_info):
     assert set(payload["windows"]) == {"onset", "duration", "onset_lsl"}
     assert "markers" not in payload
 
-    tsv = next(pathlib.Path(nf.subject_dir).rglob("*_beh.tsv"))
-    header = tsv.read_text().splitlines()[0].split("\t")
+    tsvs = list(pathlib.Path(nf.subject_dir).rglob("*_beh.tsv"))
+    assert tsvs, "record_main must write the TSV by default, without save()"
+    header = tsvs[0].read_text().splitlines()[0].split("\t")
     assert header == ["onset", "duration", "sensor_power"]
 
 

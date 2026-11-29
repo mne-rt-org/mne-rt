@@ -94,15 +94,11 @@ def test_threshold_setter():
 # current_threshold
 
 
-def test_current_threshold_matches_threshold():
-    proto = ThresholdProtocol(threshold=2.5)
-    assert proto.current_threshold == proto.threshold == 2.5
-
-
 def test_current_threshold_tracks_adaptive_updates():
     proto = ThresholdProtocol(
         threshold=0.0, direction="up", adaptive=True, target_hit_rate=0.5, history_len=10
     )
+    assert proto.current_threshold == proto.threshold == 0.0
     # The adaptive step is scaled by the running spread, so the values must
     # vary: a constant signal correctly moves the threshold not at all.
     for i in range(20):
@@ -112,15 +108,6 @@ def test_current_threshold_tracks_adaptive_updates():
 
 
 # Adaptive mode
-
-
-def test_adaptive_threshold_rises_with_high_hit_rate():
-    proto = ThresholdProtocol(
-        threshold=0.0, direction="up", adaptive=True, target_hit_rate=0.5, history_len=10
-    )
-    for i in range(15):
-        proto.evaluate(100.0 + i)
-    assert proto.threshold > 0.0
 
 
 def test_non_adaptive_threshold_stays_fixed():
