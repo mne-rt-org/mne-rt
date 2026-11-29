@@ -337,6 +337,11 @@ class BrainPlot:
     # Plotter construction
 
     def _build_plotter(self, window_size: tuple[int, int]) -> "_BackgroundPlotter":
+        # pyvistaqt makes the QApplication; made here first, so the window
+        # can be fitted to the screen it opens on.
+        from qtpy.QtWidgets import QApplication
+
+        QApplication.instance() or QApplication([])
         p = _BackgroundPlotter(
             # Capped before the window exists: 1600 x 1000 by default, more than
             # a laptop screen holds, and shrunk once shown it stayed off-screen.

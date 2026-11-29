@@ -28,7 +28,8 @@ def available_geometry(widget=None):
 
     For a window not shown yet, the screen under the mouse pointer, where new
     windows open on macOS and most window managers, rather than the primary
-    one, which on a two-monitor setup may be the other screen.
+    one, which on a two-monitor setup may be the other screen. ``None`` with no
+    screen to go by: before a QApplication exists, there is none.
     """
     from qtpy.QtGui import QCursor, QGuiApplication
 
@@ -37,7 +38,8 @@ def available_geometry(widget=None):
         screen = widget.screen()
     if screen is None:
         screen = QGuiApplication.screenAt(QCursor.pos())
-    return (screen or QGuiApplication.primaryScreen()).availableGeometry()
+    screen = screen or QGuiApplication.primaryScreen()
+    return None if screen is None else screen.availableGeometry()
 
 
 def fit_size(width: int, height: int, widget=None) -> tuple[int, int]:
@@ -45,6 +47,8 @@ def fit_size(width: int, height: int, widget=None) -> tuple[int, int]:
     if _headless():
         return int(width), int(height)
     geo = available_geometry(widget)
+    if geo is None:  # no screen to measure: the size as asked
+        return int(width), int(height)
     return (
         min(int(width), int(geo.width() * _MAX_SHARE)),
         min(int(height), int(geo.height() * _MAX_SHARE)),
@@ -123,6 +127,8 @@ def _retile(windows, gap: int) -> None:
 
 
 def _tile(windows, geo, gap: int) -> None:
+    if geo is None:  # no screen to tile on
+        return
     sizes = _row_sizes(len(windows))
     cell_h = (geo.height() - gap * (len(sizes) - 1)) // len(sizes)
     it = iter(windows)

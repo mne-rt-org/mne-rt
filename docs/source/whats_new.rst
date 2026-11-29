@@ -10,6 +10,14 @@ Version 1.4.0
 
 *unreleased*
 
+Bug fixes
+^^^^^^^^^
+
+- A viewer opened before any ``QApplication`` existed, such as
+  :class:`~mne_rt.viz.BrainPlot` on its own, raised ``AttributeError`` while
+  sizing its window, as there was no screen to measure yet. It now keeps its
+  requested size.
+
 Documentation
 ^^^^^^^^^^^^^
 
