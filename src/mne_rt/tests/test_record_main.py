@@ -1049,9 +1049,9 @@ def test_display_scales_follow_the_zscored_units(tmp_path, array_info):
     assert captured["scales"]["sensor_power"] == 1.0
 
 
-# Here, not in viz/tests: those run after viewers are torn down, and the event
-# loop of a session started then runs their deferred deletes, which segfaults
-# (see viz/tests/conftest.py's _destroy_widgets).
+# Sessions with their windows open. They once had to stay out of viz/tests,
+# whose teardown left deletions for a later event loop; it no longer does (see
+# viz/tests/_helpers.py's tear_down_widgets).
 
 
 def _tiled_session(tmp_path, monkeypatch, **kwargs):

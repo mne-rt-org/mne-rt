@@ -92,3 +92,60 @@ class _Click:
 
     def ignore(self):
         pass
+
+
+# Every top-level widget already closed: its C++ pointer, and a weak reference
+# to its wrapper. Module-level because the widgets outlive their tests.
+_TORN_DOWN: dict = {}
+
+
+def _qt_handle(widget):
+    """The C++ pointer, a stable identity for a Qt object (PyQt6, PySide6).
+
+    ``id()`` only as a last resort: a widget whose wrapper was collected gets a
+    new one from ``topLevelWidgets()``, and CPython reuses freed addresses.
+    """
+    try:  # PyQt6
+        from PyQt6 import sip
+
+        return sip.unwrapinstance(widget)
+    except Exception:
+        try:  # PySide6
+            import shiboken6
+
+            return shiboken6.getCppPointer(widget)[0]
+        except Exception:  # unknown binding: degrade to per-wrapper identity
+            return id(widget)
+
+
+def tear_down_widgets(app) -> None:
+    """Close the top-level widgets a test left, collect, and drain the events.
+
+    Close only, never ``deleteLater()``: these widgets belong to Python, which
+    deletes them when it collects them. ``deleteLater()`` asked Qt to delete
+    them a second time, at the next event loop: ``processEvents()`` does not
+    run those deletions, so they waited for the first ``exec()``, a later
+    test's ``record_main`` session, which crashed. That is why viewer tests
+    once had to run after the session tests.
+
+    Collecting before draining matters too: draining first let the event loop
+    deliver events to a widget the collector was freeing (exit 134 on CI).
+    Each widget is closed once, by C++ pointer: pyqtgraph's context menus are
+    never freed, and closing them again every test made teardown quadratic.
+    """
+    import gc
+    import weakref
+
+    from qtpy.QtWidgets import QApplication
+
+    for widget in QApplication.topLevelWidgets():
+        handle = _qt_handle(widget)
+        seen = _TORN_DOWN.get(handle)
+        # The same widget only if it is the same live wrapper: a widget made
+        # later can get a freed one's address. (Not by its `destroyed` signal:
+        # a Python slot run while the collector frees the widget segfaults.)
+        if seen is None or seen() is not widget:
+            _TORN_DOWN[handle] = weakref.ref(widget)
+            widget.close()
+    gc.collect()
+    app.processEvents()

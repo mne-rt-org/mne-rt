@@ -116,3 +116,14 @@ def test_the_screen_is_the_window_s_own_once_shown(qt_app):
     win.show()
     assert _layout.available_geometry(win) == win.screen().availableGeometry()
     assert unshown.width() > 0
+
+
+def test_without_a_screen_a_window_keeps_its_size(monkeypatch):
+    """BrainPlot built before any QApplication found no screen, and raised."""
+    from qtpy.QtGui import QGuiApplication
+
+    monkeypatch.setattr(_layout, "_headless", lambda: False)
+    monkeypatch.setattr(QGuiApplication, "screenAt", staticmethod(lambda pos: None))
+    monkeypatch.setattr(QGuiApplication, "primaryScreen", staticmethod(lambda: None))
+    assert _layout.available_geometry() is None
+    assert _layout.fit_size(1500, 720) == (1500, 720)

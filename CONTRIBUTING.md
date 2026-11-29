@@ -75,9 +75,13 @@ unreleased numpy, scipy, MNE and friends, which reports without blocking.
   through `pytestmark`), which runs it 10x faster than real time; sessions on a
   real LSL stream keep the real clock. Mark a test that checks timing
   precisely `real_time`.
-- A test that runs `record_main` with its Qt windows open goes in
-  `src/mne_rt/tests`, not `viz/tests`: a session's event loop runs the deferred
-  deletes of viewers torn down earlier, which segfaults the whole run.
+- The tests run in any order, and in parallel: `pytest -n auto --dist loadfile -m "not real_time"`,
+  then `pytest -m real_time` on its own, as CI does, so the other workers'
+  load cannot skew the tests that time the real clock (`loadfile` keeps
+  each file on one worker, so a module's fixtures are built once). A viewer test tears its
+  windows down with `_destroy_widgets`, which closes them and never calls
+  `deleteLater()`: that left deletions for a later test's event loop, which
+  crashed.
 - Add a line to `docs/source/whats_new.rst` under the current unreleased version.
 - Public functions and methods use NumPy-style docstrings and accept a
   `verbose=` keyword, following MNE-Python's conventions.

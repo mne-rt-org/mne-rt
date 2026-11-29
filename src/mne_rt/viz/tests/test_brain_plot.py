@@ -89,7 +89,7 @@ def test_display_smoothing_outside_0_1_raises(value):
 
 
 @pytest.fixture(scope="module")
-def brain(tmp_path_factory):
+def brain(tmp_path_factory, qt_app):
     if not _VIZ_AVAILABLE:
         pytest.skip("pyvista/pyvistaqt not installed")
     try:
