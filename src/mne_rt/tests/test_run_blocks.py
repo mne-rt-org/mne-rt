@@ -143,12 +143,27 @@ def test_run_blocks_runs_every_block(tmp_path, array_info):
     *empty* session over block 1's files, and with the Qt windows open it hung
     forever, because the event loop only quits once the acquisition thread
     signals it is done.
+
+    Each block is written to its own files: with no `run-` entity block N
+    clobbered block N-1's JSON, TSV and raw. And every block's result is kept:
+    only three of nine were captured, the rest overwritten and lost.
     """
     nf = _two_block_session(tmp_path, array_info, show_raw_signal=False, show_nf_signal=False)
 
     assert len(nf.block_nf_data) == 2
     for block in nf.block_nf_data:
         assert len(block["sensor_power"]) > 0
+
+    names = sorted(p.name for p in pathlib.Path(nf.subject_dir).rglob("*_beh.json"))
+    assert len(names) == 2
+    assert any("run-01" in n for n in names)
+    assert any("run-02" in n for n in names)
+
+    assert len(nf.block_results) == 2
+    for i, res in enumerate(nf.block_results):
+        assert res["run"] == i + 1
+        assert len(res["window_onsets"]) == len(res["nf_data"]["sensor_power"])
+        assert "reward_data" in res and "n_short_windows" in res
 
 
 def test_run_blocks_keeps_the_stream_up_until_the_last_block(tmp_path, array_info):
@@ -189,16 +204,6 @@ def test_run_blocks_keeps_the_stream_up_until_the_last_block(tmp_path, array_inf
     assert not nf.stream.connected
 
 
-def test_run_blocks_writes_one_file_per_block(tmp_path, array_info):
-    """No `run-` entity meant block N clobbered block N-1's JSON, TSV and raw."""
-    nf = _two_block_session(tmp_path, array_info, show_raw_signal=False, show_nf_signal=False)
-
-    names = sorted(p.name for p in pathlib.Path(nf.subject_dir).rglob("*_beh.json"))
-    assert len(names) == 2
-    assert any("run-01" in n for n in names)
-    assert any("run-02" in n for n in names)
-
-
 def test_single_session_filenames_are_unchanged(tmp_path, array_info):
     """Back-compat guard: without `run`, the BIDS stem must not gain an entity."""
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
@@ -213,17 +218,6 @@ def test_single_session_filenames_are_unchanged(tmp_path, array_info):
 
     names = [p.name for p in pathlib.Path(nf.subject_dir).rglob("*_beh.json")]
     assert names == ["sub-sub01_ses-01_task-neurofeedback_beh.json"]
-
-
-def test_run_blocks_keeps_every_per_block_result(tmp_path, array_info):
-    """Only three of nine were captured; the rest were overwritten and lost."""
-    nf = _two_block_session(tmp_path, array_info, show_raw_signal=False, show_nf_signal=False)
-
-    assert len(nf.block_results) == 2
-    for i, res in enumerate(nf.block_results):
-        assert res["run"] == i + 1
-        assert len(res["window_onsets"]) == len(res["nf_data"]["sensor_power"])
-        assert "reward_data" in res and "n_short_windows" in res
 
 
 def test_run_blocks_records_the_run_index_it_actually_wrote(tmp_path, array_info):

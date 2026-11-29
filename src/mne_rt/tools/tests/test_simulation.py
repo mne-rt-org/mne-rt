@@ -9,23 +9,21 @@ from mne_rt.tools.simulation import simulate_nf_session, simulate_raw
 
 
 def test_output_types():
+    """A Raw of the duration and channels asked for, plausible EEG (finite,
+    under 1 mV peak), and a boolean NF state per sample."""
     import mne
 
-    raw, nf_state = simulate_nf_session(duration=2.0, sfreq=256.0, n_channels=64, rng_seed=0)
+    raw, nf_state = simulate_nf_session(duration=4.0, sfreq=256.0, n_channels=64, rng_seed=0)
     assert isinstance(raw, mne.io.BaseRaw)
     assert isinstance(nf_state, np.ndarray)
-
-
-def test_output_n_samples():
-    raw, nf_state = simulate_nf_session(duration=4.0, sfreq=256.0, n_channels=64, rng_seed=0)
     expected_samples = int(4.0 * 256.0)
     assert raw.n_times == expected_samples
     assert nf_state.shape[0] == expected_samples
-
-
-def test_output_n_channels():
-    raw, _ = simulate_nf_session(duration=2.0, sfreq=256.0, n_channels=64, rng_seed=0)
     assert len(raw.ch_names) == 64
+    assert nf_state.dtype == bool
+    data = raw.get_data()
+    assert np.all(np.isfinite(data))
+    assert np.max(np.abs(data)) < 1e-3  # < 1 mV
 
 
 def test_sfreq_preserved():
@@ -34,11 +32,6 @@ def test_sfreq_preserved():
 
 
 # nf_state properties
-
-
-def test_nf_state_is_bool():
-    _, nf_state = simulate_nf_session(duration=4.0, sfreq=256.0, n_channels=64, rng_seed=0)
-    assert nf_state.dtype == bool
 
 
 def test_nf_state_fraction():
@@ -114,22 +107,6 @@ def test_different_seeds_give_different_data():
     assert not np.allclose(raw1.get_data(), raw2.get_data())
 
 
-# Data sanity
-
-
-def test_data_has_no_nan_or_inf():
-    raw, _ = simulate_nf_session(duration=4.0, sfreq=256.0, n_channels=64, rng_seed=0)
-    data = raw.get_data()
-    assert np.all(np.isfinite(data))
-
-
-def test_data_amplitude_reasonable():
-    """Peak amplitude should be in a physiologically plausible range (< 1 mV)."""
-    raw, _ = simulate_nf_session(duration=4.0, sfreq=256.0, n_channels=64, rng_seed=0)
-    data = raw.get_data()
-    assert np.max(np.abs(data)) < 1e-3  # < 1 mV
-
-
 # simulate_raw
 
 
@@ -176,24 +153,12 @@ def small_simulated_raw(small_simulated_raw_path):
         pytest.skip(f"simulate_raw dependencies unavailable: {exc}")
 
 
-def test_simulate_raw_returns_raw(small_simulated_raw):
+def test_simulate_raw_returns_raw(small_simulated_raw, small_simulated_raw_path):
+    """A Raw of the channels and rate asked for, finite, saved to its file."""
     import mne
 
     assert isinstance(small_simulated_raw, mne.io.BaseRaw)
-
-
-def test_simulate_raw_n_channels(small_simulated_raw):
     assert len(small_simulated_raw.ch_names) == 61
-
-
-def test_simulate_raw_sfreq(small_simulated_raw):
     assert small_simulated_raw.info["sfreq"] == pytest.approx(128.0)
-
-
-def test_simulate_raw_saved_file(small_simulated_raw, small_simulated_raw_path):
+    assert np.all(np.isfinite(small_simulated_raw.get_data()))
     assert small_simulated_raw_path.exists()
-
-
-def test_simulate_raw_data_finite(small_simulated_raw):
-    data = small_simulated_raw.get_data()
-    assert np.all(np.isfinite(data))

@@ -383,13 +383,6 @@ def test_build_protocol_from_args_zscore(parser, capsys):
     assert "ZScoreProtocol" in capsys.readouterr().out
 
 
-def test_build_protocol_from_args_zscore_default_min_std(parser):
-    """No floor by default -- the z-score follows the feature's own scale."""
-    args = parser.parse_args(["demo", "--zscore-threshold", "1.2"])
-    protocol = _build_protocol_from_args(args)
-    assert protocol.min_std is None
-
-
 def test_build_protocol_from_args_threshold_inferred(parser, capsys):
     args = parser.parse_args(["demo", "--threshold", "2e-13", "--threshold-direction", "up"])
     assert args.protocol is None
@@ -406,6 +399,8 @@ def test_build_protocol_from_args_zscore_inferred(parser, capsys):
     protocol = _build_protocol_from_args(args)
     assert isinstance(protocol, ZScoreProtocol)
     assert protocol.zscore_threshold == 1.2
+    # No floor by default -- the z-score follows the feature's own scale.
+    assert protocol.min_std is None
     assert "ZScoreProtocol" in capsys.readouterr().out
 
 

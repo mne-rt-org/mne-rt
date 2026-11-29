@@ -114,13 +114,6 @@ def test_down_no_crossing_high_value():
 # hit_rate
 
 
-def test_hit_rate_range():
-    proto = PercentileProtocol(percentile=50.0)
-    for v in range(20):
-        proto.evaluate(float(v))
-    assert 0.0 <= proto.hit_rate <= 1.0
-
-
 def test_hit_rate_approximately_correct():
     # With p=50 and "up" direction, ~50% of values should cross
     proto = PercentileProtocol(percentile=50.0, direction="up", history_len=200)

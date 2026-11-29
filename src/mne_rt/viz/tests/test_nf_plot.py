@@ -58,27 +58,20 @@ class TestNFPlot:
         w.close()
 
     def test_push_with_threshold_shows_line_at_correct_position(self, qt_app):
+        """The line sits at the normalised position, labelled with the physical
+        value: InfiniteLine's ``{value}`` placeholder would auto-fill from the
+        line's *position* (the normalised/rescaled plot coordinate), so push()
+        must override it with the real value, ``2e-13``, not ``0.2``.
+        """
         from mne_rt.viz.nf_plot import NFPlot
 
         w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
         w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None])
         assert w._threshold_lines[0].isVisible()
         assert w._threshold_lines[0].value() == pytest.approx(0.2)  # 2e-13 / 1e-12
+        assert w._threshold_lines[0].label.toPlainText() == "thr 2e-13 V²/Hz"
         assert not w._threshold_lines[1].isVisible()
         assert w._threshold_active == [True, False]
-        w.close()
-
-    def test_threshold_label_shows_physical_value_not_normalised_position(self, qt_app):
-        """InfiniteLine's ``{value}`` placeholder would auto-fill from the
-        line's *position* (the normalised/rescaled plot coordinate), not
-        the physical threshold -- push() must override it with the real
-        value, e.g. ``2e-13``, not the normalised ``0.2``.
-        """
-        from mne_rt.viz.nf_plot import NFPlot
-
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None])
-        assert w._threshold_lines[0].label.toPlainText() == "thr 2e-13 V²/Hz"
         w.close()
 
     def test_push_none_threshold_hides_previously_shown_line(self, qt_app):

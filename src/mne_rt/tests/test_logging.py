@@ -119,14 +119,6 @@ def test_verbose_restores_level_after_exception():
     assert logger.level == logging.WARNING
 
 
-def test_verbose_preserves_function_return_value():
-    @verbose
-    def func(a, b, verbose=None):
-        return a + b
-
-    assert func(2, 3, verbose="INFO") == 5
-
-
 def test_verbose_preserves_wrapped_metadata():
     @verbose
     def my_func(verbose=None):

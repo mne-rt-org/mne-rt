@@ -125,11 +125,6 @@ class TestNFRealtimeNewFeatures:
 
         assert hasattr(RTStream, "replay")
 
-    def test_run_blocks_method_exists(self):
-        from mne_rt import RTStream
-
-        assert hasattr(RTStream, "run_blocks")
-
     def test_run_blocks_empty_raises(self, tmp_path):
         from mne_rt import RTStream
 
@@ -570,10 +565,12 @@ def test_disconnecting_clears_the_filter_flag(tmp_path, array_info):
 
 
 def test_executor_survives_a_thread_that_outlives_the_join(tmp_path, array_info):
-    """The pool is shut down but not unbound.
+    """The pool is shut down when record_main returns, but not unbound.
 
-    Rebinding it to None would make a still-running acquisition thread submit
-    into `None`, killing it before it stores its raw chunks.
+    Shut down: nothing joined it, so the brain-plot task could still be
+    running. Not unbound: rebinding it to None would make a still-running
+    acquisition thread submit into `None`, killing it before it stores its raw
+    chunks.
     """
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)
@@ -586,24 +583,6 @@ def test_executor_survives_a_thread_that_outlives_the_join(tmp_path, array_info)
             show_nf_signal=False,
         )
         assert nf.executor is not None
-        assert nf.executor._shutdown
-    finally:
-        if nf.stream.connected:
-            nf.stream.disconnect()
-
-
-def test_executor_is_shut_down_when_record_main_returns(tmp_path, array_info):
-    """Nothing joined the pool, so the brain-plot task could still be running."""
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)
-    try:
-        nf.record_main(
-            duration=3.0,
-            winsize=1.0,
-            modality="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
-        )
         assert nf.executor._shutdown
     finally:
         if nf.stream.connected:

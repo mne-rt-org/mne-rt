@@ -21,45 +21,22 @@ def orica():
     return o
 
 
-def test_orica_partial_fit(orica):
+def test_orica_after_a_partial_fit(orica):
+    """One partial fit: its unmixing and mixing matrices, the round trip
+    through the sources, denoising and finding a blink component."""
     data = RNG.standard_normal((N_CH, N_T))
     orica.partial_fit(data)
     assert orica.W is not None
     assert orica.W.shape == (N_CH, N_CH)
+    assert orica._get_mixing_matrix().shape == (N_CH, N_CH)
 
-
-def test_orica_transform(orica):
-    data = RNG.standard_normal((N_CH, N_T))
-    orica.partial_fit(data)
     S = orica.transform(data)
     assert S.shape == (N_CH, N_T)
+    assert orica.inverse_transform(S).shape == data.shape
+    # Real-time chunks are often float32.
+    data32 = data.astype(np.float32)
+    assert orica.inverse_transform(orica.transform(data32)).shape == data32.shape
+    assert orica.denoise(data, artifact_idx=[0]).shape == data.shape
 
-
-def test_orica_inverse_transform(orica):
-    data = RNG.standard_normal((N_CH, N_T)).astype(np.float32)
-    orica.partial_fit(data)
-    S = orica.transform(data)
-    recon = orica.inverse_transform(S)
-    assert recon.shape == data.shape
-
-
-def test_orica_denoise(orica):
-    data = RNG.standard_normal((N_CH, N_T))
-    orica.partial_fit(data)
-    cleaned = orica.denoise(data, artifact_idx=[0])
-    assert cleaned.shape == data.shape
-
-
-def test_orica_mixing_matrix(orica):
-    data = RNG.standard_normal((N_CH, N_T))
-    orica.partial_fit(data)
-    M = orica._get_mixing_matrix()
-    assert M.shape == (N_CH, N_CH)
-
-
-def test_orica_find_blink_ic_shape(orica):
-    data = RNG.standard_normal((N_CH, N_T))
-    orica.partial_fit(data)
-    template = RNG.standard_normal(N_CH)
-    idxs, corrs = orica.find_blink_ic(template, threshold=0.1)
+    idxs, corrs = orica.find_blink_ic(RNG.standard_normal(N_CH), threshold=0.1)
     assert isinstance(idxs, (list, np.ndarray))

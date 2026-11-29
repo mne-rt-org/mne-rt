@@ -179,21 +179,14 @@ def test_update_wrong_shape(detector):
         detector.update(np.zeros((N_CH + 1, N_SAMPLES)))
 
 
-# n_windows_ counter
-
-
-def test_n_windows_increments(detector, clean_data):
-    for i in range(5):
-        detector.update(clean_data)
-    assert detector.n_windows_ == 5
-
-
 # Scores in [0, 1]
 
 
 def test_scores_range(detector, clean_data):
+    """Each update counts a window; every score is a fraction of them."""
     for _ in range(10):
         detector.update(clean_data)
+    assert detector.n_windows_ == 10
     for score in detector.scores_.values():
         assert 0.0 <= score <= 1.0
 
@@ -201,14 +194,9 @@ def test_scores_range(detector, clean_data):
 # get_bad_channels / get_scores
 
 
-def test_get_bad_channels_returns_list(detector, clean_data):
-    detector.update(clean_data)
-    bad = detector.get_bad_channels()
-    assert isinstance(bad, list)
-
-
 def test_get_scores_returns_dict(detector, clean_data, fake_info):
     detector.update(clean_data)
+    assert isinstance(detector.get_bad_channels(), list)
     scores = detector.get_scores()
     assert isinstance(scores, dict)
     # It read `fake_info` without the fixture, never failing only because

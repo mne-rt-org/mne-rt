@@ -194,6 +194,12 @@ def test_create_report_reports_gating(tmp_path):
     assert "2 of 4" in html
     assert "No feedback was delivered" not in html
 
+    # The data dictionary is built from the same windows table save() writes;
+    # without it, the six columns a reader most needs explained were missing.
+    for column in ("onset", "duration", "condition", "n_markers", "gated"):
+        assert column in html
+    assert "Feedback withheld" in html
+
 
 def test_create_report_shouts_when_the_gate_never_opened(tmp_path):
     # The failure this whole section exists for: features are computed and saved,
@@ -216,18 +222,6 @@ def test_create_report_does_not_alarm_when_every_window_was_in_gate(tmp_path):
     assert nf.n_gated_windows == 0
     assert "No feedback was delivered" not in html
     assert "gating never suppressed feedback" in html
-
-
-def test_create_report_describes_the_timing_and_marker_columns(tmp_path):
-    # The data dictionary is built from the same windows table save() writes;
-    # without it, the six columns a reader most needs explained were missing.
-    nf = _gated(_report_ready(_make_rt_stream(tmp_path)), ["rest", "speech", "speech", "rest"])
-
-    html = nf.create_report().read_text(encoding="utf-8")
-
-    for column in ("onset", "duration", "condition", "n_markers", "gated"):
-        assert column in html
-    assert "Feedback withheld" in html
 
 
 def test_session_windows_is_shared_with_save(tmp_path):
@@ -423,6 +417,9 @@ def test_window_onsets_are_recorded_per_window(tmp_path, array_info):
 
 
 def test_window_timing_round_trips_through_save(tmp_path, array_info):
+    """The window timing, in the JSON and in the BIDS TSV, which leads with
+    onset and duration; the JSON describes the TSV's columns (BIDS wants a
+    sidecar, and its filename is taken by the session payload)."""
     nf = _timed_session(tmp_path, array_info)
     beh = next(pathlib.Path(nf.subject_dir).rglob("*_beh.json"))
     payload = json.loads(beh.read_text())
@@ -439,40 +436,18 @@ def test_window_timing_round_trips_through_save(tmp_path, array_info):
     assert set(payload["data"]) == {"sensor_power"}
     assert payload["meta"]["modalities"] == ["sensor_power"]
 
-
-def test_beh_tsv_leads_with_onset_and_duration(tmp_path, array_info):
-    nf = _timed_session(tmp_path, array_info)
-    tsv = next(pathlib.Path(nf.subject_dir).rglob("*_beh.tsv"))
-    lines = tsv.read_text().splitlines()
-    header = lines[0].split("\t")
-    assert header[:2] == ["onset", "duration"]  # BIDS ordering
-    assert len(lines) - 1 == len(nf.nf_data["sensor_power"])
-    # Sub-millisecond resolution: %.6g would round a ~1e3 s onset to 10 ms.
-    assert len(lines[2].split("\t")[0].split(".")[1]) >= 3
-
-
-def test_session_json_describes_its_columns(tmp_path, array_info):
-    """BIDS wants a sidecar; its filename is taken by the session payload."""
-    nf = _timed_session(tmp_path, array_info)
-    payload = json.loads(next(pathlib.Path(nf.subject_dir).rglob("*_beh.json")).read_text())
     cols = payload["columns"]
     assert cols["onset"]["Units"] == "s"
     assert cols["duration"]["Units"] == "s"
     assert "sensor_power" in cols
 
-
-def test_record_main_writes_the_tsv_by_default(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=20.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    nf.record_main(
-        duration=2.0,
-        winsize=1.0,
-        modality="sensor_power",
-        show_raw_signal=False,
-        show_nf_signal=False,
-    )
-    assert list(pathlib.Path(nf.subject_dir).rglob("*_beh.tsv"))
+    tsv = next(pathlib.Path(nf.subject_dir).rglob("*_beh.tsv"))
+    lines = tsv.read_text().splitlines()
+    header = lines[0].split("\t")
+    assert header[:2] == ["onset", "duration"]  # BIDS ordering
+    assert len(lines) - 1 == n
+    # Sub-millisecond resolution: %.6g would round a ~1e3 s onset to 10 ms.
+    assert len(lines[2].split("\t")[0].split(".")[1]) >= 3
 
 
 def test_non_integral_winsize_still_produces_windows(tmp_path, array_info):

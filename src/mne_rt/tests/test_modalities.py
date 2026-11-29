@@ -330,6 +330,7 @@ class TestPAFModality:
         val, dt = obj._peak_alpha_freq(data, **prep)
         assert isinstance(val, float)
         assert np.isfinite(val)
+        assert isinstance(prep["_paf_state"][0], float)  # the state it keeps
 
     def test_paf_within_frange(self):
         obj = self._obj(frange=(8.0, 13.0))
@@ -338,15 +339,6 @@ class TestPAFModality:
         val, _ = obj._peak_alpha_freq(data, **prep)
         # With EMA smoothing the estimate may not be exactly at 10 Hz but should be in range
         assert 7.0 <= val <= 14.0
-
-    def test_paf_state_updated_across_calls(self):
-        obj = self._obj(smoothing=0.0)  # no smoothing → pure instantaneous
-        data = _make_alpha_eeg(freq=10.0)
-        prep = obj._peak_alpha_freq_prep()
-        obj._peak_alpha_freq(data, **prep)
-        state_after = prep["_paf_state"][0]
-        # State should have been updated (or at least checked)
-        assert isinstance(state_after, float)
 
     def test_paf_ema_smoothing(self):
         """High smoothing should make PAF change slowly between windows."""
@@ -423,20 +415,9 @@ def _connectivity_channels(nf_obj):
     return [[names[0], names[1]], [names[2], names[3]]]
 
 
-def test_sensor_connectivity_coh(nf_obj):
-    from mne_rt.tools import get_params
-
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
-    nf_obj.params["channels"] = _connectivity_channels(nf_obj)
-    prep = nf_obj._sensor_connectivity_prep()
-    val, delay = nf_obj._sensor_connectivity(DATA, **prep)
-    assert isinstance(val, float)
-    assert np.isfinite(val)
-    assert delay >= 0
-
-
 def test_sensor_connectivity_imcoh_runs(nf_obj):
-    """imcoh used to raise KeyError from spectral_connectivity_time."""
+    """imcoh used to raise KeyError from spectral_connectivity_time. And its
+    imaginary part must be extracted, not left complex."""
     from mne_rt.tools import get_params
 
     nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
@@ -448,17 +429,6 @@ def test_sensor_connectivity_imcoh_runs(nf_obj):
     val, _ = nf_obj._sensor_connectivity(DATA, **prep)
     assert isinstance(val, float)
     assert np.isfinite(val)
-
-
-def test_sensor_connectivity_imcoh_is_real_valued(nf_obj):
-    """The imaginary part must be extracted, not left complex."""
-    from mne_rt.tools import get_params
-
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
-    nf_obj.params["channels"] = _connectivity_channels(nf_obj)
-    nf_obj.params["method"] = "imcoh"
-    prep = nf_obj._sensor_connectivity_prep()
-    val, _ = nf_obj._sensor_connectivity(DATA, **prep)
     assert not isinstance(val, complex)
     assert abs(val) <= 1.0 + 1e-9
 
@@ -712,7 +682,10 @@ def test_sensor_connectivity_reports_its_pairs(nf_obj):
     nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
     nf_obj.params["channels"] = _connectivity_channels(nf_obj)
     prep = nf_obj._sensor_connectivity_prep()
-    val, _ = nf_obj._sensor_connectivity(DATA, **prep)
+    val, delay = nf_obj._sensor_connectivity(DATA, **prep)
+    assert isinstance(val, float)
+    assert np.isfinite(val)
+    assert delay >= 0
     assert val.labels == [tuple(p) for p in nf_obj.params["channels"]]
     assert val.edges.shape == (2,)
     assert float(val) == pytest.approx(val.edges.mean())

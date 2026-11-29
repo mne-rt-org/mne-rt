@@ -49,13 +49,6 @@ def test_fit_returns_self():
 # transform
 
 
-def test_transform_shape_preserved():
-    filt = AdaptiveLMSFilter()
-    data = RNG.standard_normal((N_CH, N_T))
-    out = filt.transform(data)
-    assert out.shape == data.shape
-
-
 def test_transform_sets_weights_after_first_call():
     filt = AdaptiveLMSFilter(n_taps=5)
     assert filt.weights_ is None
@@ -69,6 +62,7 @@ def test_reference_channel_passes_through_unchanged():
     filt = AdaptiveLMSFilter(ref_ch_idx=2)
     data = RNG.standard_normal((N_CH, N_T))
     out = filt.transform(data)
+    assert out.shape == data.shape
     np.testing.assert_array_equal(out[2], data[2])
 
 
@@ -106,20 +100,13 @@ def test_attenuates_correlated_artifact():
 # reset
 
 
-def test_reset_clears_weights():
-    filt = AdaptiveLMSFilter()
+def test_reset_then_transform_restarts_adaptation():
+    filt = AdaptiveLMSFilter(n_taps=3)
     data = RNG.standard_normal((N_CH, N_T))
     filt.transform(data)
     assert filt.weights_ is not None
     filt.reset()
     assert filt.weights_ is None
-
-
-def test_reset_then_transform_restarts_adaptation():
-    filt = AdaptiveLMSFilter(n_taps=3)
-    data = RNG.standard_normal((N_CH, N_T))
-    filt.transform(data)
-    filt.reset()
     filt.transform(data)
     # Should behave the same as a freshly constructed filter given the same input
     fresh = AdaptiveLMSFilter(n_taps=3)

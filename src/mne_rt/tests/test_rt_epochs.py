@@ -133,17 +133,12 @@ def _rt(**kwargs):
 
 
 def test_without_event_stream_only_one_stream_is_opened(rec):
+    """The single-stream path must behave exactly as it did before."""
     rt = _rt(event_channels="STI 014").connect_to_lsl(stream_name="eeg")
 
     assert len(rec.streams) == 1
     assert rt.event_stream_ is None
     assert rec.epochs[0].kwargs["event_stream"] is None
-
-
-def test_without_event_stream_no_processing_flags_are_set(rec):
-    """The single-stream path must behave exactly as it did before."""
-    _rt(event_channels="STI 014").connect_to_lsl(stream_name="eeg")
-
     assert rec.streams[0].connect_kwargs["processing_flags"] is None
 
 
@@ -222,18 +217,12 @@ def test_explicit_processing_flags_win(rec):
 
 
 def test_unknown_event_channel_names_what_is_available(rec):
-    with pytest.raises(ValueError, match=r"\['triggers'\].*\['markers'\]"):
+    with pytest.raises(ValueError, match=r"\['triggers'\].*\['markers'\]") as excinfo:
         _rt(event_channels="triggers").connect_to_lsl(
             stream_name="eeg", event_stream_name="markers"
         )
-
-
-def test_unknown_event_channel_explains_the_unlabelled_outlet(rec):
-    """An outlet that does not label its channel is exposed as "0"."""
-    with pytest.raises(ValueError, match="'0', '1'"):
-        _rt(event_channels="triggers").connect_to_lsl(
-            stream_name="eeg", event_stream_name="markers"
-        )
+    # An outlet that does not label its channel is exposed as "0".
+    assert "'0', '1'" in str(excinfo.value)
 
 
 def test_event_channels_may_be_a_list(rec):

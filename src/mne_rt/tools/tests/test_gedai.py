@@ -26,47 +26,27 @@ def _make_data():
 
 
 def test_fit(gedai):
-    data = _make_data()
-    gedai.fit_from_raw(data, sfreq=SFREQ, band=(8.0, 12.0))
+    """A fit gives one eigenvalue, filter and pattern per channel."""
+    gedai.fit_from_raw(_make_data(), sfreq=SFREQ, band=(8.0, 12.0))
     assert gedai.eigenvalues is not None
     assert len(gedai.eigenvalues) == N_CH
-
-
-def test_spatial_filters_shape(gedai):
-    data = _make_data()
-    gedai.fit_from_raw(data, sfreq=SFREQ, band=(8.0, 12.0))
     assert gedai.spatial_filters.shape == (N_CH, N_CH)
-
-
-def test_activation_patterns_shape(gedai):
-    data = _make_data()
-    gedai.fit_from_raw(data, sfreq=SFREQ, band=(8.0, 12.0))
     assert gedai.activation_patterns.shape == (N_CH, N_CH)
 
 
-def test_denoise(gedai):
+def test_denoising_after_a_fit(gedai):
+    """Denoising, finding artifact components and updating, on one fit."""
     data = _make_data()
     gedai.fit_from_raw(data, sfreq=SFREQ, band=(8.0, 12.0))
-    cleaned = gedai.denoise(data, artifact_idx=[0])
-    assert cleaned.shape == data.shape
+    assert gedai.denoise(data, artifact_idx=[0]).shape == data.shape
 
-
-def test_find_artifact_components(gedai):
-    data = _make_data()
-    gedai.fit_from_raw(data, sfreq=SFREQ, band=(8.0, 12.0))
     template = gedai.activation_patterns[:, 0]
     idx, corrs = gedai.find_artifact_components(template, threshold=0.0)
     assert isinstance(idx, (list, np.ndarray))
     assert isinstance(corrs, np.ndarray)
 
-
-def test_update_and_denoise(gedai):
-    data = _make_data()
-    gedai.fit_from_raw(data, sfreq=SFREQ, band=(8.0, 12.0))
-    template = gedai.activation_patterns[:, 0]
     new_data = _make_data()
-    cleaned = gedai.update_and_denoise(new_data, template, threshold=0.3)
-    assert cleaned.shape == new_data.shape
+    assert gedai.update_and_denoise(new_data, template, threshold=0.3).shape == new_data.shape
 
 
 def test_fit_requires_enough_data(gedai):
