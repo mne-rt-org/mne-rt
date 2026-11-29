@@ -90,61 +90,6 @@ def test_gedai_not_a_core_or_full_dependency():
     assert project["optional-dependencies"]["gedai"]
 
 
-def test_mne_rt_imports_when_pactools_cannot():
-    """pactools imports scipy's interp2d, which SciPy 2.0 removes: only the
-    cross-frequency-coupling modality may depend on it, not ``import mne_rt``."""
-    import subprocess
-    import sys
-
-    code = "import sys; sys.modules['pactools'] = None; import mne_rt"
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr[-2000:]
-
-
-def test_mne_rt_imports_without_a_qt_binding():
-    """`pip install mne-rt` installs no Qt binding: importing mne_rt, the CLI
-    and the report's labels must work without one, and a viewer must say how
-    to install one."""
-    import subprocess
-    import sys
-
-    code = """
-import sys
-for binding in ("PyQt6", "PySide6", "PyQt5", "PySide2"):
-    sys.modules[binding] = None  # as if not installed
-import mne_rt
-from mne_rt.cli import main
-from mne_rt.viz._labels import _label_for
-assert mne_rt.RTStream and _label_for("sensor_power@alpha")
-assert "pyqtgraph" not in sys.modules and "qtpy" not in sys.modules
-try:
-    mne_rt.RawPlot
-except ImportError as exc:
-    assert "mne-rt[pyqt6]" in str(exc), exc
-else:
-    raise AssertionError("RawPlot imported without Qt")
-sys.argv = ["mne-rt", "--help"]
-try:
-    main()
-except SystemExit as exc:
-    assert exc.code == 0, exc.code
-"""
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr[-2000:]
-
-
-def test_importing_mne_rt_does_not_print_fooof_s_notice():
-    """fooof warns on import that specparam replaces it: every `import mne_rt`
-    and CLI call printed it."""
-    import subprocess
-    import sys
-
-    code = "import warnings; warnings.simplefilter('always'); import mne_rt"
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr[-2000:]
-    assert "fooof" not in result.stderr
-
-
 def test_the_viewers_are_still_public_api():
     import mne_rt
     from mne_rt import viz
@@ -154,22 +99,6 @@ def test_the_viewers_are_still_public_api():
     assert mne_rt.RawPlot is viz.RawPlot
     with pytest.raises(AttributeError):
         viz.NoSuchPlot
-
-
-def test_an_aperiodic_fit_does_not_print_fooof_s_notice():
-    """fooof sets an 'always' filter just before it warns: an 'ignore' filter
-    around its import let the notice through."""
-    import subprocess
-    import sys
-
-    code = (
-        "import warnings; warnings.simplefilter('default')\n"
-        "from mne_rt.tools.tools import _spectral_model\n"
-        "_spectral_model()\n"
-    )
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr[-2000:]
-    assert "fooof" not in result.stderr
 
 
 def test_windows_without_qt_say_how_to_install_it(monkeypatch):
@@ -182,3 +111,62 @@ def test_windows_without_qt_say_how_to_install_it(monkeypatch):
         viz.require_qt("record_main's windows")
     monkeypatch.setattr(viz, "_has_qt", lambda: True)
     viz.require_qt("record_main's windows")  # a binding: nothing to say
+
+
+def _fresh_interpreter(code):
+    import subprocess
+    import sys
+
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-2000:]
+    return result.stderr
+
+
+def test_mne_rt_imports_quietly_without_pactools():
+    """As installed with every extra (Qt included), in a fresh interpreter.
+
+    - pactools blocked: it imports scipy's interp2d, which SciPy 2.0 removes;
+      only the cross-frequency-coupling modality may depend on it.
+    - Every warning shown: fooof warns that specparam replaces it, which every
+      `import mne_rt` and CLI call printed.
+    """
+    stderr = _fresh_interpreter(
+        "import sys, warnings\n"
+        "warnings.simplefilter('always')\n"
+        "sys.modules['pactools'] = None\n"
+        "import mne_rt\n"
+    )
+    assert "fooof" not in stderr
+
+
+def test_mne_rt_works_without_a_qt_binding():
+    """`pip install mne-rt` installs no Qt binding: importing mne_rt, the CLI
+    and the report's labels must work, and a viewer must say how to install
+    one. And an aperiodic fit's import of fooof is quiet: fooof sets an
+    "always" filter just before it warns, which an "ignore" filter missed."""
+    stderr = _fresh_interpreter("""
+import sys, warnings
+warnings.simplefilter("always")
+for binding in ("PyQt6", "PySide6", "PyQt5", "PySide2"):
+    sys.modules[binding] = None  # as if not installed
+import mne_rt
+from mne_rt.cli import main
+from mne_rt.tools.tools import _spectral_model
+from mne_rt.viz._labels import _label_for
+assert mne_rt.RTStream and _label_for("sensor_power@alpha")
+assert "pyqtgraph" not in sys.modules and "qtpy" not in sys.modules
+try:
+    mne_rt.RawPlot
+except ImportError as exc:
+    assert "mne-rt[pyqt6]" in str(exc), exc
+else:
+    raise AssertionError("RawPlot imported without Qt")
+print("--- fit ---", file=sys.stderr, flush=True)
+_spectral_model()
+sys.argv = ["mne-rt", "--help"]
+try:
+    main()
+except SystemExit as exc:
+    assert exc.code == 0, exc.code
+""")
+    assert "fooof" not in stderr.split("--- fit ---")[-1]

@@ -122,8 +122,8 @@ def test_magnitude_equals_abs_zscore_when_crossed():
     for i in range(5):
         proto.evaluate(float(i))
     crossed, mag = proto.evaluate(1000.0)
-    if crossed:
-        assert abs(mag - abs(proto.zscore)) < 1e-9
+    assert crossed  # under `if crossed:`, the check was skipped when it did not
+    assert abs(mag - abs(proto.zscore)) < 1e-9
 
 
 # Smoothing

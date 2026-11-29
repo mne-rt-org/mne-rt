@@ -1,5 +1,6 @@
 """Fixtures shared by every test in mne_rt."""
 
+import numpy as np
 import pytest
 
 
@@ -18,3 +19,37 @@ def meg_info():
         return raw.info
     except Exception:
         pytest.skip("MNE sample data not available")
+
+
+# A recording and the fsaverage anatomy, for the forward models of the
+# source tests (tests/test_source.py) and the inverse-operator tests
+# (tools/tests/test_tools.py).
+
+
+@pytest.fixture(scope="module")
+def baseline_raw():
+    """A short EEG recording with digitised positions, for forward modelling."""
+    mne = pytest.importorskip("mne")
+    sfreq = 250.0
+    from mne_rt._montage import make_standard_montage
+
+    montage = make_standard_montage("colin27_1020")  # standard_1020 before MNE 1.13
+    ch_names = [c for c in montage.ch_names if c not in ("T3", "T4", "T5", "T6")][:32]
+    info = mne.create_info(ch_names, sfreq, "eeg")
+    info.set_montage(montage)
+    rng = np.random.default_rng(0)
+    return mne.io.RawArray(
+        rng.standard_normal((len(ch_names), int(sfreq * 10))) * 1e-6, info, verbose=False
+    )
+
+
+@pytest.fixture(scope="session")
+def fs_subjects_dir():
+    mne = pytest.importorskip("mne")
+    try:
+        fs_dir = mne.datasets.fetch_fsaverage(verbose=False)
+    except Exception as exc:  # pragma: no cover - network/OSF dependent
+        pytest.skip(f"fsaverage unavailable: {exc}")
+    import os.path as op
+
+    return op.dirname(fs_dir)

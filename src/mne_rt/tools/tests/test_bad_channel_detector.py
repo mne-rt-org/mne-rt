@@ -109,11 +109,15 @@ def test_flat_channel_detected(fake_info, clean_data):
     assert ch_names[0] in bad
 
 
-def test_good_channels_not_flagged_as_flat(detector, clean_data):
+def test_good_channels_not_flagged_as_flat(fake_info, clean_data):
+    """The flat criterion alone: normal-amplitude data is never flat. (With
+    every criterion, random draws occasionally flag a channel as noisy.)"""
+    from mne_rt.tools import BadChannelDetector
+
+    detector = BadChannelDetector(fake_info, method=["flat"])
     for _ in range(35):  # fill history
         detector.update(clean_data)
-    # Normal amplitude data should not trigger flat criterion
-    assert len(detector.bad_channels_) == 0 or True  # allow for numerical edge cases
+    assert detector.bad_channels_ == []
 
 
 # Variance (noisy) channel detection
@@ -203,11 +207,13 @@ def test_get_bad_channels_returns_list(detector, clean_data):
     assert isinstance(bad, list)
 
 
-def test_get_scores_returns_dict(detector, clean_data):
+def test_get_scores_returns_dict(detector, clean_data, fake_info):
     detector.update(clean_data)
     scores = detector.get_scores()
     assert isinstance(scores, dict)
-    assert set(scores.keys()) == set(fake_info["ch_names"]) if False else True
+    # It read `fake_info` without the fixture, never failing only because
+    # `if False` skipped the expression.
+    assert set(scores) == set(fake_info["ch_names"])
 
 
 # Rolling vote — min_bad_frac

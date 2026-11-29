@@ -195,7 +195,10 @@ def test_condition_latches_and_switches_with_the_markers(tmp_path, array_info):
     """Latch, not containment: every window after the first marker is labelled.
 
     With 50 % overlap most windows contain no marker at all, so a containment
-    rule would leave them unlabelled.
+    rule would leave them unlabelled. And `condition` and `n_markers` agree
+    about which window a marker is in: the post-fetch poll also consumes
+    markers newer than the window's last sample, and letting one of those
+    label the window would open the gate early.
     """
     nf = _gated_session(tmp_path, array_info, codes=[1, 2], onsets=[1.0, 5.0], duration=10.0)
 
@@ -208,6 +211,12 @@ def test_condition_latches_and_switches_with_the_markers(tmp_path, array_info):
     # Each state entered once, in order -- the latch never flaps back.
     switches = [(a, b) for a, b in zip(conditions, conditions[1:]) if a != b]
     assert switches == [(None, "speech"), ("speech", "rest")]
+
+    # The switch cannot precede the window the marker was attributed to.
+    first_rest = next(i for i, c in enumerate(conditions) if c == "rest")
+    marker_windows = [i for i, n in enumerate(nf.window_marker_counts) if n]
+    assert marker_windows
+    assert first_rest >= marker_windows[-1]
 
 
 @pytest.mark.real_time
@@ -226,7 +235,11 @@ def test_every_marker_is_counted_exactly_once(tmp_path, array_info):
 
 @pytest.mark.real_time
 def test_gating_mutes_the_protocol_and_the_senders(tmp_path, array_info):
-    """A muted window still records a value, but drives nothing outward."""
+    """A muted window still records a value, but drives nothing outward.
+
+    And every per-window record keeps one row per window: a missing reward
+    placeholder would shift every later reward row silently.
+    """
     proto = _CountingProtocol(threshold=-1e30)
     osc, lsl = _RecordingSender(), _RecordingSender()
     nf = _gated_session(
@@ -250,28 +263,13 @@ def test_gating_mutes_the_protocol_and_the_senders(tmp_path, array_info):
     # The trace itself stays dense -- a muted window is recorded, not skipped.
     assert len(nf.window_gated) == n_windows
     assert sum(nf.window_gated) == nf.n_gated_windows
-
-
-@pytest.mark.real_time
-def test_muted_windows_keep_reward_data_aligned(tmp_path, array_info):
-    """A missing placeholder would shift every later reward row silently."""
-    proto = _CountingProtocol(threshold=-1e30)
-    nf = _gated_session(
-        tmp_path,
-        array_info,
-        codes=[1, 2],
-        onsets=[0.2, 5.0],
-        duration=10.0,
-        gate_conditions=["speech"],
-        protocol={"sensor_power": proto},
-    )
-
-    n_windows = len(nf.nf_data["sensor_power"])
-    assert nf.n_gated_windows > 0
-    assert len(nf.reward_data["sensor_power"]) == n_windows
-    assert len(nf.window_onsets) == n_windows
-    assert len(nf.window_conditions) == n_windows
-    assert len(nf.window_marker_counts) == n_windows
+    for per_window in (
+        nf.reward_data["sensor_power"],
+        nf.window_onsets,
+        nf.window_conditions,
+        nf.window_marker_counts,
+    ):
+        assert len(per_window) == n_windows
 
 
 @pytest.mark.real_time
@@ -350,18 +348,7 @@ def test_markers_and_gate_round_trip_through_save(tmp_path, array_info):
     # The raw markers, as ground truth for anything the columns cannot express.
     assert payload["markers"]["code"] == [1, 2]
 
-
-@pytest.mark.real_time
-def test_beh_tsv_carries_the_marker_columns(tmp_path, array_info):
-    nf = _gated_session(
-        tmp_path,
-        array_info,
-        codes=[1, 2],
-        onsets=[0.2, 5.0],
-        duration=10.0,
-        gate_conditions=["speech"],
-    )
-
+    # And the TSV carries the marker columns, before the modalities.
     tsv = next(pathlib.Path(nf.subject_dir).rglob("*_beh.tsv"))
     lines = tsv.read_text().splitlines()
     header = lines[0].split("\t")
@@ -442,24 +429,6 @@ def test_marker_overflow_is_detectable_before_the_read():
         assert stream.n_new_samples == 0
     finally:
         stream.disconnect()
-
-
-@pytest.mark.real_time
-def test_condition_ignores_markers_arriving_after_the_window_ends(tmp_path, array_info):
-    """`condition` and `n_markers` must agree about which window a marker is in.
-
-    The post-fetch poll also consumes markers newer than the window's last
-    sample; letting one of those label the window would open the gate early.
-    """
-    nf = _gated_session(tmp_path, array_info, codes=[1, 2], onsets=[1.0, 5.0], duration=10.0)
-
-    counts = nf.window_marker_counts
-    conditions = nf.window_conditions
-    first_rest = next(i for i, c in enumerate(conditions) if c == "rest")
-    marker_windows = [i for i, n in enumerate(counts) if n]
-    assert marker_windows
-    # The switch cannot precede the window the marker was attributed to.
-    assert first_rest >= marker_windows[-1]
 
 
 def test_sidecar_omits_empty_levels():
