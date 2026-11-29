@@ -44,18 +44,15 @@ def test_nf_state_fraction():
     assert abs(observed - frac) < 0.05
 
 
-def test_nf_state_zero_fraction():
+@pytest.mark.parametrize("fraction", [0.0, 1.0])
+def test_nf_state_extreme_fractions(fraction):
     _, nf_state = simulate_nf_session(
-        duration=4.0, sfreq=256.0, n_channels=64, nf_epoch_fraction=0.0, rng_seed=0
+        duration=4.0, sfreq=256.0, n_channels=64, nf_epoch_fraction=fraction, rng_seed=0
     )
-    assert nf_state.sum() == 0
-
-
-def test_nf_state_full_fraction():
-    _, nf_state = simulate_nf_session(
-        duration=4.0, sfreq=256.0, n_channels=64, nf_epoch_fraction=1.0, rng_seed=0
-    )
-    assert nf_state.all()
+    if fraction:
+        assert nf_state.all()
+    else:
+        assert not nf_state.any()
 
 
 # Alpha reactivity

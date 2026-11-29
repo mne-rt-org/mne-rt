@@ -15,6 +15,15 @@ N_CHANNELS = 64
 N_TIMES = int(SFREQ)  # 1 second
 DATA = RNG.standard_normal((N_CHANNELS, N_TIMES)).astype(np.float64)
 
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws its alpha EEG from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global _RNG_ALPHA
+    _RNG_ALPHA = np.random.default_rng(42)
+
+
 # Helpers for SCP / PAF / connectivity_ratio (synthetic alpha-band signal)
 
 _SFREQ_ALPHA = 256.0

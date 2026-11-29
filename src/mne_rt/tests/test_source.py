@@ -131,14 +131,26 @@ def test_resolve_rois_explicit_mapping(fake_atlas):
     assert roi.members == ("Left-Hippocampus", "Right-Hippocampus")
 
 
-def test_resolve_rois_unknown_label_raises_with_hint(fake_atlas):
-    with pytest.raises(ValueError, match="Hippocampus"):
-        resolve_rois(["Hippocampus"], atlas="aparc+aseg", subjects_dir="/x")
-
-
-def test_resolve_rois_duplicate_names_rejected(fake_atlas):
-    with pytest.raises(ValueError, match="Duplicate"):
-        resolve_rois(["Broca", "Broca"], atlas="aparc+aseg", subjects_dir="/x")
+@pytest.mark.parametrize(
+    "args, kwargs, match",
+    [
+        pytest.param(
+            (["Hippocampus"],),
+            {"atlas": "aparc+aseg", "subjects_dir": "/x"},
+            "Hippocampus",
+            id="unknown_label",
+        ),
+        pytest.param(
+            (["Broca", "Broca"],),
+            {"atlas": "aparc+aseg", "subjects_dir": "/x"},
+            "Duplicate",
+            id="duplicate_names",
+        ),
+    ],
+)
+def test_invalid_arguments_raise(fake_atlas, args, kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        resolve_rois(*args, **kwargs)
 
 
 def test_resolve_rois_surface_kind(monkeypatch):

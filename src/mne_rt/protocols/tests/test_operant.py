@@ -21,17 +21,17 @@ class TestOperantProtocol:
         # ThresholdProtocol with threshold=0 always rewards positive values
         return ThresholdProtocol(threshold=0.0, direction="up")
 
-    def test_invalid_schedule(self):
-        with pytest.raises(ValueError, match="schedule"):
-            OperantProtocol(base_protocol=self._make_base(), schedule="XX")
-
-    def test_invalid_ratio(self):
-        with pytest.raises(ValueError, match="ratio"):
-            OperantProtocol(base_protocol=self._make_base(), schedule="FR", ratio=0)
-
-    def test_invalid_interval(self):
-        with pytest.raises(ValueError, match="interval"):
-            OperantProtocol(base_protocol=self._make_base(), schedule="FI", interval=-1)
+    @pytest.mark.parametrize(
+        "kwargs, match",
+        [
+            pytest.param({"schedule": "XX"}, "schedule", id="schedule"),
+            pytest.param({"schedule": "FR", "ratio": 0}, "ratio", id="ratio"),
+            pytest.param({"schedule": "FI", "interval": -1}, "interval", id="interval"),
+        ],
+    )
+    def test_invalid_arguments_raise(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            OperantProtocol(base_protocol=self._make_base(), **kwargs)
 
     def test_fr_delivers_every_nth_hit(self):
         base = ThresholdProtocol(threshold=0.0, direction="up")

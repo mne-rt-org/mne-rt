@@ -3,9 +3,18 @@
 import numpy as np
 import pytest
 
-RNG = np.random.default_rng(0)
+_SEED = 0
+RNG = np.random.default_rng(_SEED)
 N_CH = 8
 N_T = 256
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
 
 
 @pytest.fixture()

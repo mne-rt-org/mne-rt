@@ -8,7 +8,16 @@ import pytest
 from mne_rt.viz.tests._helpers import CH_NAMES, N_CH, SFREQ
 
 pytestmark = pytest.mark.usefixtures("_destroy_widgets")
-RNG = np.random.default_rng(42)
+_SEED = 42
+RNG = np.random.default_rng(_SEED)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
 
 
 class TestRawPlot:

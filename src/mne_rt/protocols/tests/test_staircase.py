@@ -8,59 +8,25 @@ from mne_rt.protocols.staircase import UpDownStaircaseProtocol
 # Constructor validation
 
 
-def test_invalid_direction():
+@pytest.mark.parametrize(
+    "args, kwargs",
+    [
+        pytest.param((0.5,), {"direction": "sideways"}, id="direction"),
+        pytest.param((0.5,), {"n_up": 0}, id="n_up_zero"),
+        pytest.param((0.5,), {"n_down": 0}, id="n_down_zero"),
+        pytest.param((0.5,), {"step_size": 0.0}, id="step_size_zero"),
+        pytest.param((0.5,), {"step_size": -0.1}, id="step_size_negative"),
+        pytest.param((0.5,), {"step_factor": 0.0}, id="step_factor_zero"),
+        pytest.param((0.5,), {"step_factor": 1.1}, id="step_factor_above_one"),
+        pytest.param((0.5,), {"min_step": 0.0}, id="min_step_zero"),
+        pytest.param((0.5,), {"smoothing": 1.0}, id="smoothing_one"),
+        pytest.param((0.5,), {"smoothing": 1.5}, id="smoothing_above_one"),
+        pytest.param((0.5,), {"max_reversals": 0}, id="max_reversals_zero"),
+    ],
+)
+def test_invalid_arguments_raise(args, kwargs):
     with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, direction="sideways")
-
-
-def test_invalid_n_up_zero():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, n_up=0)
-
-
-def test_invalid_n_down_zero():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, n_down=0)
-
-
-def test_invalid_step_size_zero():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, step_size=0.0)
-
-
-def test_invalid_step_size_negative():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, step_size=-0.1)
-
-
-def test_invalid_step_factor_zero():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, step_factor=0.0)
-
-
-def test_invalid_step_factor_above_one():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, step_factor=1.1)
-
-
-def test_invalid_min_step_zero():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, min_step=0.0)
-
-
-def test_invalid_smoothing_one():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, smoothing=1.0)
-
-
-def test_invalid_smoothing_above_one():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, smoothing=1.5)
-
-
-def test_invalid_max_reversals_zero():
-    with pytest.raises(ValueError):
-        UpDownStaircaseProtocol(0.5, max_reversals=0)
+        UpDownStaircaseProtocol(*args, **kwargs)
 
 
 # Defaults
@@ -77,35 +43,26 @@ def test_defaults():
     assert proto._n_evaluated == 0
 
 
-# Basic up crossing
+# Basic crossing: the magnitude is the distance past the threshold
 
 
-def test_up_crossing():
-    proto = UpDownStaircaseProtocol(initial_threshold=0.5, direction="up")
-    crossed, mag = proto.evaluate(1.0)
-    assert crossed
-    assert mag == pytest.approx(0.5)
-
-
-def test_up_no_crossing():
-    proto = UpDownStaircaseProtocol(initial_threshold=0.5, direction="up")
-    crossed, mag = proto.evaluate(0.3)
-    assert not crossed
-    assert mag == 0.0
-
-
-def test_down_crossing():
-    proto = UpDownStaircaseProtocol(initial_threshold=0.5, direction="down")
-    crossed, mag = proto.evaluate(0.2)
-    assert crossed
-    assert mag == pytest.approx(0.3)
-
-
-def test_down_no_crossing():
-    proto = UpDownStaircaseProtocol(initial_threshold=0.5, direction="down")
-    crossed, mag = proto.evaluate(0.8)
-    assert not crossed
-    assert mag == 0.0
+@pytest.mark.parametrize(
+    "direction, value, crossed, mag",
+    [
+        pytest.param("up", 1.0, True, 0.5, id="up_crossing"),
+        pytest.param("up", 0.3, False, 0.0, id="up_no_crossing"),
+        pytest.param("down", 0.2, True, 0.3, id="down_crossing"),
+        pytest.param("down", 0.8, False, 0.0, id="down_no_crossing"),
+    ],
+)
+def test_crossing(direction, value, crossed, mag):
+    proto = UpDownStaircaseProtocol(initial_threshold=0.5, direction=direction)
+    got_crossed, got_mag = proto.evaluate(value)
+    assert got_crossed == crossed
+    if crossed:
+        assert got_mag == pytest.approx(mag)
+    else:
+        assert got_mag == 0.0
 
 
 # Threshold adjustment: n_up=1 rule

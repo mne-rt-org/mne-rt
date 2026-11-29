@@ -9,28 +9,18 @@ from mne_rt.protocols.sham import ShamProtocol
 # Constructor validation
 
 
-def test_invalid_sham_rate_negative():
-    inner = ThresholdProtocol()
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"sham_rate": -0.1}, id="sham_rate_negative"),
+        pytest.param({"sham_rate": 1.1}, id="sham_rate_above_one"),
+        pytest.param({"buffer_len": 0}, id="buffer_len_zero"),
+        pytest.param({"buffer_len": -5}, id="buffer_len_negative"),
+    ],
+)
+def test_invalid_arguments_raise(kwargs):
     with pytest.raises(ValueError):
-        ShamProtocol(inner, sham_rate=-0.1)
-
-
-def test_invalid_sham_rate_above_one():
-    inner = ThresholdProtocol()
-    with pytest.raises(ValueError):
-        ShamProtocol(inner, sham_rate=1.1)
-
-
-def test_invalid_buffer_len_zero():
-    inner = ThresholdProtocol()
-    with pytest.raises(ValueError):
-        ShamProtocol(inner, buffer_len=0)
-
-
-def test_invalid_buffer_len_negative():
-    inner = ThresholdProtocol()
-    with pytest.raises(ValueError):
-        ShamProtocol(inner, buffer_len=-5)
+        ShamProtocol(ThresholdProtocol(), **kwargs)
 
 
 # Defaults

@@ -6,11 +6,20 @@ import pytest
 # gedai is an opt-in extra (`mne-rt[gedai]`); every test here exercises it.
 pytest.importorskip("gedai")
 
-RNG = np.random.default_rng(11)
+_SEED = 11
+RNG = np.random.default_rng(_SEED)
 N_CH = 8
 SFREQ = 256.0
 N_T_BASELINE = int(SFREQ * 8)  # 8-second baseline
 CHUNK_SAMPLES = int(SFREQ * 0.1)  # 100 ms real-time chunk
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
 
 
 @pytest.fixture()

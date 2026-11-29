@@ -7,26 +7,34 @@ import pytest
 
 from mne_rt.tools.lms import AdaptiveLMSFilter
 
-RNG = np.random.default_rng(0)
+_SEED = 0
+RNG = np.random.default_rng(_SEED)
 N_CH = 6
 N_T = 500
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
+
 
 # Constructor validation
 
 
-def test_invalid_mu_raises():
-    with pytest.raises(ValueError, match="mu"):
-        AdaptiveLMSFilter(mu=0.0)
-
-
-def test_negative_mu_raises():
-    with pytest.raises(ValueError, match="mu"):
-        AdaptiveLMSFilter(mu=-0.01)
-
-
-def test_invalid_n_taps_raises():
-    with pytest.raises(ValueError, match="n_taps"):
-        AdaptiveLMSFilter(n_taps=0)
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        pytest.param({"mu": 0.0}, "mu", id="mu"),
+        pytest.param({"mu": -0.01}, "mu", id="negative_mu"),
+        pytest.param({"n_taps": 0}, "n_taps", id="n_taps"),
+    ],
+)
+def test_invalid_arguments_raise(kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        AdaptiveLMSFilter(**kwargs)
 
 
 def test_default_params():

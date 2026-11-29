@@ -46,83 +46,43 @@ def test_defaults():
     assert proto.n_evaluated == 0
 
 
-# AND logic (require_both=True)
+# AND logic (require_both=True) and OR logic (require_both=False). Thresholds
+# 0.5: the up band crosses above (1.0, not 0.2), the down band below (0.0 or
+# 0.1, not 0.8).
 
 
-def test_and_logic_both_cross():
-    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=True)
-    crossed, mag = proto.evaluate(1.0, 0.0)  # up > 0.5, down < 0.5
-    assert crossed
-
-
-def test_and_logic_only_up_crosses():
-    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=True)
-    crossed, mag = proto.evaluate(1.0, 0.8)  # up > 0.5, down NOT < 0.5
-    assert not crossed
-    assert mag == 0.0
-
-
-def test_and_logic_only_down_crosses():
-    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=True)
-    crossed, mag = proto.evaluate(0.2, 0.1)  # up NOT > 0.5, down < 0.5
-    assert not crossed
-    assert mag == 0.0
-
-
-def test_and_logic_neither_crosses():
-    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=True)
-    crossed, mag = proto.evaluate(0.2, 0.8)
-    assert not crossed
-    assert mag == 0.0
-
-
-# OR logic (require_both=False)
-
-
-def test_or_logic_both_cross():
-    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=False)
-    crossed, _ = proto.evaluate(1.0, 0.0)
-    assert crossed
-
-
-def test_or_logic_only_up_crosses():
-    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=False)
-    crossed, _ = proto.evaluate(1.0, 0.8)
-    assert crossed
-
-
-def test_or_logic_only_down_crosses():
-    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=False)
-    crossed, _ = proto.evaluate(0.2, 0.1)
-    assert crossed
-
-
-def test_or_logic_neither_crosses():
-    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=False)
-    crossed, mag = proto.evaluate(0.2, 0.8)
-    assert not crossed
-    assert mag == 0.0
+@pytest.mark.parametrize(
+    "require_both, up, down, expected",
+    [
+        pytest.param(True, 1.0, 0.0, True, id="and_both"),
+        pytest.param(True, 1.0, 0.8, False, id="and_only_up"),
+        pytest.param(True, 0.2, 0.1, False, id="and_only_down"),
+        pytest.param(True, 0.2, 0.8, False, id="and_neither"),
+        pytest.param(False, 1.0, 0.0, True, id="or_both"),
+        pytest.param(False, 1.0, 0.8, True, id="or_only_up"),
+        pytest.param(False, 0.2, 0.1, True, id="or_only_down"),
+        pytest.param(False, 0.2, 0.8, False, id="or_neither"),
+    ],
+)
+def test_band_logic(require_both, up, down, expected):
+    proto = MultiBandProtocol(_up_proto(0.5), _down_proto(0.5), require_both=require_both)
+    crossed, mag = proto.evaluate(up, down)
+    assert crossed == expected
+    if not crossed:
+        assert mag == 0.0
 
 
 # magnitude — geometric mean when both > 0
 
 
-def test_magnitude_geometric_mean():
+@pytest.mark.parametrize("up_mag, down_mag", [(1.0, 1.0), (4.0, 0.5)])
+def test_magnitude_geometric_mean(up_mag, down_mag):
     proto = MultiBandProtocol(
-        _FixedProtocol(True, 1.0), _FixedProtocol(True, 1.0), require_both=True
+        _FixedProtocol(True, up_mag), _FixedProtocol(True, down_mag), require_both=True
     )
-    crossed, mag = proto.evaluate(1.0, 1.0)
+    crossed, mag = proto.evaluate(0.0, 0.0)  # _FixedProtocol ignores its input
     assert crossed
-    assert mag == pytest.approx(math.sqrt(1.0 * 1.0))
-
-
-def test_magnitude_geometric_mean_unequal():
-    proto = MultiBandProtocol(
-        _FixedProtocol(True, 4.0), _FixedProtocol(True, 0.5), require_both=True
-    )
-    crossed, mag = proto.evaluate(4.0, 1.5)
-    assert crossed
-    assert mag == pytest.approx(math.sqrt(4.0 * 0.5))
+    assert mag == pytest.approx(math.sqrt(up_mag * down_mag))
 
 
 # magnitude — arithmetic mean fallback when one is zero

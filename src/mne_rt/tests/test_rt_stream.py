@@ -29,54 +29,23 @@ def test_valid_instantiation(subjects_dir):
     assert nf.session == "01"
 
 
-def test_invalid_subject_id(subjects_dir):
-    from mne_rt import RTStream as RTStream
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"subject_id": ""},
+        {"session": ""},
+        {"data_type": "fnirs"},
+        {"artifact_correction": "invalid_method"},
+    ],
+    ids=lambda o: next(iter(o)),
+)
+def test_invalid_arguments_raise(subjects_dir, override):
+    """The error names the argument at fault."""
+    from mne_rt import RTStream
 
-    with pytest.raises(ValueError, match="subject_id"):
-        RTStream(
-            subject_id="",
-            session="01",
-            subjects_dir=subjects_dir,
-            montage="easycap-M1",
-        )
-
-
-def test_invalid_session(subjects_dir):
-    from mne_rt import RTStream as RTStream
-
-    with pytest.raises(ValueError, match="session"):
-        RTStream(
-            subject_id="sub01",
-            session="",
-            subjects_dir=subjects_dir,
-            montage="easycap-M1",
-        )
-
-
-def test_invalid_data_type(subjects_dir):
-    from mne_rt import RTStream as RTStream
-
-    with pytest.raises(ValueError, match="data_type"):
-        RTStream(
-            subject_id="sub01",
-            session="01",
-            subjects_dir=subjects_dir,
-            montage="easycap-M1",
-            data_type="fnirs",
-        )
-
-
-def test_invalid_artifact_correction(subjects_dir):
-    from mne_rt import RTStream as RTStream
-
-    with pytest.raises(ValueError, match="artifact_correction"):
-        RTStream(
-            subject_id="sub01",
-            session="01",
-            subjects_dir=subjects_dir,
-            montage="easycap-M1",
-            artifact_correction="invalid_method",
-        )
+    kwargs = dict(subject_id="sub01", session="01", subjects_dir=subjects_dir, montage="easycap-M1")
+    with pytest.raises(ValueError, match=next(iter(override))):
+        RTStream(**{**kwargs, **override})
 
 
 def test_subject_dir_layout(tmp_path):

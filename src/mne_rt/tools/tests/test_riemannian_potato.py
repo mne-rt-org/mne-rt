@@ -15,10 +15,19 @@ requires_pyriemann = pytest.mark.skipif(
 
 # Helpers / fixtures
 
-RNG = np.random.default_rng(42)
+_SEED = 42
+RNG = np.random.default_rng(_SEED)
 N_CH = 8
 N_SAMP = 200  # samples per window
 N_WIN = 30  # calibration windows
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rng():
+    """Each test draws from a generator of its own, seeded the same, so its
+    data does not depend on which tests ran before it."""
+    global RNG
+    RNG = np.random.default_rng(_SEED)
 
 
 def _clean_windows(n_win=N_WIN, n_ch=N_CH, n_samp=N_SAMP, rng=None):
