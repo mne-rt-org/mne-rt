@@ -41,6 +41,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from mne_rt.viz import _theme
 from mne_rt.viz._decimate import peak_decimate
 from mne_rt.viz._layout import fit_to_screen
 
@@ -323,7 +324,7 @@ class EpochPlot(QMainWindow):
 
     def _build_plot_widget(self) -> pg.GraphicsLayoutWidget:
         glw = pg.GraphicsLayoutWidget()
-        glw.setBackground("#0d0d1a")
+        glw.setBackground(_theme.BG)
 
         self._pi = glw.addPlot(row=0, col=0)
         self._pi.setMouseEnabled(x=False, y=False)
@@ -332,12 +333,12 @@ class EpochPlot(QMainWindow):
         vb.setMenuEnabled(False)
         self._pi.showGrid(x=True, y=False, alpha=0.25)
 
-        for ax_name in ("left", "bottom"):
-            ax = self._pi.getAxis(ax_name)
-            ax.setPen(pg.mkPen("#303050"))
-            ax.setTextPen(pg.mkPen("#9090aa"))
-        self._pi.getAxis("left").setWidth(80)
-        self._pi.setLabel("bottom", "Time", units="s", color="#9090aa")
+        # The shared look; the traces keep their 1 px pens, as many channels
+        # drawn at a wider width cost frame time.
+        _theme.style_axes(self._pi, _theme.pixel_ratio(self))
+        # Room for the longest name, marked bad ("✕ ") included.
+        _theme.fit_left_axis(self._pi, [f"✕ {n}" for n in self._ch_names])
+        _theme.axis_label(self._pi, "bottom", "Time", units="s")
         self._pi.setXRange(0.0, self._time_window, padding=0.01)
         self._pi.setYRange(-0.5, self._n_shown - 0.5, padding=0)
 

@@ -22,7 +22,6 @@ from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
 from matplotlib.patches import Circle
 from qtpy.QtCore import Qt, QTimer, Signal
-from qtpy.QtGui import QFont
 from qtpy.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -39,21 +38,17 @@ from qtpy.QtWidgets import (
 )
 
 from mne_rt._logging import logger, set_log_level
+from mne_rt.viz import _theme
 from mne_rt.viz._layout import fit_to_screen
 from mne_rt.viz._sensor_selector import sensor_positions
 from mne_rt.viz.raw_plot import _QSS
 
-_BG = "#0d0d1a"
-_FG = "#b0b0c8"
-_DIM = "#3a3a5c"
+_BG = _theme.BG
+_FG = _theme.FG
+_DIM = _theme.DIM
 _AXIS = "#303050"
 _TICKS = "#9090aa"
 _BAD = "#ef4444"
-# The trend plot: brighter than the other viewers' defaults, so the ticks, the
-# frame and the legend read clearly against the dark background.
-_SPINE = "#55557a"
-_TICK_TEXT = "#c8c8e0"
-_LABEL_TEXT = "#d8d8ec"
 # One colour per pair, distinct on the dark background.
 _PAIR_COLORS = ["#4fc3f7", "#ffb74d", "#81c784", "#e57373", "#ba68c8", "#fff176", "#4db6ac"]
 _HEMI_COLORS = {-1: "#4fc3f7", 1: "#ffb74d", 0: "#8a8aa8"}  # left, right, neither
@@ -365,43 +360,17 @@ class ConnectivityPlot(QMainWindow):
         self._trend.setMouseEnabled(x=False, y=False)
         self._trend.setMenuEnabled(False)
         self._trend.hideButtons()
-        font = self._ui_font(10.5)
-        # Left and bottom spines only; their width is set with the curves', for
-        # the screen's pixel density.
-        for name in ("left", "bottom"):
-            ax = self._trend.getAxis(name)
-            ax.setTextPen(pg.mkPen(_TICK_TEXT))
-            ax.enableAutoSIPrefix(False)  # 0.7, not 700 x 0.001
-            ax.setStyle(tickFont=font, tickLength=6, tickTextOffset=8)
+        # Restyled with the curves (_rebuild_trend), for the screen's pixel density.
+        _theme.style_axes(self._trend, _theme.pixel_ratio(self))
         self._trend.getAxis("left").setWidth(70)
         self._trend.getAxis("bottom").setHeight(52)
-        self._trend.setLabel(
-            "bottom", "Time", units="s", color=_LABEL_TEXT, **{"font-size": "11pt"}
-        )
+        _theme.axis_label(self._trend, "bottom", "Time", units="s")
         # Top left: the newest values are drawn at the right edge.
-        self._legend = self._trend.addLegend(
-            offset=(14, 14),
-            labelTextSize="10.5pt",
-            labelTextColor=_LABEL_TEXT,
-            brush=pg.mkBrush(13, 13, 26, 200),
-            verSpacing=-2,
-            horSpacing=14,
-        )
+        self._legend = _theme.add_legend(self._trend)
         self._curves: list = []
         self._value_curve = None
         self._legend_rows: dict = {}  # pair index, or "value" -> its legend label
         return glw
-
-    @staticmethod
-    def _ui_font(size: float) -> QFont:
-        """The system's UI font at ``size`` points, antialiased and hinted."""
-        from qtpy.QtWidgets import QApplication
-
-        font = QFont(QApplication.font())
-        font.setPointSizeF(size)
-        font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
-        font.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
-        return font
 
     # Modality selection
 
@@ -446,13 +415,12 @@ class ConnectivityPlot(QMainWindow):
     def _rebuild_trend(self, series: _Series) -> None:
         self._trend.clear()
         self._legend.clear()
-        self._trend.setLabel("left", series.metric, color=_LABEL_TEXT, **{"font-size": "11pt"})
+        _theme.axis_label(self._trend, "left", series.metric)
         self._curves = []
         # pyqtgraph's pens are sized in device pixels: scaled, they keep their
         # weight on a HiDPI screen rather than drawing at half of it.
-        px = max(1.0, self.devicePixelRatioF())
-        for name in ("left", "bottom"):
-            self._trend.getAxis(name).setPen(pg.mkPen(_SPINE, width=2.0 * px))
+        px = _theme.pixel_ratio(self)
+        _theme.style_axes(self._trend, px)
         # Antialiased explicitly: a handful of curves updated twice a second, and
         # the global default is whatever the last viewer opened set.
         for k, (a, b) in enumerate(series.labels):
@@ -468,7 +436,7 @@ class ConnectivityPlot(QMainWindow):
         )
         self._value_curve.setVisible(self._show_value)
         self._refresh_legend(series)
-        zero = pg.mkPen(_SPINE, width=px, style=Qt.PenStyle.DotLine)
+        zero = pg.mkPen(_theme.SPINE, width=px, style=Qt.PenStyle.DotLine)
         self._trend.addItem(pg.InfiniteLine(pos=0, angle=0, pen=zero))
 
     def _refresh_legend(self, series: _Series) -> None:

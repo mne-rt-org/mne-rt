@@ -10,6 +10,16 @@ Version 1.4.0
 
 *unreleased*
 
+Enhancements
+^^^^^^^^^^^^
+
+- **The live viewers share one look.** :class:`~mne_rt.viz.RawPlot`,
+  :class:`~mne_rt.viz.EpochPlot` and :class:`~mne_rt.viz.NFPlot` take the
+  connectivity viewer's: left and bottom spines, brighter tick labels and axis
+  titles in the system font, and NF traces that keep their weight on a HiDPI
+  screen. NFPlot's axes read in the modality's units (``0.8``) rather than
+  with an SI factor (``800 (x0.001)``).
+
 Bug fixes
 ^^^^^^^^^
 
