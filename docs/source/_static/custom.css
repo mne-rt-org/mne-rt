@@ -402,3 +402,12 @@ section#advancing-neurofeedback-in-tinnitus > h1 {
     .viz-overview-grid { grid-template-columns: 1fr; }
     .viz-hero-title    { font-size: 1.35rem; }
 }
+
+/* The funders' logos, side by side, under the acknowledgement. */
+.funder-logos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2.5rem;
+  margin: 1rem 0 0.5rem;
+}

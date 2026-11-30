@@ -27,14 +27,12 @@ try:
         QComboBox,
         QDoubleSpinBox,
         QFileDialog,
-        QFrame,
         QHBoxLayout,
         QLabel,
         QMainWindow,
         QPushButton,
         QScrollArea,
         QSizePolicy,
-        QSlider,
         QVBoxLayout,
         QWidget,
     )
@@ -59,19 +57,19 @@ except ImportError:
     _mne_available = False
 
 from mne_rt._logging import logger, set_log_level
-from mne_rt.viz import _theme
+from mne_rt.viz import _panel, _theme
 from mne_rt.viz._layout import fit_to_screen
 
 # The smallest a time-frequency map is drawn, in each direction (px).
 _MAP_MIN = 100
 
 # Palette  (shared with ERPPlot)
-_BG = "#0d1117"
-_SURFACE = "#161b22"
-_BORDER = "#30363d"
-_TEXT = "#e6edf3"
-_DIM = "#8b949e"
-_ACCENT = "#3b82f6"
+_BG = _theme.BG
+_SURFACE = _panel.BG
+_BORDER = _panel.BORDER
+_TEXT = _theme.LABEL_TEXT
+_DIM = _panel.DIM
+_ACCENT = _panel.ACCENT
 
 _COND_COLORS = [
     "#3b82f6",  # blue
@@ -82,57 +80,11 @@ _COND_COLORS = [
     "#06b6d4",  # cyan
 ]
 
-_SIDEBAR_W = 210  # px
+_SIDEBAR_W = 216  # px: with the scroll bar, RawPlot's 230
 
 # Fallback thermal colormap stops when matplotlib is unavailable
 _THERMAL_POS = [0.0, 0.25, 0.5, 0.75, 1.0]
 _THERMAL_COLOR = ["#000000", "#1a237e", "#e53935", "#ffeb3b", "#ffffff"]
-
-
-# Sidebar helpers  (same API as erp_plot.py)
-
-
-def _sep(parent: QWidget) -> QFrame:
-    f = QFrame(parent)
-    f.setFrameShape(QFrame.Shape.HLine)
-    f.setStyleSheet(f"color:{_BORDER};")
-    return f
-
-
-def _section(text: str, parent: QWidget) -> QLabel:
-    lbl = QLabel(text, parent)
-    lbl.setStyleSheet(
-        f"color:{_DIM}; font-size:10px; font-weight:700; letter-spacing:1px; padding-top:6px;"
-    )
-    return lbl
-
-
-def _row(parent: QWidget, spacing: int = 5) -> tuple[QWidget, QHBoxLayout]:
-    w = QWidget(parent)
-    lay = QHBoxLayout(w)
-    lay.setContentsMargins(0, 1, 0, 1)
-    lay.setSpacing(spacing)
-    return w, lay
-
-
-def _val_lbl(text: str, parent: QWidget, color: str = _ACCENT) -> QLabel:
-    lbl = QLabel(text, parent)
-    lbl.setStyleSheet(f"color:{color}; font-size:11px; font-weight:600;")
-    lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-    return lbl
-
-
-def _key_lbl(text: str, parent: QWidget) -> QLabel:
-    lbl = QLabel(text, parent)
-    lbl.setStyleSheet(f"color:{_TEXT}; font-size:11px;")
-    return lbl
-
-
-def _slider(parent: QWidget, lo: int, hi: int, val: int) -> QSlider:
-    sl = QSlider(Qt.Orientation.Horizontal, parent)
-    sl.setRange(lo, hi)
-    sl.setValue(val)
-    return sl
 
 
 # Main class
@@ -451,34 +403,7 @@ class TFRPlot(QMainWindow):
     # Style sheet
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(f"""
-            QMainWindow, QWidget  {{ background:{_BG}; color:{_TEXT}; }}
-            QLabel                {{ color:{_TEXT}; font-size:12px; }}
-            QCheckBox             {{ color:{_TEXT}; font-size:12px; spacing:6px; }}
-            QCheckBox::indicator  {{ width:14px; height:14px; border-radius:3px;
-                                     border:1px solid {_BORDER};
-                                     background:{_SURFACE}; }}
-            QCheckBox::indicator:checked {{ background:{_ACCENT};
-                                           border-color:{_ACCENT}; }}
-            QPushButton           {{ background:{_SURFACE}; color:{_TEXT};
-                                     border:1px solid {_BORDER};
-                                     border-radius:5px; padding:4px 10px;
-                                     font-size:11px; }}
-            QPushButton:hover     {{ background:{_BORDER}; }}
-            QComboBox             {{ background:{_SURFACE}; color:{_TEXT};
-                                     border:1px solid {_BORDER};
-                                     border-radius:4px; padding:2px 6px;
-                                     font-size:11px; }}
-            QComboBox::drop-down  {{ border:none; }}
-            QSlider::groove:horizontal {{
-                height:4px; background:{_BORDER}; border-radius:2px; }}
-            QSlider::handle:horizontal {{
-                width:14px; height:14px; margin:-5px 0;
-                border-radius:7px; background:{_ACCENT}; }}
-            QScrollArea           {{ border: none; }}
-            QScrollBar:vertical   {{ background:{_BG}; width:6px; }}
-            QScrollBar::handle:vertical {{ background:{_BORDER}; border-radius:3px; }}
-        """)
+        self.setStyleSheet(_panel.QSS)
 
     # UI build
 
@@ -603,24 +528,15 @@ class TFRPlot(QMainWindow):
         scroll.setFixedWidth(_SIDEBAR_W + 14)
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setStyleSheet(
-            f"QScrollArea {{ background:{_SURFACE}; border-left:1px solid {_BORDER}; }}"
-        )
 
         sb = QWidget()
-        sb.setStyleSheet(f"background:{_SURFACE};")
         ly = QVBoxLayout(sb)
-        ly.setSpacing(4)
-        ly.setContentsMargins(10, 12, 10, 12)
-
-        # Header
-        hdr = QLabel("TFR CONTROLS")
-        hdr.setStyleSheet(f"color:{_TEXT}; font-size:11px; font-weight:700; letter-spacing:1.5px;")
-        ly.addWidget(hdr)
-        ly.addWidget(_sep(sb))
+        ly.setSpacing(8)
+        ly.setContentsMargins(6, 6, 6, 6)
+        outer = ly
 
         # CHANNELS (topomap selector)
-        ly.addWidget(_section("CHANNELS", sb))
+        ly = _panel.group(outer, "Channels")
 
         self._sel_lbl = QLabel(", ".join(self._display_chs))
         self._sel_lbl.setStyleSheet(f"color:{_ACCENT}; font-size:10px; font-weight:600;")
@@ -641,27 +557,21 @@ class TFRPlot(QMainWindow):
         topo_lay.addStretch()
         ly.addWidget(topo_row)
 
-        ly.addWidget(_sep(sb))
-
-        # CONDITIONS
-        ly.addWidget(_section("CONDITIONS", sb))
+        ly = _panel.group(outer, "Conditions")
         self._cond_n_lbl = {}
         for cond in self._conditions:
             col = self._cmap[cond]
-            row_w, row_l = _row(sb)
+            row_w, row_l = _panel.row(sb)
             dot = QLabel(f"● {cond}")
             dot.setStyleSheet(f"color:{col}; font-size:11px; font-weight:600;")
             dot.setWordWrap(True)
-            n_lbl = _val_lbl("n = 0", sb, color=_DIM)
+            n_lbl = _panel.value_label("n = 0", sb, color=_DIM)
             self._cond_n_lbl[cond] = n_lbl
             row_l.addWidget(dot, stretch=1)
             row_l.addWidget(n_lbl)
             ly.addWidget(row_w)
 
-        ly.addWidget(_sep(sb))
-
-        # MODE
-        ly.addWidget(_section("MODE", sb))
+        ly = _panel.group(outer, "Mode")
         self._mode_combo = QComboBox(sb)
         self._mode_combo.addItem("Induced (total power)")
         self._mode_combo.addItem("Evoked (phase-locked)")
@@ -669,35 +579,29 @@ class TFRPlot(QMainWindow):
         self._mode_combo.currentIndexChanged.connect(self._on_mode_change)
         ly.addWidget(self._mode_combo)
 
-        ly.addWidget(_sep(sb))
+        ly = _panel.group(outer, "Frequency Range")
 
-        # FREQ RANGE
-        ly.addWidget(_section("FREQ RANGE", sb))
-
-        r_fstart, l_fstart = _row(sb)
-        l_fstart.addWidget(_key_lbl("Start", sb), stretch=1)
-        self._fstart_lbl = _val_lbl(f"{int(self._freqs[0])} Hz", sb)
+        r_fstart, l_fstart = _panel.row(sb)
+        l_fstart.addWidget(_panel.key_label("Start", sb), stretch=1)
+        self._fstart_lbl = _panel.value_label(f"{int(self._freqs[0])} Hz", sb)
         l_fstart.addWidget(self._fstart_lbl)
         ly.addWidget(r_fstart)
 
-        self._fstart_sl = _slider(sb, 2, 50, int(self._freqs[0]))
+        self._fstart_sl = _panel.slider(sb, 2, 50, int(self._freqs[0]))
         self._fstart_sl.valueChanged.connect(self._on_freq_range)
         ly.addWidget(self._fstart_sl)
 
-        r_fend, l_fend = _row(sb)
-        l_fend.addWidget(_key_lbl("End", sb), stretch=1)
-        self._fend_lbl = _val_lbl(f"{int(self._freqs[-1])} Hz", sb)
+        r_fend, l_fend = _panel.row(sb)
+        l_fend.addWidget(_panel.key_label("End", sb), stretch=1)
+        self._fend_lbl = _panel.value_label(f"{int(self._freqs[-1])} Hz", sb)
         l_fend.addWidget(self._fend_lbl)
         ly.addWidget(r_fend)
 
-        self._fend_sl = _slider(sb, 4, 100, int(self._freqs[-1]))
+        self._fend_sl = _panel.slider(sb, 4, 100, int(self._freqs[-1]))
         self._fend_sl.valueChanged.connect(self._on_freq_range)
         ly.addWidget(self._fend_sl)
 
-        ly.addWidget(_sep(sb))
-
-        # NORMALISATION
-        ly.addWidget(_section("NORMALIZATION", sb))
+        ly = _panel.group(outer, "Normalization")
         self._norm_combo = QComboBox(sb)
         self._norm_combo.addItem("dB change (baseline)")
         self._norm_combo.addItem("Raw power (µV²/Hz)")
@@ -705,62 +609,45 @@ class TFRPlot(QMainWindow):
         self._norm_combo.currentIndexChanged.connect(self._on_norm_change)
         ly.addWidget(self._norm_combo)
 
-        ly.addWidget(_sep(sb))
-
-        # COLORMAP
-        ly.addWidget(_section("COLORMAP", sb))
+        ly = _panel.group(outer, "Colormap")
         self._cmap_combo = QComboBox(sb)
         for label in ["Hot", "RdBu (div.)", "Viridis", "Plasma", "Turbo", "Greys"]:
             self._cmap_combo.addItem(label)
         self._cmap_combo.currentIndexChanged.connect(self._on_cmap_change)
         ly.addWidget(self._cmap_combo)
 
-        ly.addWidget(_sep(sb))
-
-        # COLOR LIMITS
-        ly.addWidget(_section("COLOR LIMITS", sb))
+        ly = _panel.group(outer, "Color Limits")
 
         self._auto_lvl_chk = QCheckBox("Auto")
         self._auto_lvl_chk.setChecked(True)
         self._auto_lvl_chk.toggled.connect(self._on_auto_levels)
         ly.addWidget(self._auto_lvl_chk)
 
-        r_vmin, l_vmin = _row(sb)
-        l_vmin.addWidget(_key_lbl("vmin", sb), stretch=1)
+        r_vmin, l_vmin = _panel.row(sb)
+        l_vmin.addWidget(_panel.key_label("vmin", sb), stretch=1)
         self._vmin_spin = QDoubleSpinBox(sb)
         self._vmin_spin.setRange(-200.0, 0.0)
         self._vmin_spin.setValue(-3.0)
         self._vmin_spin.setSingleStep(0.5)
         self._vmin_spin.setDecimals(1)
         self._vmin_spin.setEnabled(False)
-        self._vmin_spin.setStyleSheet(
-            f"QDoubleSpinBox{{background:{_SURFACE};color:{_TEXT};"
-            f"border:1px solid {_BORDER};border-radius:3px;padding:1px 4px;}}"
-        )
         self._vmin_spin.valueChanged.connect(self._on_vmin_change)
         l_vmin.addWidget(self._vmin_spin)
         ly.addWidget(r_vmin)
 
-        r_vmax, l_vmax = _row(sb)
-        l_vmax.addWidget(_key_lbl("vmax", sb), stretch=1)
+        r_vmax, l_vmax = _panel.row(sb)
+        l_vmax.addWidget(_panel.key_label("vmax", sb), stretch=1)
         self._vmax_spin = QDoubleSpinBox(sb)
         self._vmax_spin.setRange(0.0, 200.0)
         self._vmax_spin.setValue(3.0)
         self._vmax_spin.setSingleStep(0.5)
         self._vmax_spin.setDecimals(1)
         self._vmax_spin.setEnabled(False)
-        self._vmax_spin.setStyleSheet(
-            f"QDoubleSpinBox{{background:{_SURFACE};color:{_TEXT};"
-            f"border:1px solid {_BORDER};border-radius:3px;padding:1px 4px;}}"
-        )
         self._vmax_spin.valueChanged.connect(self._on_vmax_change)
         l_vmax.addWidget(self._vmax_spin)
         ly.addWidget(r_vmax)
 
-        ly.addWidget(_sep(sb))
-
-        # DATA
-        ly.addWidget(_section("DATA", sb))
+        ly = _panel.group(outer, "Data")
 
         self._total_lbl = QLabel("Total: 0 trials")
         self._total_lbl.setStyleSheet(f"color:{_TEXT}; font-size:11px;")
@@ -773,7 +660,7 @@ class TFRPlot(QMainWindow):
         export_btn.clicked.connect(self._export_png)
         ly.addWidget(export_btn)
 
-        ly.addStretch()
+        outer.addStretch()
         scroll.setWidget(sb)
         return scroll
 

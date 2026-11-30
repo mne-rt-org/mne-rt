@@ -27,14 +27,12 @@ try:
         QApplication,
         QCheckBox,
         QFileDialog,
-        QFrame,
         QHBoxLayout,
         QLabel,
         QMainWindow,
         QPushButton,
         QScrollArea,
         QSizePolicy,
-        QSlider,
         QVBoxLayout,
         QWidget,
     )
@@ -58,16 +56,16 @@ except ImportError:
     _mne_available = False
 
 from mne_rt._logging import logger, set_log_level
-from mne_rt.viz import _theme
+from mne_rt.viz import _panel, _theme
 from mne_rt.viz._layout import fit_to_screen
 
 # Palette
-_BG = "#0d1117"
-_SURFACE = "#161b22"
-_BORDER = "#30363d"
-_TEXT = "#e6edf3"
-_DIM = "#8b949e"
-_ACCENT = "#3b82f6"
+_BG = _theme.BG
+_SURFACE = _panel.BG
+_BORDER = _panel.BORDER
+_TEXT = _theme.LABEL_TEXT
+_DIM = _panel.DIM
+_ACCENT = _panel.ACCENT
 
 _COND_COLORS = [
     "#3b82f6",  # blue
@@ -81,53 +79,7 @@ _COND_COLORS = [
 # Auto-channel preference list (case-insensitive matching)
 _PREF_CHANNELS = ["cz", "pz", "oz", "fz", "fcz", "cpz"]
 
-_SIDEBAR_W = 210  # px
-
-
-# Sidebar helpers (mirrors erp_plot.py)
-
-
-def _sep(parent: QWidget) -> QFrame:
-    f = QFrame(parent)
-    f.setFrameShape(QFrame.Shape.HLine)
-    f.setStyleSheet(f"color:{_BORDER};")
-    return f
-
-
-def _section(text: str, parent: QWidget) -> QLabel:
-    lbl = QLabel(text, parent)
-    lbl.setStyleSheet(
-        f"color:{_DIM}; font-size:10px; font-weight:700; letter-spacing:1px; padding-top:6px;"
-    )
-    return lbl
-
-
-def _row(parent: QWidget, spacing: int = 5) -> tuple[QWidget, QHBoxLayout]:
-    w = QWidget(parent)
-    lay = QHBoxLayout(w)
-    lay.setContentsMargins(0, 1, 0, 1)
-    lay.setSpacing(spacing)
-    return w, lay
-
-
-def _val_lbl(text: str, parent: QWidget, color: str = _ACCENT) -> QLabel:
-    lbl = QLabel(text, parent)
-    lbl.setStyleSheet(f"color:{color}; font-size:11px; font-weight:600;")
-    lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-    return lbl
-
-
-def _key_lbl(text: str, parent: QWidget) -> QLabel:
-    lbl = QLabel(text, parent)
-    lbl.setStyleSheet(f"color:{_TEXT}; font-size:11px;")
-    return lbl
-
-
-def _slider(parent: QWidget, lo: int, hi: int, val: int) -> QSlider:
-    sl = QSlider(Qt.Orientation.Horizontal, parent)
-    sl.setRange(lo, hi)
-    sl.setValue(val)
-    return sl
+_SIDEBAR_W = 216  # px: with the scroll bar, RawPlot's 230
 
 
 # Unit/scale helpers
@@ -310,29 +262,7 @@ class CompareEvoked(QMainWindow):
     # Styles
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(f"""
-            QMainWindow, QWidget  {{ background:{_BG}; color:{_TEXT}; }}
-            QLabel                {{ color:{_TEXT}; font-size:12px; }}
-            QCheckBox             {{ color:{_TEXT}; font-size:12px; spacing:6px; }}
-            QCheckBox::indicator  {{ width:14px; height:14px; border-radius:3px;
-                                     border:1px solid {_BORDER};
-                                     background:{_SURFACE}; }}
-            QCheckBox::indicator:checked {{ background:{_ACCENT};
-                                           border-color:{_ACCENT}; }}
-            QPushButton           {{ background:{_SURFACE}; color:{_TEXT};
-                                     border:1px solid {_BORDER};
-                                     border-radius:5px; padding:4px 10px;
-                                     font-size:11px; }}
-            QPushButton:hover     {{ background:{_BORDER}; }}
-            QSlider::groove:horizontal {{
-                height:4px; background:{_BORDER}; border-radius:2px; }}
-            QSlider::handle:horizontal {{
-                width:14px; height:14px; margin:-5px 0;
-                border-radius:7px; background:{_ACCENT}; }}
-            QScrollArea           {{ border: none; }}
-            QScrollBar:vertical   {{ background:{_BG}; width:6px; }}
-            QScrollBar::handle:vertical {{ background:{_BORDER}; border-radius:3px; }}
-        """)
+        self.setStyleSheet(_panel.QSS)
 
     # UI build
 
@@ -534,24 +464,15 @@ class CompareEvoked(QMainWindow):
         scroll.setFixedWidth(_SIDEBAR_W + 14)
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setStyleSheet(
-            f"QScrollArea {{ background:{_SURFACE}; border-left:1px solid {_BORDER}; }}"
-        )
 
         sb = QWidget()
-        sb.setStyleSheet(f"background:{_SURFACE};")
         ly = QVBoxLayout(sb)
-        ly.setSpacing(4)
-        ly.setContentsMargins(10, 12, 10, 12)
-
-        # Header
-        hdr = QLabel("COMPARE EVOKED")
-        hdr.setStyleSheet(f"color:{_TEXT}; font-size:11px; font-weight:700; letter-spacing:1.5px;")
-        ly.addWidget(hdr)
-        ly.addWidget(_sep(sb))
+        ly.setSpacing(8)
+        ly.setContentsMargins(6, 6, 6, 6)
+        outer = ly
 
         # CHANNEL SELECTOR (topomap)
-        ly.addWidget(_section("CHANNELS", sb))
+        ly = _panel.group(outer, "Channels")
 
         # Hint: how many selected / max
         self._sel_lbl = QLabel(", ".join(self._disp_channels))
@@ -574,21 +495,15 @@ class CompareEvoked(QMainWindow):
         topo_lay.addStretch()
         ly.addWidget(topo_row)
 
-        ly.addWidget(_sep(sb))
-
-        # CONDITIONS
-        ly.addWidget(_section("CONDITIONS", sb))
+        ly = _panel.group(outer, "Conditions")
         self._cond_checks: dict[str, QCheckBox] = {}
         self._cond_n_lbl: dict[str, QLabel] = {}
 
         for cond in self._conditions:
             col = self._cmap[cond]
-            row_w, row_l = _row(sb)
+            row_w, row_l = _panel.row(sb)
             cb = QCheckBox()
             cb.setChecked(True)
-            cb.setStyleSheet(
-                f"QCheckBox::indicator:checked{{background:{col};border-color:{col};}}"
-            )
             cb.toggled.connect(lambda chk, c=cond: self._toggle_cond(c, chk))
             self._cond_checks[cond] = cb
 
@@ -596,7 +511,7 @@ class CompareEvoked(QMainWindow):
             dot.setStyleSheet(f"color:{col};font-size:11px;font-weight:600;")
             dot.setWordWrap(True)
 
-            n_lbl = _val_lbl("n = 0", sb, color=_DIM)
+            n_lbl = _panel.value_label("n = 0", sb, color=_DIM)
             self._cond_n_lbl[cond] = n_lbl
 
             row_l.addWidget(cb)
@@ -604,10 +519,7 @@ class CompareEvoked(QMainWindow):
             row_l.addWidget(n_lbl)
             ly.addWidget(row_w)
 
-        ly.addWidget(_sep(sb))
-
-        # DISPLAY
-        ly.addWidget(_section("DISPLAY", sb))
+        ly = _panel.group(outer, "Display")
 
         self._sem_chk = QCheckBox("SEM shading")
         self._sem_chk.setChecked(True)
@@ -621,26 +533,23 @@ class CompareEvoked(QMainWindow):
 
         ly.addSpacing(4)
 
-        r1, l1 = _row(sb)
-        l1.addWidget(_key_lbl("Y scale", sb), stretch=1)
-        self._sv_lbl = _val_lbl("×1.0", sb)
+        r1, l1 = _panel.row(sb)
+        l1.addWidget(_panel.key_label("Y scale", sb), stretch=1)
+        self._sv_lbl = _panel.value_label("×1.0", sb)
         l1.addWidget(self._sv_lbl)
         ly.addWidget(r1)
 
-        self._scale_sl = _slider(sb, 1, 50, 5)
+        self._scale_sl = _panel.slider(sb, 1, 50, 5)
         self._scale_sl.valueChanged.connect(self._on_scale)
         ly.addWidget(self._scale_sl)
 
-        ra, la = _row(sb, spacing=6)
+        ra, la = _panel.row(sb, spacing=6)
         auto_btn = QPushButton("Auto scale")
         auto_btn.clicked.connect(self._auto_scale)
         la.addWidget(auto_btn)
         ly.addWidget(ra)
 
-        ly.addWidget(_sep(sb))
-
-        # DATA
-        ly.addWidget(_section("DATA", sb))
+        ly = _panel.group(outer, "Data")
 
         self._total_lbl = QLabel("Total: 0 trials")
         self._total_lbl.setStyleSheet(f"color:{_TEXT};font-size:11px;")
@@ -653,7 +562,7 @@ class CompareEvoked(QMainWindow):
         export_btn.clicked.connect(self._export_png)
         ly.addWidget(export_btn)
 
-        ly.addStretch()
+        outer.addStretch()
         scroll.setWidget(sb)
         return scroll
 

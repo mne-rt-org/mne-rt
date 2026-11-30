@@ -26,6 +26,13 @@ Enhancements
   The butterfly plot gains a time axis, in ms as its controls, and
   :class:`~mne_rt.viz.TopomapPlot` draws the head outline in a light colour,
   black having vanished on the dark background.
+- The side panels of :class:`~mne_rt.viz.ButterflyPlot`,
+  :class:`~mne_rt.viz.CompareEvoked`, :class:`~mne_rt.viz.TFRPlot` and
+  :class:`~mne_rt.viz.TopoPlot` look like :class:`~mne_rt.viz.RawPlot`'s:
+  titled groups, the same buttons, lists and colours, from one shared
+  stylesheet, instead of each viewer's own. The README is shorter, with the
+  details in collapsible sections, and acknowledges the Fondation Campus
+  Biotech Geneva beside the SNSF.
 
 Bug fixes
 ^^^^^^^^^

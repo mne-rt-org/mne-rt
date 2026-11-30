@@ -298,10 +298,14 @@ If you use MNE-RT, please cite :footcite:`shabestari2025advances`.
 
     <div style="height:20px;"></div>
 
-.. image:: _static/SNF.png
-    :align: right
-    :alt: SNSF
-    :width: 320
+MNE-RT is supported by the
+`Swiss National Science Foundation <https://www.snf.ch/en>`_ (grant 208164,
+*Advancing Neurofeedback in Tinnitus*) and the
+`Fondation Campus Biotech Geneva <https://www.fcbg.ch>`_.
 
-Development was supported by the
-`Swiss National Science Foundation <https://www.snf.ch/en>`_ (grant number — 208164).
+.. raw:: html
+
+    <div class="funder-logos">
+      <a href="https://www.snf.ch/en"><img class="only-light" src="_static/SNF.png" alt="Swiss National Science Foundation" style="height:52px"><img class="only-dark" src="_static/SNF_dark.png" alt="Swiss National Science Foundation" style="height:52px"></a>
+      <a href="https://www.fcbg.ch"><img src="_static/FCBG.svg" alt="Fondation Campus Biotech Geneva" style="height:68px"></a>
+    </div>
