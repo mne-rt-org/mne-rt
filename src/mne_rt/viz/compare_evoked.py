@@ -58,6 +58,7 @@ except ImportError:
     _mne_available = False
 
 from mne_rt._logging import logger, set_log_level
+from mne_rt.viz import _theme
 from mne_rt.viz._layout import fit_to_screen
 
 # Palette
@@ -371,8 +372,8 @@ class CompareEvoked(QMainWindow):
         for row_idx, ch in enumerate(self._disp_channels):
             is_last = row_idx == n_rows - 1
 
-            plot = self._glw.addPlot(row=row_idx, col=0)
-            self._style_plot(plot, ch, is_last)
+            plot = self._glw.addPlot(row=row_idx, col=1)
+            self._style_plot(plot, ch, row_idx, is_last)
             self._ch_plots[ch] = plot
 
             t0_line = pg.InfiniteLine(
@@ -439,6 +440,9 @@ class CompareEvoked(QMainWindow):
 
         for row_idx in range(n_rows):
             self._glw.ci.layout.setRowStretchFactor(row_idx, 1)
+        self._glw.ci.layout.setRowStretchFactor(n_rows, 0)
+        self._glw.ci.layout.setColumnStretchFactor(0, 0)
+        self._glw.ci.layout.setColumnStretchFactor(1, 1)
 
         self._update_x_ticks()
 
@@ -447,26 +451,25 @@ class CompareEvoked(QMainWindow):
         if total > 0:
             self._redraw(total)
 
-    def _style_plot(self, plot: pg.PlotItem, ch_name: str, is_last: bool) -> None:
+    def _style_plot(self, plot: pg.PlotItem, ch_name: str, row: int, is_last: bool) -> None:
         plot.setMenuEnabled(False)
         plot.hideButtons()
         plot.setMouseEnabled(x=False, y=False)
         plot.getViewBox().setBackgroundColor(_BG)
 
-        plot.showAxis("left", True)
-        left_ax = plot.getAxis("left")
-        left_ax.setStyle(tickLength=4, showValues=False)
-        left_ax.setPen(pg.mkPen(_BORDER, width=1))
-        left_ax.setTextPen(pg.mkPen(_DIM))
-
-        plot.showAxis("top", False)
-        plot.showAxis("right", False)
-        plot.showAxis("bottom", is_last)
+        # The axes are in a column and a row of their own (see _build_plots),
+        # so that every channel's plot is the same size.
+        for side in ("left", "bottom", "top", "right"):
+            plot.showAxis(side, False)
+        px = _theme.pixel_ratio(self)
+        # Ticks, no values: each channel has its own scale.
+        left_ax = _theme.linked_axis("left", plot.getViewBox(), px, values=False)
+        left_ax.setStyle(tickLength=4)
+        self._glw.addItem(left_ax, row=row, col=0)
         if is_last:
-            bottom_ax = plot.getAxis("bottom")
-            bottom_ax.setPen(pg.mkPen(_BORDER, width=1))
-            bottom_ax.setTextPen(pg.mkPen(_DIM))
-            bottom_ax.setLabel("Time (ms)", color=_DIM)
+            self._time_axis = _theme.linked_axis("bottom", plot.getViewBox(), px)
+            self._time_axis.setLabel("Time", units="ms", **_theme.axis_title())
+            self._glw.addItem(self._time_axis, row=row + 1, col=1)
 
         plot.setContentsMargins(0, 0, 0, 0)
         plot.setXRange(self.tmin * 1000.0, self.tmax * 1000.0, padding=0)
@@ -481,9 +484,7 @@ class CompareEvoked(QMainWindow):
     def _update_x_ticks(self) -> None:
         if not self._disp_channels:
             return
-        last_ch = self._disp_channels[-1]
-        plot = self._ch_plots[last_ch]
-        bottom_ax = plot.getAxis("bottom")
+        bottom_ax = self._time_axis
         tmin_ms = self.tmin * 1000.0
         tmax_ms = self.tmax * 1000.0
         span_ms = tmax_ms - tmin_ms

@@ -17,6 +17,7 @@ import datetime
 from pathlib import Path
 from typing import Optional
 
+import matplotlib
 import mne
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
@@ -38,6 +39,7 @@ from qtpy.QtWidgets import (
 )
 
 from mne_rt._logging import logger
+from mne_rt.viz import _theme
 from mne_rt.viz._layout import fit_to_screen
 from mne_rt.viz._smoothing import check_smoothing, ema_step
 
@@ -366,7 +368,7 @@ class TopomapPlot(QMainWindow):
         for i, band_name in enumerate(self._visible_bands):
             ax = self._fig.add_subplot(n_rows, n_cols, i + 1)
             ax.set_facecolor("#0d0d1a")
-            ax.set_title(band_name, color="#b0b0c8", fontsize=10, pad=4)
+            ax.set_title(band_name, color=_theme.LABEL_TEXT, fontsize=11, pad=4)
             self._axes[band_name] = ax
 
         self._fig.tight_layout(pad=1.2)
@@ -673,21 +675,24 @@ class TopomapPlot(QMainWindow):
                 artist.remove()
 
             try:
-                mne.viz.plot_topomap(
-                    powers,
-                    self._topo_pos,
-                    # Given positions rather than the Info, plot_topomap takes
-                    # them for EEG: MEG's "auto" extrapolation would change.
-                    ch_type=self._ch_type,
-                    axes=ax,
-                    show=False,
-                    cmap=self._cmap,
-                    vlim=(vmin, vmax_use),
-                    sensors=self._sensors,
-                    contours=self._contours,
-                    res=32,
-                    extrapolate="auto",
-                )
+                # The head, nose and ears in a light colour: black disappeared on
+                # the dark background (plot_topomap draws them in axes.edgecolor).
+                with matplotlib.rc_context({"axes.edgecolor": _theme.TICK_TEXT}):
+                    mne.viz.plot_topomap(
+                        powers,
+                        self._topo_pos,
+                        # Given positions rather than the Info, plot_topomap takes
+                        # them for EEG: MEG's "auto" extrapolation would change.
+                        ch_type=self._ch_type,
+                        axes=ax,
+                        show=False,
+                        cmap=self._cmap,
+                        vlim=(vmin, vmax_use),
+                        sensors=self._sensors,
+                        contours=self._contours,
+                        res=32,
+                        extrapolate="auto",
+                    )
             except Exception as _e:
                 ax.text(
                     0.5,

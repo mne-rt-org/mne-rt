@@ -48,36 +48,55 @@ def pixel_ratio(widget=None) -> float:
     return max(1.0, float(app.devicePixelRatio())) if app is not None else 1.0
 
 
+def style_axis(ax, px: float = 1.0, *, values: bool = True, size: float = TICK_PT) -> None:
+    """One pyqtgraph AxisItem: its spine, ticks and tick labels.
+
+    ``values=False`` keeps the line and ticks but not their labels.
+    """
+    import pyqtgraph as pg
+
+    # setTextPen recolours the axis title too: a title set before keeps its own.
+    title_color = ax.labelStyle.get("color")
+    ax.setPen(pg.mkPen(SPINE, width=2.0 * px))
+    # Ticks and grid lines are drawn with the tick pen: 1 device pixel, so the
+    # spine's width does not thicken the grid.
+    ax.setTickPen(pg.mkPen(SPINE, width=1))
+    ax.setTextPen(pg.mkPen(TICK_TEXT))
+    ax.enableAutoSIPrefix(False)  # 0.7, not 700 (x0.001)
+    if values:
+        ax.setStyle(showValues=True, tickFont=ui_font(size), tickLength=6, tickTextOffset=8)
+    else:
+        ax.setStyle(showValues=False, tickLength=0)
+    if title_color is not None:
+        ax.labelStyle["color"] = title_color
+        ax._updateLabel()
+
+
 def style_axes(plot, px: float = 1.0, *, values: bool = True) -> None:
     """Left and bottom spines, ticks and their text, on a pyqtgraph PlotItem.
 
     ``values=False`` keeps the bottom axis's line but not its tick labels, for
     a plot stacked above another that labels the shared time axis.
     """
-    import pyqtgraph as pg
-
-    font = ui_font()
-    spine = pg.mkPen(SPINE, width=2.0 * px)
-    # Ticks and grid lines are drawn with the tick pen: 1 device pixel, so the
-    # spine's width does not thicken the grid.
-    tick = pg.mkPen(SPINE, width=1)
-    for name in ("left", "bottom"):
-        ax = plot.getAxis(name)
-        # setTextPen recolours the axis title too: a title set before keeps its own.
-        title_color = ax.labelStyle.get("color")
-        ax.setPen(spine)
-        ax.setTickPen(tick)
-        ax.setTextPen(pg.mkPen(TICK_TEXT))
-        if title_color is not None:
-            ax.labelStyle["color"] = title_color
-            ax._updateLabel()
-        ax.enableAutoSIPrefix(False)  # 0.7, not 700 (x0.001)
-        if name == "bottom" and not values:
-            ax.setStyle(showValues=False, tickLength=0)
-        else:
-            ax.setStyle(tickFont=font, tickLength=6, tickTextOffset=8)
+    style_axis(plot.getAxis("left"), px)
+    style_axis(plot.getAxis("bottom"), px, values=values)
     plot.hideAxis("top")
     plot.hideAxis("right")
+
+
+def linked_axis(orientation: str, view, px: float = 1.0, *, values: bool = True, size=TICK_PT):
+    """A themed axis of its own, linked to ``view``, for a layout cell.
+
+    Stacked or gridded plots each with axes of their own come out in unequal
+    sizes, as the axes take their room from the plot they are on: given their
+    own row or column of the layout instead, every plot's view is the same size.
+    """
+    import pyqtgraph as pg
+
+    axis = pg.AxisItem(orientation)
+    axis.linkToView(view)
+    style_axis(axis, px, values=values, size=size)
+    return axis
 
 
 def fit_left_axis(plot, labels, minimum: int = 80) -> None:
@@ -90,10 +109,17 @@ def fit_left_axis(plot, labels, minimum: int = 80) -> None:
     plot.getAxis("left").setWidth(max(minimum, int(widest) + 6 + 8 + 8))  # + tick, offset, margin
 
 
-def axis_label(plot, side: str, text: str, units: str | None = None, color: str = LABEL_TEXT):
+def axis_title(size: float = LABEL_PT, color: str = LABEL_TEXT) -> dict:
+    """The style of an axis title, for ``setLabel(text, units, **axis_title())``."""
+    return {"color": color, "font-size": f"{size}pt"}
+
+
+def axis_label(
+    plot, side: str, text: str, units: str | None = None, color: str = LABEL_TEXT, size=LABEL_PT
+):
     """An axis label in the theme's label size."""
     kwargs = {"units": units} if units else {}
-    plot.setLabel(side, text, color=color, **{"font-size": f"{LABEL_PT}pt"}, **kwargs)
+    plot.setLabel(side, text, **axis_title(size, color), **kwargs)
 
 
 def add_legend(plot, offset=(14, 14)):
