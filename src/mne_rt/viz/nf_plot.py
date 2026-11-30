@@ -33,6 +33,7 @@ from qtpy.QtWidgets import (
 )
 
 from mne_rt._naming import split_modality
+from mne_rt.viz import _theme
 from mne_rt.viz._labels import _LABELS, _UNITS, _label_for, _unit_for  # noqa: F401
 from mne_rt.viz._layout import fit_to_screen
 
@@ -257,7 +258,9 @@ class NFPlot(QMainWindow):
 
     def _build_plot_widget(self) -> pg.GraphicsLayoutWidget:
         glw = pg.GraphicsLayoutWidget()
-        glw.setBackground("#0d0d1a")
+        glw.setBackground(_theme.BG)
+        # Pens sized for the screen: a 2 px trace kept its weight on HiDPI.
+        px = _theme.pixel_ratio(self)
 
         self._plots: list[pg.PlotItem] = []
         self._curves: list[pg.PlotDataItem] = []
@@ -277,19 +280,14 @@ class NFPlot(QMainWindow):
             self._reward_regions.append([])
 
             # Label the left axis with the modality name in its colour
-            pi.setLabel("left", _label_for(mod), color=color, size="10pt")
+            _theme.axis_label(pi, "left", _label_for(mod), color=color)
             pi.getAxis("left").setWidth(110)
 
-            for ax_name in ("left", "bottom"):
-                ax = pi.getAxis(ax_name)
-                ax.setPen(pg.mkPen("#303050"))
-                ax.setTextPen(pg.mkPen("#9090aa"))
-
             # Only the bottom plot shows the time axis label and tick values
+            _theme.style_axes(pi, px, values=is_bottom)
             if is_bottom:
-                pi.setLabel("bottom", "Time", units="s", color="#9090aa")
+                _theme.axis_label(pi, "bottom", "Time", units="s")
             else:
-                pi.getAxis("bottom").setStyle(showValues=False)
                 pi.getAxis("bottom").setHeight(0)
 
             # Fine time-axis ticks so minor grid lines appear
@@ -300,7 +298,7 @@ class NFPlot(QMainWindow):
 
             # Threshold line, hidden until push() gives a value. push() sets the label:
             # InfiniteLine's "{value}" would show the normalised position.
-            thr_pen = pg.mkPen(_THRESHOLD_COLOR, width=2)
+            thr_pen = pg.mkPen(_THRESHOLD_COLOR, width=2 * px)
             # Explicit dashes: Qt's default DashLine can look solid when thin.
             thr_pen.setDashPattern([8, 6])
             thr_line = pg.InfiniteLine(
@@ -323,7 +321,8 @@ class NFPlot(QMainWindow):
             curve = pi.plot(
                 self._time_axis,
                 self._buf[i],
-                pen=pg.mkPen(color=color, width=2),
+                pen=pg.mkPen(color=color, width=2 * px),
+                antialias=True,
             )
             self._curves.append(curve)
 
@@ -490,13 +489,8 @@ class NFPlot(QMainWindow):
 
     @staticmethod
     def _apply_grid_style(pi: pg.PlotItem, visible: bool = True) -> None:
-        """Show grid with white lines and set pen directly on the GridItem."""
-        pi.showGrid(x=visible, y=visible, alpha=0.45 if visible else 0.0)
-        if visible:
-            grid_pen = pg.mkPen(color=(220, 220, 255, 110), width=1, style=Qt.PenStyle.SolidLine)
-            for item in pi.items:
-                if isinstance(item, pg.GridItem):
-                    item.setPen(grid_pen)
+        """Show or hide the grid: the axes draw it with their tick pen (the theme's)."""
+        pi.showGrid(x=visible, y=visible, alpha=0.3 if visible else 0.0)
 
     def _set_grid(self, checked: bool) -> None:
         for pi in self._plots:
