@@ -35,7 +35,7 @@ from qtpy.QtWidgets import (
 )
 
 from mne_rt._logging import logger
-from mne_rt.viz import _theme
+from mne_rt.viz import _panel, _theme
 from mne_rt.viz._decimate import peak_decimate
 from mne_rt.viz._layout import fit_to_screen
 
@@ -66,81 +66,7 @@ _TRACE_COLORS = [
 
 _TIME_WINDOW_OPTIONS = [5, 10, 20, 30, 60]
 
-_QSS = """
-QMainWindow, QWidget {
-    background-color: #1a1a2e;
-    color: #e0e0e0;
-    font-family: "Segoe UI", sans-serif;
-}
-QPushButton {
-    background-color: #16213e;
-    color: #d0d0e8;
-    border: 1px solid #0f3460;
-    border-radius: 5px;
-    padding: 5px 10px;
-    font-size: 12px;
-}
-QPushButton:hover  { background-color: #0f3460; }
-QPushButton:pressed { background-color: #533483; }
-QPushButton:checked {
-    background-color: #533483;
-    border-color: #a882dd;
-    color: #ffffff;
-}
-QComboBox {
-    background-color: #16213e;
-    color: #d0d0e8;
-    border: 1px solid #0f3460;
-    border-radius: 4px;
-    padding: 3px 6px;
-}
-QComboBox QAbstractItemView {
-    background-color: #16213e;
-    color: #d0d0e8;
-    selection-background-color: #0f3460;
-}
-QDoubleSpinBox, QSpinBox {
-    background-color: #16213e;
-    color: #d0d0e8;
-    border: 1px solid #0f3460;
-    border-radius: 4px;
-    padding: 2px 4px;
-}
-QGroupBox {
-    border: 1px solid #2a2a4a;
-    border-radius: 6px;
-    margin-top: 10px;
-    padding-top: 6px;
-    font-weight: bold;
-    font-size: 11px;
-    color: #8888aa;
-}
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 8px;
-    padding: 0 4px;
-}
-QLabel  { color: #b0b0c8; font-size: 11px; }
-QCheckBox { color: #b0b0c8; font-size: 11px; }
-QScrollArea { border: none; }
-QStatusBar { background-color: #0d0d1a; color: #606080; font-size: 10px; }
-QScrollBar:vertical {
-    background-color: #0d0d1a;
-    width: 14px;
-    border: none;
-    margin: 0px;
-}
-QScrollBar::handle:vertical {
-    background-color: #2a2a4a;
-    border-radius: 4px;
-    min-height: 24px;
-}
-QScrollBar::handle:vertical:hover { background-color: #404060; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-    background-color: #0d0d1a;
-}
-"""
+_QSS = _panel.QSS
 
 
 # Artifact-corrector adapter classes
