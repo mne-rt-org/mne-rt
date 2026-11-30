@@ -19,6 +19,13 @@ Enhancements
   titles in the system font, and NF traces that keep their weight on a HiDPI
   screen. NFPlot's axes read in the modality's units (``0.8``) rather than
   with an SI factor (``800 (x0.001)``).
+  :class:`~mne_rt.viz.ButterflyPlot`, :class:`~mne_rt.viz.CompareEvoked` and
+  :class:`~mne_rt.viz.TFRPlot` take its axes too, in a row or column of
+  their own, so that every condition, channel or map is drawn the same size:
+  the last, carrying the axis, had come out smaller and its signal with it.
+  The butterfly plot gains a time axis, in ms as its controls, and
+  :class:`~mne_rt.viz.TopomapPlot` draws the head outline in a light colour,
+  black having vanished on the dark background.
 
 Bug fixes
 ^^^^^^^^^

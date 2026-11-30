@@ -55,6 +55,7 @@ except ImportError:
     _mne_available = False
 
 from mne_rt._logging import logger, set_log_level
+from mne_rt.viz import _theme
 from mne_rt.viz._layout import fit_to_screen
 from mne_rt.viz._sensor_selector import sensor_positions
 
@@ -385,9 +386,19 @@ class ButterflyPlot(QMainWindow):
             title.setPos(self.tmin, 0)
             self._cond_titles[cond] = title
 
+        # A time axis (latencies were unreadable with none) in a row of its own
+        # under the plots, so they keep one height; in ms, as the time window
+        # controls and the other ERP viewers.
+        last_view = self._cond_plots[self._conditions[-1]].getViewBox()
+        self._time_axis = _theme.linked_axis("bottom", last_view, _theme.pixel_ratio(self))
+        self._time_axis.setScale(1000.0)
+        self._time_axis.setLabel("Time", units="ms", **_theme.axis_title())
+        self._glw.addItem(self._time_axis, row=n_conds, col=0)
+
         # Ensure equal row stretches
         for row_idx in range(n_conds):
             self._glw.ci.layout.setRowStretchFactor(row_idx, 1)
+        self._glw.ci.layout.setRowStretchFactor(n_conds, 0)
 
     def _style_plot(self, plot: pg.PlotItem) -> None:
         """Configure a condition PlotItem: hide axes, disable mouse."""

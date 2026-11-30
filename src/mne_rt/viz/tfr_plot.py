@@ -20,7 +20,7 @@ import numpy as np
 
 try:
     from qtpy.QtCore import QRectF, Qt, Signal
-    from qtpy.QtGui import QColor, QFont, QTransform
+    from qtpy.QtGui import QColor, QTransform
     from qtpy.QtWidgets import (
         QApplication,
         QCheckBox,
@@ -59,7 +59,11 @@ except ImportError:
     _mne_available = False
 
 from mne_rt._logging import logger, set_log_level
+from mne_rt.viz import _theme
 from mne_rt.viz._layout import fit_to_screen
+
+# The smallest a time-frequency map is drawn, in each direction (px).
+_MAP_MIN = 100
 
 # Palette  (shared with ERPPlot)
 _BG = "#0d1117"
@@ -506,10 +510,15 @@ class TFRPlot(QMainWindow):
         n_conds = len(self._conditions)
         n_chs = len(self._display_chs)
 
+        # Every map is the same size: the channel names are in rows of their
+        # own, the frequency axes in column 0 and the time axes in the last row,
+        # rather than on the edge maps, which they made smaller.
+        px = _theme.pixel_ratio(self)
+
         # Row 0: condition title labels
         for cond_i, cond in enumerate(self._conditions):
             col = _COND_COLORS[cond_i % len(_COND_COLORS)]
-            title_lbl = layout.addLabel(cond, row=0, col=cond_i, color=col)
+            title_lbl = layout.addLabel(cond, row=0, col=cond_i + 1, color=col)
             title_lbl.setText(
                 f'<span style="color:{col};font-size:10pt;font-weight:700;">{cond}</span>'
             )
@@ -518,18 +527,31 @@ class TFRPlot(QMainWindow):
         self._image_items = [[] for _ in range(n_conds)]
         self._plot_items = [[] for _ in range(n_conds)]
 
-        is_last_row = lambda ch_i: ch_i == n_chs - 1  # noqa: E731
-        is_first_col = lambda cond_i: cond_i == 0  # noqa: E731
-
         for ch_i, ch_name in enumerate(self._display_chs):
+            name_row, plot_row = 2 * ch_i + 1, 2 * ch_i + 2
             for cond_i in range(n_conds):
-                show_x = is_last_row(ch_i)
-                show_y = is_first_col(cond_i)
-
-                ch_title = ch_name  # show channel label in every column
-
-                plot = layout.addPlot(row=ch_i + 1, col=cond_i)
-                self._style_plot(plot, show_x=show_x, show_y=show_y, title=ch_title)
+                layout.addLabel(ch_name, row=name_row, col=cond_i + 1, color=_theme.FG, size="10pt")
+                plot = layout.addPlot(row=plot_row, col=cond_i + 1)
+                self._style_plot(plot)
+                if cond_i == 0:
+                    # Smaller than the other viewers': many maps share the window.
+                    freq_axis = _theme.linked_axis("left", plot.getViewBox(), px, size=9)
+                    freq_axis.setLabel("Freq", units="Hz", **_theme.axis_title(10))
+                    layout.addItem(freq_axis, row=plot_row, col=0)
+                if ch_i == n_chs - 1:
+                    time_axis = _theme.linked_axis("bottom", plot.getViewBox(), px, size=9)
+                    time_axis.setLabel("Time", units="ms", **_theme.axis_title(10))
+                    layout.addItem(time_axis, row=plot_row + 1, col=cond_i + 1)
+                # Equal stretch alone left the columns unequal: Qt shares the
+                # room out by the cells' preferred sizes, which the condition
+                # names set. One minimum and preferred size for all evens them.
+                layout.layout.setRowStretchFactor(name_row, 0)
+                layout.layout.setRowStretchFactor(plot_row, 1)
+                layout.layout.setRowMinimumHeight(plot_row, _MAP_MIN)
+                layout.layout.setRowPreferredHeight(plot_row, _MAP_MIN)
+                layout.layout.setColumnStretchFactor(cond_i + 1, 1)
+                layout.layout.setColumnMinimumWidth(cond_i + 1, _MAP_MIN)
+                layout.layout.setColumnPreferredWidth(cond_i + 1, _MAP_MIN)
 
                 img = pg.ImageItem()
                 img.setLookupTable(self._cmap_lut)
@@ -565,29 +587,13 @@ class TFRPlot(QMainWindow):
         tr.scale((t1_ms - t0_ms) / n_t, (f1_hz - f0_hz) / n_f)
         img.setTransform(tr)
 
-    def _style_plot(
-        self,
-        plot: "pg.PlotItem",
-        show_x: bool = False,
-        show_y: bool = False,
-        title: str = "",
-    ) -> None:
+    def _style_plot(self, plot: "pg.PlotItem") -> None:
         plot.setMenuEnabled(False)
         plot.hideButtons()
         plot.setMouseEnabled(x=False, y=False)
         plot.getViewBox().disableAutoRange()  # prevent auto-range from breaking alignment
-        plot.showAxis("top", False)
-        plot.showAxis("right", False)
-        plot.showAxis("bottom", show_x)
-        plot.showAxis("left", show_y)
-        if show_x:
-            plot.getAxis("bottom").setLabel("Time", units="ms")
-            plot.getAxis("bottom").setStyle(tickFont=QFont("Helvetica", 7))
-        if show_y:
-            plot.getAxis("left").setLabel("Freq", units="Hz")
-            plot.getAxis("left").setStyle(tickFont=QFont("Helvetica", 7))
-        if title:
-            plot.setTitle(title, color=_DIM, size="9pt")
+        for side in ("left", "bottom", "top", "right"):
+            plot.showAxis(side, False)  # in cells of their own (see _build_tfr_grid)
         plot.setContentsMargins(0, 0, 0, 0)
 
     # Sidebar
