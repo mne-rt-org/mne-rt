@@ -11,8 +11,9 @@ By participating you agree to abide by our
 
 ## Getting set up
 
-MNE-RT needs Python ≥ 3.11 and a Qt binding (`mne_rt` imports `pyqtgraph` at
-module scope, so `import mne_rt` fails without one, even headless).
+MNE-RT needs Python ≥ 3.11. The live windows also need a Qt binding (PyQt6 or
+PySide6); without one, `import mne_rt` still works, and opening a window says
+how to install one. Developing it, install one: the viewer tests need it.
 
 ```bash
 git clone https://github.com/mne-rt-org/mne-rt.git
@@ -159,6 +160,11 @@ Real-time code has one extra rule: **anything that can be precomputed must be**.
 The online step should be a bounded per-window cost. Where a computation cannot
 meet that bar exactly, prefer refusing it to returning an approximation — see
 `SourceModel.supports_kernel` in `src/mne_rt/source.py` for the pattern.
+
+## Working with AI coding agents
+
+[AGENTS.md](AGENTS.md) gives coding agents the commands, a map of the code and
+the rules above in short. The Policy on AI assistance applies to their work.
 
 ## Documentation
 
