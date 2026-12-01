@@ -137,6 +137,8 @@ class TFRPlot(QMainWindow):
         Unused at present; reserved for future layout features.
     window_size : tuple of int, default (1440, 900)
         Initial window size in pixels.
+        With the default, the window reopens where it was last closed;
+        another size is used every time.
     verbose : bool, str, or None
 
     .. versionadded:: 1.0.0
@@ -255,7 +257,8 @@ class TFRPlot(QMainWindow):
 
         # Build window
         self.setWindowTitle("MNE-RT — TFR Plot")
-        fit_to_screen(self, *window_size)
+        # Reopens where it was last closed, unless given a size: that one, always.
+        fit_to_screen(self, *window_size, remember=tuple(window_size) == (1440, 900))
         self._apply_styles()
         self._build_ui()
 

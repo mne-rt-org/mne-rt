@@ -1038,7 +1038,7 @@ def _conn_session(tmp_path, monkeypatch, modality):
     real_init, real_push = viz.ConnectivityPlot.__init__, viz.ConnectivityPlot.push
 
     def _init(self, *a, **k):
-        made.append(1)
+        made.append(self)
         real_init(self, *a, **k)
 
     def _push(self, values):
@@ -1068,7 +1068,8 @@ def _conn_session(tmp_path, monkeypatch, modality):
 
 def test_show_connectivity_feeds_the_viewer_each_window_s_pairs(tmp_path, monkeypatch):
     nf, made, pushes = _conn_session(tmp_path, monkeypatch, "sensor_connectivity")
-    assert made == [1] and pushes
+    assert len(made) == 1 and pushes
+    assert not made[0].isVisible()  # closed when the session ends
     snap = pushes[-1]["sensor_connectivity"]
     assert snap["labels"] == [("C3", "C4"), ("F3", "F4")]  # the default config's pairs
     assert snap["value"] == pytest.approx(np.mean(snap["edges"]))

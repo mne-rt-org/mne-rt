@@ -33,6 +33,11 @@ Enhancements
   stylesheet, instead of each viewer's own. The README is shorter, with the
   details in collapsible sections, and acknowledges the Fondation Campus
   Biotech Geneva beside the SNSF.
+- The viewers reopen where they were last closed, at the size they had then,
+  on the same screen if it is still attached. A session's windows come back
+  as you left them when the same combination opens again; a new combination
+  is tiled afresh. A viewer given its own ``window_size`` opens at that size
+  every time. :func:`mne_rt.viz.forget_window_positions` forgets them all.
 
 Bug fixes
 ^^^^^^^^^

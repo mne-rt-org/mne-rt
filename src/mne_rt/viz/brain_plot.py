@@ -36,7 +36,7 @@ except ImportError:
 from mne_rt._logging import logger
 from mne_rt.tools import setup_surface
 from mne_rt.viz._brain_data import N_ICO5, to_display  # noqa: F401
-from mne_rt.viz._layout import fit_size
+from mne_rt.viz._layout import _headless, fit_size, keep_geometry, restore_geometry
 from mne_rt.viz._smoothing import check_smoothing, ema_step
 
 # Constants
@@ -229,6 +229,8 @@ class BrainPlot:
         Initial opacity of the activity overlay (0 = transparent, 1 = opaque).
     window_size : tuple of int, default (1600, 1000)
         Width × height of the render window in pixels.
+        With the default, the window reopens where it was last closed;
+        another size is used every time.
     display_smoothing : float, default 0.3
         EMA factor applied to the per-vertex activation arrays before each
         render, in ``(0, 1]``.  ``1.0`` disables smoothing; lower values blend
@@ -308,7 +310,9 @@ class BrainPlot:
         logger.info("Loading %s surface …", surf)
         self._load_surface(surf)
 
-        self._plotter = self._build_plotter(window_size)
+        self._plotter = self._build_plotter(
+            window_size, remember=tuple(window_size) == (1600, 1000)
+        )
         self._add_key_bindings()
         self._add_overlays()
         logger.info("BrainPlot ready.")
@@ -336,7 +340,9 @@ class BrainPlot:
 
     # Plotter construction
 
-    def _build_plotter(self, window_size: tuple[int, int]) -> "_BackgroundPlotter":
+    def _build_plotter(
+        self, window_size: tuple[int, int], remember: bool = True
+    ) -> "_BackgroundPlotter":
         # pyvistaqt makes the QApplication; made here first, so the window
         # can be fitted to the screen it opens on.
         from qtpy.QtWidgets import QApplication
@@ -354,7 +360,15 @@ class BrainPlot:
             # Rendered when there is something new (record_main's brain timer),
             # not also on pyvistaqt's own timer, five times a second regardless.
             auto_update=False,
+            # Shown below, once placed: shown here, it opened at its default
+            # place and then jumped to the one it was last closed at.
+            show=False,
         )
+
+        if remember and not _headless():  # where it was last closed, as the other viewers
+            restore_geometry(p.app_window, keep_geometry(p.app_window, "BrainPlot"))
+        if not p.off_screen:
+            p.app_window.show()
 
         bg_bot, bg_top = _BACKGROUNDS[_DEFAULT_BG]
         p.set_background(bg_bot, top=bg_top)

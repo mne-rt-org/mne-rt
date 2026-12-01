@@ -2018,8 +2018,13 @@ class RTStream(ModalityMixin):
             and widest, each no larger than the screen allows. ``False``
             leaves them where the window manager puts them, for instance to
             arrange a participant's and an experimenter's screen by hand.
+            A combination of windows tiled before reopens as it was left, with
+            the changes you made; :func:`mne_rt.viz.forget_window_positions`
+            forgets them.
 
             .. versionadded:: 1.3.0
+            .. versionchanged:: 1.4.0
+               A combination of windows tiled before reopens as it was left.
         verbose : bool | str | None, default None
             Override the instance-level verbosity for this call.
 
@@ -3400,7 +3405,7 @@ class RTStream(ModalityMixin):
         # Before saving, so a save that raises cannot leave them on screen. All
         # of them, not just the neurofeedback trace: leaving the others open
         # means a second block stacks a fresh set of windows on top of the last.
-        for _w in (nf_plot, raw_plot, topo_plot):
+        for _w in (nf_plot, raw_plot, topo_plot, conn_plot):
             if _w is not None:
                 try:
                     _w.close()

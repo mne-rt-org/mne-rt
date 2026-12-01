@@ -4,6 +4,26 @@ import numpy as np
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _window_settings(tmp_path, monkeypatch):
+    """Viewer geometries kept in a temporary file, never the user's own.
+
+    Headless they are not kept at all, but a test that pretends to have a
+    screen would otherwise read and write ~/.mne/mne-rt-windows.ini.
+    """
+    from mne_rt.viz import _layout  # Qt-free until _settings is called
+
+    path = str(tmp_path / "mne-rt-windows.ini")
+
+    def _settings():
+        from qtpy.QtCore import QSettings
+
+        return QSettings(path, QSettings.Format.IniFormat)
+
+    monkeypatch.setattr(_layout, "_settings", _settings)
+    return path
+
+
 @pytest.fixture(scope="module")
 def meg_info():
     """Return MEG info from MNE sample data, or skip if unavailable."""

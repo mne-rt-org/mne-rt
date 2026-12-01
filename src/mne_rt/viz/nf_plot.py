@@ -237,7 +237,8 @@ class NFPlot(QMainWindow):
         pg.setConfigOptions(antialias=True, foreground="#c0c0d8", background="#0d0d1a")
         self._build_ui()
         self.setWindowTitle("MNE-RT — NF Signal")
-        fit_to_screen(self, 1440, max(500, 200 + self._n * 150))
+        # One geometry per number of rows: the height grows with them.
+        fit_to_screen(self, 1440, max(500, 200 + self._n * 150), key=f"NFPlot/{self._n}")
 
     # UI construction
 
