@@ -8,8 +8,8 @@ Shows a scrolling multi-channel raw signal overlaid with event markers:
 
 tmin / tmax are adjustable live in the sidebar.  Different event codes
 are assigned distinct colours via the ``event_id`` mapping.  Left-click a
-shaded epoch span to interactively mark it bad (drawn in red); see
-:attr:`EpochPlot.bad_epoch_ids`.
+shaded epoch span to interactively mark it bad (drawn in red), Ctrl+Z to
+undo; see :attr:`EpochPlot.bad_epoch_ids` and :attr:`EpochPlot.bad_epochs_changed`.
 
 Classes
 -------
@@ -26,7 +26,8 @@ from pathlib import Path
 import numpy as np
 import pyqtgraph as pg
 import pyqtgraph.exporters
-from qtpy.QtCore import QEvent, QObject, Qt, QTimer
+from qtpy.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from qtpy.QtGui import QAction, QKeySequence
 from qtpy.QtWidgets import (
     QCheckBox,
     QDoubleSpinBox,
@@ -169,6 +170,10 @@ class _WheelFilter(QObject):
         return False
 
 
+# Bad-epoch changes that can be undone.
+_MAX_UNDO = 100
+
+
 class EpochPlot(QMainWindow):
     """Real-time scrolling M/EEG viewer with epoch / trigger overlays.
 
@@ -214,14 +219,21 @@ class EpochPlot(QMainWindow):
     an acquisition thread.
 
     Left-click a shaded epoch span to mark it bad (rendered in red); click
-    again to unmark it.  Marked epochs are tracked by :attr:`bad_epoch_ids`
-    for use downstream (e.g. excluding them when building an
-    :class:`mne.Epochs` object from the corresponding trigger stream).
-    The "Clear bad-epoch marks" sidebar button resets all marks without
-    discarding the triggers themselves.
+    again to unmark it. "Undo" (or Ctrl+Z / Cmd+Z) takes back the last
+    change, and "Clear bad-epoch marks" removes them all. Marked epochs are
+    tracked by :attr:`bad_epoch_ids`, and each change is announced by
+    :attr:`bad_epochs_changed`: connect it to
+    :meth:`mne_rt.RTEpochs.set_bad_epochs` to leave them out of the epochs,
+    the averages and the ERP viewers. Clearing the triggers or the display
+    keeps the marks: they are about the epochs, which remain.
 
     .. versionadded:: 1.1.0
     """
+
+    #: Emitted with the sorted ids of the epochs marked bad, each time they change.
+    #:
+    #: .. versionadded:: 1.4.0
+    bad_epochs_changed = Signal(list)
 
     def __init__(
         self,
@@ -265,8 +277,10 @@ class EpochPlot(QMainWindow):
         self._next_epoch_id: int = 0
         # Overlay items currently on the plot (cleared each redraw)
         self._epoch_overlay_items: list = []
-        # Epoch ids marked bad by left-clicking their shaded span
+        # Epoch ids marked bad by left-clicking their shaded span, and the
+        # marks before each change, to undo it
         self._bad_epoch_ids: set[int] = set()
+        self._bad_undo: deque[frozenset[int]] = deque(maxlen=_MAX_UNDO)
         # (epoch_id, x_lo, x_hi) for epochs drawn in the current redraw —
         # used to hit-test left-clicks against the visible epoch spans.
         self._visible_epoch_spans: list[tuple[int, float, float]] = []
@@ -288,6 +302,10 @@ class EpochPlot(QMainWindow):
         pg.setConfigOptions(antialias=True, foreground="#c0c0d8", background="#0d0d1a")
         self._build_ui()
         self.setWindowTitle("MNE-RT — Epoch Viewer")
+        undo = QAction("Undo bad-epoch change", self)
+        undo.setShortcut(QKeySequence(QKeySequence.StandardKey.Undo))  # Ctrl+Z / Cmd+Z
+        undo.triggered.connect(self._undo_bad_epochs)
+        self.addAction(undo)
         fit_to_screen(self, 1500, 720)
 
         # 30 Hz render timer — processes queued data in the main Qt thread.
@@ -513,14 +531,26 @@ class EpochPlot(QMainWindow):
         btn_clear_trigs.clicked.connect(self._clear_triggers)
         lay.addWidget(btn_clear_trigs)
 
-        bad_hint = QLabel("Click an epoch's shaded\nspan to mark it bad (red)")
+        # Ctrl+Z, or ⌘Z on macOS
+        undo_keys = QKeySequence(QKeySequence.StandardKey.Undo).toString(
+            QKeySequence.SequenceFormat.NativeText
+        )
+        bad_hint = QLabel(f"Click an epoch's shaded span to mark it bad (red); {undo_keys} undoes")
         bad_hint.setWordWrap(True)
         bad_hint.setStyleSheet("color:#7a7a9a; font-size:9px;")
         lay.addWidget(bad_hint)
 
-        btn_clear_bad = QPushButton("Clear bad-epoch marks")
+        bad_row = QHBoxLayout()
+        self._btn_undo_bad = QPushButton("Undo")
+        self._btn_undo_bad.setToolTip(f"Take back the last bad-epoch change ({undo_keys})")
+        self._btn_undo_bad.setEnabled(False)
+        self._btn_undo_bad.clicked.connect(self._undo_bad_epochs)
+        btn_clear_bad = QPushButton("Clear marks")
+        btn_clear_bad.setToolTip("Unmark every bad epoch")
         btn_clear_bad.clicked.connect(self._clear_bad_epochs)
-        lay.addWidget(btn_clear_bad)
+        bad_row.addWidget(self._btn_undo_bad)
+        bad_row.addWidget(btn_clear_bad)
+        lay.addLayout(bad_row)
 
         # Legend: one colour swatch per event code
         if self._event_id:
@@ -609,12 +639,36 @@ class EpochPlot(QMainWindow):
         return None
 
     def _toggle_bad_epoch(self, epoch_id: int) -> None:
-        if epoch_id in self._bad_epoch_ids:
-            self._bad_epoch_ids.discard(epoch_id)
-        else:
-            self._bad_epoch_ids.add(epoch_id)
+        self._set_bad_epochs(self._bad_epoch_ids ^ {epoch_id})
+
+    def _set_bad_epochs(self, bad, *, undoable: bool = True) -> None:
+        """Replace the marks, keep the previous ones to undo, and say so."""
+        bad = set(bad)
+        if bad == self._bad_epoch_ids:
+            return
+        if undoable:
+            self._bad_undo.append(frozenset(self._bad_epoch_ids))
+        self._bad_epoch_ids = bad
+        self._btn_undo_bad.setEnabled(bool(self._bad_undo))
         self._update_event_count_label()
         self._redraw()
+        self.bad_epochs_changed.emit(sorted(bad))
+
+    def _undo_bad_epochs(self) -> None:
+        if self._bad_undo:
+            self._set_bad_epochs(self._bad_undo.pop(), undoable=False)
+
+    def reset_bad_epochs(self) -> None:
+        """Forget the bad-epoch marks and what could be undone, e.g. when a
+        new run of epochs starts. Not announced: the marks were on epochs
+        that are gone.
+
+        Thread-safe, like :meth:`push`: done in the main thread, in order
+        with the data and triggers pushed before it.
+
+        .. versionadded:: 1.4.0
+        """
+        self._pending.append(("reset_bad", None))
 
     def _show_channel_location(self, ch_name: str) -> None:
         if self._info is None:
@@ -653,9 +707,9 @@ class EpochPlot(QMainWindow):
         for item in self._epoch_overlay_items:  # forgetting them left them drawn
             self._pi.removeItem(item)
         self._epoch_overlay_items.clear()
-        self._bad_epoch_ids.clear()
+        # The bad-epoch marks stay, and the epoch ids go on counting, so that
+        # a later epoch is not taken for one marked before.
         self._visible_epoch_spans.clear()
-        self._next_epoch_id = 0
         self._total_pushed = 0
         self._redraw()
 
@@ -705,20 +759,18 @@ class EpochPlot(QMainWindow):
         self._redraw()
 
     def _clear_triggers(self) -> None:
-        self._triggers.clear()
-        self._bad_epoch_ids.clear()
+        self._triggers.clear()  # the bad-epoch marks stay: see _clear
         self._event_count_lbl.setText("No triggers received")
         self._event_count_lbl.setStyleSheet("color:#505070; font-size:10px;")
         self._redraw()
 
     def _clear_bad_epochs(self) -> None:
-        self._bad_epoch_ids.clear()
-        self._update_event_count_label()
-        self._redraw()
+        self._set_bad_epochs(set())
 
     def _update_event_count_label(self) -> None:
         n_t = len(self._triggers)
-        n_bad = len(self._bad_epoch_ids)
+        # Those of the triggers shown: marks outlive a cleared display.
+        n_bad = sum(1 for _, _, eid in self._triggers if eid in self._bad_epoch_ids)
         if n_t == 0:
             self._event_count_lbl.setText("No triggers received")
             self._event_count_lbl.setStyleSheet("color:#505070; font-size:10px;")
@@ -844,9 +896,8 @@ class EpochPlot(QMainWindow):
         Parameters
         ----------
         epoch_id : int
-            Epoch id, as assigned in push order starting at 0 (the id of
-            the ``n``-th call to :meth:`push_trigger` is ``n``, ignoring
-            any epochs since dropped from the trigger history).
+            Epoch id: the ``epoch_id`` given to :meth:`push_trigger`, or by
+            default the one after the highest so far, from 0.
         """
         return epoch_id in self._bad_epoch_ids
 
@@ -865,7 +916,7 @@ class EpochPlot(QMainWindow):
             return
         self._pending.append(("data", data.copy()))
 
-    def push_trigger(self, code: int = 1) -> None:
+    def push_trigger(self, code: int = 1, epoch_id: int | None = None) -> None:
         """Enqueue a trigger event at the current stream position.
 
         Thread-safe: may be called from any thread.  The trigger is placed
@@ -877,10 +928,19 @@ class EpochPlot(QMainWindow):
         code : int, default 1
             Integer event code matched against :attr:`event_id`.  No-op when
             paused, like :meth:`push`: the data it marks is not kept either.
+        epoch_id : int | None
+            The id its epoch is marked bad under (:attr:`bad_epoch_ids`). By
+            default the next in push order, from 0. Pass the epoch's index in
+            an :class:`~mne_rt.RTEpochs` (``n_accepted - 1`` in its
+            ``on_trial``), so that the ids match its
+            :meth:`~mne_rt.RTEpochs.set_bad_epochs` even if some triggers
+            were not pushed here, e.g. while paused.
+
+            .. versionadded:: 1.4.0
         """
         if self._paused:
             return
-        self._pending.append(("trigger", code))
+        self._pending.append(("trigger", (code, epoch_id)))
 
     def _process_pending(self) -> None:
         """Drain the pending queue and redraw — called in the main thread at 30 Hz."""
@@ -902,10 +962,18 @@ class EpochPlot(QMainWindow):
                     self._buf[:, -n:] = payload
                 self._total_pushed += n
                 changed = True
+            elif kind == "reset_bad":
+                self._bad_epoch_ids = set()
+                self._bad_undo.clear()
+                self._btn_undo_bad.setEnabled(False)
+                self._update_event_count_label()
+                changed = True
             else:  # trigger
-                epoch_id = self._next_epoch_id
-                self._next_epoch_id += 1
-                self._triggers.append((self._total_pushed, payload, epoch_id))
+                code, epoch_id = payload
+                if epoch_id is None:
+                    epoch_id = self._next_epoch_id
+                self._next_epoch_id = max(self._next_epoch_id, epoch_id + 1)
+                self._triggers.append((self._total_pushed, code, epoch_id))
                 self._update_event_count_label()
                 changed = True
         if changed:

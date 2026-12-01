@@ -127,3 +127,20 @@ def test_one_unplaced_channel_does_not_send_the_grid_to_a_circle(qt_app):
     assert w._norm_pos == sensor_positions(names, info, w.montage)
     fp1, o1 = w._norm_pos[0], w._norm_pos[4]
     assert fp1[1] < 0.5 < o1[1]  # frontal at the top, occipital at the bottom
+
+
+def test_a_reset_survives_an_epoch_left_out_after_it(qt_app, common_kw):
+    """Reset hides epochs by position among all of them; given only the kept
+    ones, the positions shifted and every hidden epoch came back."""
+    from mne_rt.viz.topo_plot import TopoPlot
+
+    w = TopoPlot(**common_kw)
+    data, conds = _make_epochs(6)
+    w.update(data[:4], conds[:4])
+    w._reset_epochs()  # hide the first 4
+    keep = np.ones(6, dtype=bool)
+    keep[5] = False  # then one after the reset marked bad
+    w.update(data, conds, keep=keep)
+    assert w._n_reset == 4
+    assert sum(w._n_per.values()) == 1  # epoch 4 only
+    w.close()

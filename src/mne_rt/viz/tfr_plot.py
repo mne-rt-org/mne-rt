@@ -873,7 +873,9 @@ class TFRPlot(QMainWindow):
 
     # Threading
 
-    def update(self, data: np.ndarray, conditions: list[str]) -> None:
+    def update(
+        self, data: np.ndarray, conditions: list[str], keep: Optional[np.ndarray] = None
+    ) -> None:
         """Receive new epoch data and schedule a TFR recompute.
 
         Thread-safe.  If a computation is already running the new data is
@@ -886,7 +888,15 @@ class TFRPlot(QMainWindow):
             All accepted epochs accumulated so far.
         conditions : list of str
             Condition label for each epoch; ``len(conditions) == data.shape[0]``.
+        keep : ndarray of bool, shape (n_epochs,) | None
+            The epochs to average, e.g. all but those marked bad (see
+            :meth:`mne_rt.RTEpochs.set_bad_epochs`). By default all.
+
+            .. versionadded:: 1.4.0
         """
+        if keep is not None:  # all but the epochs left out, e.g. marked bad
+            keep = np.asarray(keep, dtype=bool)
+            data, conditions = data[keep], [c for c, k in zip(conditions, keep) if k]
         with self._compute_lock:
             self._latest_data = data.copy()
             self._latest_conds = list(conditions)
