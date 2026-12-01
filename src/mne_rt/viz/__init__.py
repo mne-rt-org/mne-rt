@@ -26,6 +26,11 @@ CompareEvoked
 ConnectivityPlot
     The pairs a connectivity modality computes, live: edges on the head or
     between ROIs on a circle, and each pair's value over time.
+
+Functions
+---------
+forget_window_positions
+    Open every viewer at its default size and place again.
 """
 
 import importlib
@@ -84,6 +89,21 @@ def __getattr__(name: str):
     return value
 
 
+def forget_window_positions() -> None:
+    """Forget where the viewers were last closed.
+
+    Each viewer reopens where it was last closed, at the size it had then, and
+    a session's windows as they were left when the same combination opens
+    again. After this, each opens at its default size again, and
+    :meth:`~mne_rt.RTStream.record_main` tiles them all over the screen.
+
+    .. versionadded:: 1.4.0
+    """
+    from mne_rt.viz._layout import forget_window_positions as _forget
+
+    _forget()
+
+
 def __dir__():
     return sorted(set(globals()) | set(_VIEWERS))
 
@@ -99,4 +119,5 @@ __all__ = [
     "ButterflyPlot",
     "CompareEvoked",
     "ConnectivityPlot",
+    "forget_window_positions",
 ]

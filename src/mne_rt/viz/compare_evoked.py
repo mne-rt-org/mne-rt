@@ -152,6 +152,8 @@ class CompareEvoked(QMainWindow):
         Baseline correction interval (informational only).
     window_size : tuple of int, default ``(1200, 800)``
         Initial window size in pixels.
+        With the default, the window reopens where it was last closed;
+        another size is used every time.
     verbose : bool, str, or None
 
     .. versionadded:: 1.0.0
@@ -247,7 +249,8 @@ class CompareEvoked(QMainWindow):
         self._t0_lines: list[pg.InfiniteLine] = []
 
         self.setWindowTitle("MNE-RT — Compare Evoked")
-        fit_to_screen(self, *window_size)
+        # Reopens where it was last closed, unless given a size: that one, always.
+        fit_to_screen(self, *window_size, remember=tuple(window_size) == (1200, 800))
         self._apply_styles()
         self._build_ui()
 
