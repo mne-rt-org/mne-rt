@@ -65,3 +65,27 @@ def test_y_scale_is_a_gain(qt_app, common_kw, cls_name):
     span_2 = np.diff(plot.viewRange()[1])[0]
     assert span_2 == pytest.approx(span_1 / 2, rel=0.05)
     w.close()
+
+
+@pytest.mark.parametrize("cls_name", ["ButterflyPlot", "CompareEvoked", "TopoPlot", "TFRPlot"])
+def test_epochs_not_kept_are_left_out_of_the_averages(qt_app, common_kw, cls_name):
+    """``keep``: e.g. all but the epochs marked bad in EpochPlot."""
+    import importlib
+
+    module = {
+        "ButterflyPlot": "butterfly_plot",
+        "CompareEvoked": "compare_evoked",
+        "TopoPlot": "topo_plot",
+        "TFRPlot": "tfr_plot",
+    }[cls_name]
+    cls = getattr(importlib.import_module(f"mne_rt.viz.{module}"), cls_name)
+    w = cls(**common_kw)
+    data, conds = _make_epochs(8)  # 4 left, then 4 right
+    keep = np.ones(8, dtype=bool)
+    keep[[0, 2, 3, 5]] = False  # three lefts and a right
+    w.update(data, conds, keep=keep)
+    if cls_name == "TFRPlot":
+        assert w._latest_conds.count("left") == 1 and w._latest_conds.count("right") == 3
+    else:
+        assert (w._n_per["left"], w._n_per["right"]) == (1, 3)
+    w.close()

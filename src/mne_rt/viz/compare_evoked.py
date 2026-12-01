@@ -640,6 +640,7 @@ class CompareEvoked(QMainWindow):
         self,
         data: np.ndarray,
         conditions: list[str],
+        keep: Optional[np.ndarray] = None,
     ) -> None:
         """Redraw all channel plots with updated condition averages.
 
@@ -651,7 +652,15 @@ class CompareEvoked(QMainWindow):
             All accepted epochs so far.
         conditions : list of str
             Condition label for each epoch; length == ``data.shape[0]``.
+        keep : ndarray of bool, shape (n_epochs,) | None
+            The epochs to average, e.g. all but those marked bad (see
+            :meth:`mne_rt.RTEpochs.set_bad_epochs`). By default all.
+
+            .. versionadded:: 1.4.0
         """
+        if keep is not None:  # all but the epochs left out, e.g. marked bad
+            keep = np.asarray(keep, dtype=bool)
+            data, conditions = data[keep], [c for c, k in zip(conditions, keep) if k]
         n_total = len(conditions)
         for cond in self._conditions:
             mask = np.array([c == cond for c in conditions])

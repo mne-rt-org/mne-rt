@@ -102,6 +102,8 @@ class RTEpochs:
         stream.
     n_accepted_ : int
         Running count of accepted epochs since :meth:`run` started.
+    bad_epochs : list of int
+        The accepted epochs marked bad (see :meth:`set_bad_epochs`).
 
     See Also
     --------
@@ -162,6 +164,9 @@ class RTEpochs:
         self._buf_: Optional[np.ndarray] = None  # (n_trials, n_ch, n_t)
         self._cond_list_: list[str] = []
         self._code_list_: list[int] = []
+        # Accepted epochs marked bad, by index. Replaced whole, never changed
+        # in place: run() reads it on its thread while a viewer sets it.
+        self._bad: frozenset[int] = frozenset()
 
     # Connection
 
@@ -460,12 +465,15 @@ class RTEpochs:
         # samples with endpoint=False, one fewer than round(...) + 1. Sizing the
         # buffer ourselves left a trailing all-zero sample on every epoch.
         n_times = es.times.size
+        # The count and marks first: a viewer reading between these lines
+        # finds no epochs rather than the last run's count over new lists.
+        self.n_accepted_ = 0
+        self._bad = frozenset()  # marks were on the last run's epochs
         self._buf_ = np.zeros((n_trials, n_ch, n_times), dtype=np.float32)
         self._cond_list_ = []
         self._code_list_ = []
 
         self._stop_event.clear()
-        self.n_accepted_ = 0
 
         logger.info("RTEpochs: running — target %d trials …", n_trials)
 
@@ -503,8 +511,7 @@ class RTEpochs:
                     )
 
                 if erp_plot is not None and self.n_accepted_ % erp_update_every == 0:
-                    # Pass a view of the filled portion — no copy
-                    erp_plot.update(self._buf_[: self.n_accepted_], list(self._cond_list_))
+                    erp_plot.update(*self.get_trials())
 
                 logger.debug("RTEpochs: accepted %d (%s)", self.n_accepted_, condition)
 
@@ -538,6 +545,75 @@ class RTEpochs:
         self._connected = False
         logger.info("RTEpochs: disconnected.")
 
+    # Bad epochs
+
+    @property
+    def bad_epochs(self) -> list[int]:
+        """The accepted epochs marked bad: their indices, in acceptance order from 0.
+
+        .. versionadded:: 1.4.0
+        """
+        return sorted(self._bad)
+
+    def set_bad_epochs(self, bad_epochs) -> None:
+        """Mark accepted epochs bad, replacing the previous marks.
+
+        Bad epochs are left out of :meth:`get_trials`, :meth:`get_evoked` and
+        the averages, and dropped from :meth:`get_epochs` with the reason
+        ``"USER"``, as :meth:`mne.Epochs.plot` drops the ones clicked there.
+        An :class:`~mne_rt.viz.EpochPlot` marks them by a click on an epoch
+        (see :attr:`~mne_rt.viz.EpochPlot.bad_epochs_changed`).
+
+        Parameters
+        ----------
+        bad_epochs : iterable of int
+            Indices of accepted epochs, in acceptance order from 0. An empty
+            iterable clears the marks.
+
+        .. versionadded:: 1.4.0
+        """
+        bad = frozenset(int(i) for i in bad_epochs)
+        unknown = sorted(i for i in bad if not 0 <= i < self.n_accepted_)
+        if unknown:
+            raise ValueError(
+                f"No accepted epoch {unknown}: {self.n_accepted_} accepted so far, numbered from 0."
+            )
+        self._bad = bad
+
+    def get_trials(self, include_bad: bool = False) -> "tuple[np.ndarray, list[str]]":
+        """The accepted epochs and their conditions, as the ERP viewers take them.
+
+        For ``update(data, conditions)`` of :class:`~mne_rt.viz.ButterflyPlot`,
+        :class:`~mne_rt.viz.CompareEvoked`, :class:`~mne_rt.viz.TFRPlot` and
+        :class:`~mne_rt.viz.TopoPlot`, typically from :attr:`on_trial`.
+
+        Parameters
+        ----------
+        include_bad : bool, default False
+            Include the epochs marked bad (see :meth:`set_bad_epochs`).
+
+        Returns
+        -------
+        data : ndarray, shape (n_epochs, n_channels, n_times)
+            The epochs. With none marked bad, a view of the buffer, not a copy.
+        conditions : list of str
+            Each epoch's condition.
+
+        .. versionadded:: 1.4.0
+        """
+        # One snapshot of what run() may be changing on its thread: it writes
+        # an epoch and its condition before counting it.
+        buf, n, bad = self._buf_, self.n_accepted_, self._bad
+        if buf is None:
+            raise RuntimeError("No data yet — call connect_to_lsl() then run() first.")
+        conditions = list(self._cond_list_[:n])
+        n = min(n, len(conditions), len(buf))
+        conditions = conditions[:n]
+        if include_bad or not bad:
+            return buf[:n], conditions
+        good = [i for i in range(n) if i not in bad]
+        return buf[good], [conditions[i] for i in good]
+
     # Offline analysis helpers
 
     def get_epochs(self) -> "mne.EpochsArray":
@@ -551,7 +627,9 @@ class RTEpochs:
         Returns
         -------
         epochs : mne.EpochsArray
-            Shape ``(n_accepted, n_channels, n_times)``.
+            The accepted epochs, less those marked bad (see
+            :meth:`set_bad_epochs`), which its ``drop_log`` records as
+            ``("USER",)``.
 
         Raises
         ------
@@ -576,7 +654,7 @@ class RTEpochs:
                 np.array(self._code_list_[:n], dtype=int),
             ]
         )
-        return mne.EpochsArray(
+        epochs = mne.EpochsArray(
             self._buf_[:n].astype(np.float64),
             info=self.epochs_stream_.info,
             events=events,
@@ -584,6 +662,10 @@ class RTEpochs:
             tmin=float(self.epochs_stream_.times[0]),
             verbose=False,
         )
+        bad = sorted(self._bad)
+        if bad:
+            epochs.drop(bad, reason="USER", verbose=False)
+        return epochs
 
     def get_evoked(self) -> "dict[str, mne.EvokedArray]":
         """Return per-condition grand-average as :class:`mne.EvokedArray` objects.
@@ -595,8 +677,8 @@ class RTEpochs:
         Returns
         -------
         evoked : dict[str, mne.EvokedArray]
-            Mapping ``condition_label → EvokedArray``.  Conditions with
-            zero accepted epochs are omitted.
+            Mapping ``condition_label → EvokedArray``, averaged over the
+            epochs not marked bad.  Conditions with none are omitted.
 
         Examples
         --------
@@ -607,9 +689,11 @@ class RTEpochs:
         result = {}
         for cond in self.event_id:
             try:
-                result[cond] = epochs[cond].average()
-            except KeyError:
-                pass
+                cond_epochs = epochs[cond]
+            except KeyError:  # none accepted
+                continue
+            if len(cond_epochs):  # not all of them marked bad
+                result[cond] = cond_epochs.average()
         return result
 
     def save(self, path: str, overwrite: bool = False) -> None:
@@ -632,8 +716,14 @@ class RTEpochs:
         >>> rt.run(n_trials=30)
         >>> rt.save("session01-epo.fif", overwrite=True)
         """
-        self.get_epochs().save(path, overwrite=overwrite, verbose=False)
-        logger.info("RTEpochs: saved %d epochs to %s", self.n_accepted_, path)
+        epochs = self.get_epochs()
+        epochs.save(path, overwrite=overwrite, verbose=False)
+        logger.info(
+            "RTEpochs: saved %d epochs (%d marked bad, dropped) to %s",
+            len(epochs),
+            len(self._bad),
+            path,
+        )
 
     def get_source(
         self,
