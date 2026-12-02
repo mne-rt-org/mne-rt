@@ -96,6 +96,10 @@ API changes
 - ``mock_lsl=True`` together with ``stream_name`` or ``stream_source_id`` (in
   either ``connect_to_lsl``) raises a ``ValueError``: the mock player's stream
   has a name of its own, and the given one could reach another stream.
+- :class:`~mne_rt.LSLSender`'s stream is named ``"MNE-RT_NF"`` by default,
+  rather than ``"ANT_NF"``, the package's former name. A receiver that finds
+  it by name (PsychoPy, OpenViBE, BCI2000, a LabRecorder setup) should look for
+  ``"MNE-RT_NF"``, or the sender be given ``stream_name="ANT_NF"``.
 
 Documentation
 ^^^^^^^^^^^^^

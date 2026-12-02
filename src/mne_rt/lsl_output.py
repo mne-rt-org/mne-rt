@@ -20,9 +20,9 @@ LSLSender
 
 Examples
 --------
-Send alpha power into an LSL stream named ``"ANT_NF"``::
+Send alpha power into an LSL stream named ``"MNE-RT_NF"``::
 
-    sender = LSLSender(stream_name="ANT_NF", n_channels=1)
+    sender = LSLSender(stream_name="MNE-RT_NF", n_channels=1)
     sender.push(["sensor_power"], [0.42])
     sender.close()
 
@@ -53,7 +53,7 @@ class LSLSender:
 
     Parameters
     ----------
-    stream_name : str, default "ANT_NF"
+    stream_name : str, default "MNE-RT_NF"
         LSL stream name visible to subscribers.
     stream_type : str, default "NF"
         LSL content type (arbitrary string; "NF" is MNE-RT's convention).
@@ -83,7 +83,7 @@ class LSLSender:
     --------
     Basic usage::
 
-        sender = LSLSender(stream_name="ANT_NF")
+        sender = LSLSender(stream_name="MNE-RT_NF")
         sender.push(["sensor_power", "erd_ers"], [0.42, -1.2])
         sender.close()
 
@@ -98,7 +98,7 @@ class LSLSender:
 
     def __init__(
         self,
-        stream_name: str = "ANT_NF",
+        stream_name: str = "MNE-RT_NF",
         stream_type: str = "NF",
         n_channels: int = 8,
         srate: float = 0.0,
