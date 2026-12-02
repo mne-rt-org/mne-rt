@@ -51,6 +51,16 @@ Enhancements
   butterfly, comparison, TFR and sensor-grid averages without the epoch
   within a tenth of a second. Their ``update()`` takes a ``keep`` mask of
   the epochs to average.
+- **What drives the combined feedback.** With a ``combiner``,
+  :class:`~mne_rt.viz.NFPlot`'s combined row shows, behind its trace, each
+  modality's part of it, in that modality's colour: positive parts stacked up
+  from zero and negative ones down, so that the trace is their net. The new
+  :meth:`FeatureCombiner.contributions() <mne_rt.combiners.FeatureCombiner.contributions>`
+  gives them: exact for :class:`~mne_rt.combiners.WeightedSumCombiner`,
+  :class:`~mne_rt.combiners.ZScoredNormCombiner` (by squared z-score) and a
+  linear :class:`~mne_rt.combiners.LearnedCombiner` (with its intercept, in
+  grey); none for :class:`~mne_rt.combiners.GeometricMeanCombiner`, whose
+  output is a product, not a sum.
 
 Bug fixes
 ^^^^^^^^^

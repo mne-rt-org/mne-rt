@@ -154,6 +154,23 @@ def _wait_until_visible(name: str, source_id: str, timeout: float) -> None:
     logger.debug("Stream %r not visible after %.1f s; connecting anyway.", name, timeout)
 
 
+def _combiner_parts(combiner, values: dict, mods: list) -> Optional[list]:
+    """``combiner.contributions(values)`` as one part per modality, in order,
+    or ``None``: what NFPlot draws under the combined trace. A part no
+    modality has (an intercept) is left to NFPlot, as the trace's remainder."""
+    contributions = getattr(combiner, "contributions", None)
+    if contributions is None:  # a combiner not derived from FeatureCombiner
+        return None
+    try:
+        parts = contributions(values)
+        if parts is None:
+            return None
+        return [float(parts.get(m, 0.0)) for m in mods]
+    except Exception:  # user code: the feedback must go on without the parts
+        logger.debug("%s.contributions() failed.", type(combiner).__name__, exc_info=True)
+        return None
+
+
 def _session_timing(stream) -> tuple:
     """The ``(now, sleep)`` a session on ``stream`` runs on.
 
@@ -2461,6 +2478,8 @@ class RTStream(ModalityMixin):
                 sfreq=30.0,  # pump timer rate drives display at 30 fps
                 time_window=time_window,
                 display_smoothing=display_smoothing,
+                # Its row shows each modality's part of it (contributions()).
+                combined=combined_name if combiner is not None else None,
             )
             nf_plot.show()
 
@@ -3028,13 +3047,15 @@ class RTStream(ModalityMixin):
                             conn_queue.put_nowait(_conn_snap)
                         except _queue.Full:
                             pass  # the viewer is behind: this window is not shown
+                    _parts = None  # each modality's part of the combined value, for NFPlot
                     if combiner is not None:
                         # Hold at 0.0 until every feature is normalised, as ZScoredNormCombiner
                         # does: combining during warmup would mix native units.
                         _warm = not zscore_normalize or all(_z_n[m] >= zscore_warmup for m in mods)
                         if _warm:
+                            _snap = {m: nf_data[m][-1] for m in mods}
                             try:
-                                _mixed = float(combiner.combine({m: nf_data[m][-1] for m in mods}))
+                                _mixed = float(combiner.combine(_snap))
                             except Exception:
                                 # User-supplied code; a raise here would skip
                                 # done_event.set() below and hang the Qt loop.
@@ -3043,8 +3064,11 @@ class RTStream(ModalityMixin):
                                     type(combiner).__name__,
                                 )
                                 _mixed = 0.0
+                                _snap = None  # no parts of a value not computed
                         else:
                             _mixed = 0.0
+                        if _warm and _snap is not None and nf_plot is not None:
+                            _parts = _combiner_parts(combiner, _snap, mods)
                         nf_data[combined_name].append(_mixed)
                         if _warm and _in_gate and combined_name in _proto_map:
                             _crossed, _mag = _proto_map[combined_name].evaluate(_mixed)
@@ -3061,8 +3085,13 @@ class RTStream(ModalityMixin):
                         for m in _display_mods
                     ]
                     _rewards = [_crossed_map.get(m) for m in _display_mods]
+                    # The parts ride with the values, ramped with them by the pump
+                    # and split off there; _vals itself goes to OSC and LSL as is.
+                    _queued = _vals
+                    if combiner is not None:
+                        _queued = _vals + (_parts or [float("nan")] * len(mods))
                     try:
-                        nf_queue.put_nowait((_vals, _threshs, _rewards))
+                        nf_queue.put_nowait((_queued, _threshs, _rewards))
                     except _queue.Full:
                         pass
 
@@ -3174,7 +3203,13 @@ class RTStream(ModalityMixin):
                         ]
                     else:
                         vals = _interp[1]
-                    nf_plot.push(vals, thresholds=_latest_threshs, rewards=_latest_rewards)
+                    n_disp = len(_display_mods)
+                    nf_plot.push(
+                        vals[:n_disp],
+                        thresholds=_latest_threshs,
+                        rewards=_latest_rewards,
+                        parts=vals[n_disp:] if len(vals) > n_disp else None,
+                    )
 
                 if done_event.is_set():
                     signal_timer.stop()

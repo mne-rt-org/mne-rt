@@ -18,6 +18,11 @@ SPINE = "#55557a"
 TICK_TEXT = "#c8c8e0"
 LABEL_TEXT = "#d8d8ec"
 
+# NFPlot's combiner parts: their fill's opacity (0-255), and the colour of a
+# part no modality accounts for.
+PART_ALPHA = 110
+PART_OTHER = "#8888aa"
+
 TICK_PT = 10.5
 LABEL_PT = 11
 

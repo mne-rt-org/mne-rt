@@ -404,12 +404,76 @@ def _run_with_combiner(tmp_path, array_info, combiner, **kwargs):
             zscore_normalize=True,
             zscore_warmup=2,
             show_raw_signal=False,
-            show_nf_signal=False,
-            **kwargs,
+            **{"show_nf_signal": False, **kwargs},
         )
     finally:
         nf.save()
     return nf
+
+
+def test_nfplot_gets_each_modality_s_part_of_the_combined_value(tmp_path, array_info, monkeypatch):
+    from mne_rt import rt_stream
+    from mne_rt.combiners import WeightedSumCombiner
+
+    combiner = WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 3.0})
+    # Each warm window's parts, as computed: what the display draws depends
+    # on how many frames its pump gets in, which a slow machine makes few.
+    computed = []
+    real_parts = rt_stream._combiner_parts
+
+    def _parts(comb, values, mods):
+        parts = real_parts(comb, values, mods)
+        computed.append((comb.combine(values), parts))
+        return parts
+
+    monkeypatch.setattr(rt_stream, "_combiner_parts", _parts)
+    pushed = []
+    real_push = viz.NFPlot.push
+
+    def _push(self, vals, *a, parts=None, **k):
+        pushed.append((list(vals), parts))
+        real_push(self, vals, *a, parts=parts, **k)
+
+    monkeypatch.setattr(viz.NFPlot, "push", _push)
+    _run_with_combiner(tmp_path, array_info, combiner, show_nf_signal=True)
+
+    assert computed  # once warmed up, every window
+    for mixed, parts in computed:
+        assert parts is not None and sum(parts) == pytest.approx(mixed)
+    # On the display: the parts beside the three traces, not as traces, and
+    # ramped with the values, so still adding up to the combined one.
+    assert all(len(v) == 3 for v, _ in pushed)
+    for vals, parts in pushed:
+        if parts is not None and np.all(np.isfinite(parts)):
+            assert sum(parts) == pytest.approx(vals[2])
+
+
+def test_osc_and_lsl_get_the_values_alone_with_a_combiner(tmp_path, array_info):
+    """The parts ride to NFPlot with the values: added to the list OSC and LSL
+    send, their length check failed, and the feedback stopped for the session."""
+    from mne_rt.combiners import WeightedSumCombiner
+
+    class _Sender:
+        def __init__(self):
+            self.sends = []
+
+        def send_all(self, names, values):
+            assert len(names) == len(values)
+            self.sends.append(list(values))
+
+        push = send_all
+
+    osc, lsl = _Sender(), _Sender()
+    _run_with_combiner(
+        tmp_path,
+        array_info,
+        WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 1.0}),
+        show_nf_signal=True,
+        osc_sender=osc,
+        lsl_sender=lsl,
+    )
+    assert osc.sends and lsl.sends
+    assert all(len(v) == 3 for v in osc.sends + lsl.sends)  # two modalities and the combined
 
 
 def test_combiner_adds_a_combined_trace(tmp_path, array_info):

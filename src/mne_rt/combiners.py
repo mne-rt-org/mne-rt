@@ -101,6 +101,31 @@ class FeatureCombiner:
         """
         raise NotImplementedError(f"{type(self).__name__} must implement combine().")
 
+    def contributions(self, values: dict[str, float]) -> Optional[dict[str, float]]:
+        """How much each feature adds to :meth:`combine`'s output, or ``None``.
+
+        The parts add up to ``combine(values)``, and :class:`~mne_rt.viz.NFPlot`
+        draws them under the combined trace, so that what drives the feedback
+        can be seen. ``None`` where the output is not a sum of per-feature
+        parts (the default, and :class:`GeometricMeanCombiner`'s case).
+
+        Called after :meth:`combine` with the same values, it changes no state.
+
+        Parameters
+        ----------
+        values : dict[str, float]
+            The values just passed to :meth:`combine`.
+
+        Returns
+        -------
+        parts : dict[str, float] | None
+            ``{feature: part}``. A part not attributable to one feature (a
+            linear model's intercept) is ``"intercept"``.
+
+        .. versionadded:: 1.4.0
+        """
+        return None
+
     def __repr__(self) -> str:
         feat = self.features or "any"
         return f"{type(self).__name__}(features={feat})"
@@ -175,6 +200,14 @@ class WeightedSumCombiner(FeatureCombiner):
             return 0.0
 
         return weighted_sum / total_weight
+
+    def contributions(self, values: dict[str, float]) -> Optional[dict[str, float]]:
+        """Each feature's ``weight * value / sum(weights)``."""
+        present = {f: w for f, w in self.weights.items() if f in values}
+        total = sum(present.values())
+        if total == 0.0:
+            return None
+        return {f: w * values[f] / total for f, w in present.items()}
 
 
 class GeometricMeanCombiner(FeatureCombiner):
@@ -398,6 +431,27 @@ class ZScoredNormCombiner(FeatureCombiner):
         norm = math.sqrt(sum(z**2 for z in z_scores))
         return norm / math.sqrt(len(z_scores))
 
+    def contributions(self, values: dict[str, float]) -> Optional[dict[str, float]]:
+        """Each feature's share of the norm, by its squared z-score.
+
+        The output ``r`` is ``sqrt(sum(z**2) / n)``, so ``z**2 / (n * r)``
+        per feature adds up to it: each part is positive, larger the further
+        that feature is from its baseline. ``None`` during the warmup.
+        """
+        if not self._warmed_up:
+            return None
+        z = {
+            f: zscore(values[f], self._mean[f], self._std[f])
+            for f in self.features
+            if f in values and f in self._mean
+        }
+        if not z:
+            return None
+        out = math.sqrt(sum(v**2 for v in z.values()) / len(z))
+        if out == 0.0:
+            return dict.fromkeys(z, 0.0)
+        return {f: v**2 / (len(z) * out) for f, v in z.items()}
+
 
 class LearnedCombiner(FeatureCombiner):
     """Data-driven combination via a fitted sklearn-compatible estimator.
@@ -455,6 +509,10 @@ class LearnedCombiner(FeatureCombiner):
     def __init__(self, features: list[str], estimator: Any) -> None:
         super().__init__(features=features)
         self.estimator = estimator
+        # Whether the estimator predicts the sum of coef_ * x and intercept_,
+        # found on the first contributions() and kept: predict() is not called
+        # again for the parts, so they cost and change nothing more.
+        self._linear: Optional[tuple[int, bool]] = None
 
     def combine(self, values: dict[str, float]) -> float:
         """Return the estimator's prediction for the current feature vector."""
@@ -466,3 +524,33 @@ class LearnedCombiner(FeatureCombiner):
         )
         result = self.estimator.predict(x)
         return float(np.ravel(result)[0])
+
+    def contributions(self, values: dict[str, float]) -> Optional[dict[str, float]]:
+        """Each feature's ``coef * value``, and the intercept, for a linear model.
+
+        ``None`` for a model that is not one (no ``coef_``, or whose
+        prediction is not the sum, e.g. a classifier or a pipeline).
+        """
+        import numpy as np
+
+        coef = getattr(self.estimator, "coef_", None)
+        if coef is None:
+            return None
+        coef = np.ravel(np.asarray(coef, dtype=float))
+        if coef.size != len(self.features):
+            return None
+        x = [values.get(f, 0.0) for f in self.features]
+        parts = {f: float(c * v) for f, c, v in zip(self.features, coef, x)}
+        intercept = float(np.ravel(getattr(self.estimator, "intercept_", 0.0))[0])
+        if intercept:
+            parts["intercept"] = intercept
+        if self._linear is None or self._linear[0] != id(self.estimator):
+            try:
+                predicted = self.combine(values)
+            except Exception:
+                return None
+            # A model with coef_ that does not predict their sum (a classifier,
+            # one fitted on transformed features): not its parts.
+            linear = math.isclose(sum(parts.values()), predicted, rel_tol=1e-6, abs_tol=1e-9)
+            self._linear = (id(self.estimator), linear)
+        return parts if self._linear[1] else None

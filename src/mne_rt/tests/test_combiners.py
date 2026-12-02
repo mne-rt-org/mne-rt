@@ -281,3 +281,95 @@ def test_geometric_mean_skips_non_positive_by_default():
 def test_geometric_mean_explicit_floor_keeps_old_clamping():
     c = GeometricMeanCombiner(features=["a"], floor=1e-9)
     assert c.combine({"a": 1e-14}) == pytest.approx(1e-9)
+
+
+# contributions(): the parts NFPlot draws under the combined trace
+
+
+def _warm_zscored():
+    c = ZScoredNormCombiner(features=["sensor_power", "laterality"], warmup=3)
+    for v in (1.0, 2.0, 3.0):
+        c.combine({"sensor_power": v, "laterality": -v})
+    return c
+
+
+def _ridge():
+    np = pytest.importorskip("numpy")
+    linear_model = pytest.importorskip("sklearn.linear_model")
+    rng = np.random.default_rng(0)
+    X = rng.standard_normal((40, 3))
+    y = X @ [1.0, -2.0, 0.5] + 3.0
+    return LearnedCombiner(list(VALS), linear_model.Ridge(alpha=0.1).fit(X, y))
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: WeightedSumCombiner(weights={"sensor_power": 0.6, "laterality": -0.4}),
+        _warm_zscored,
+        _ridge,
+    ],
+    ids=["weighted_sum", "zscored_norm", "learned_linear"],
+)
+def test_the_parts_add_up_to_the_output(make):
+    combiner = make()
+    values = {"sensor_power": 4.0, "laterality": 1.5, "connectivity_ratio": -0.7}
+    out = combiner.combine(values)
+    parts = combiner.contributions(values)
+    assert sum(parts.values()) == pytest.approx(out)
+    assert combiner.combine(values) == pytest.approx(out)  # no state changed
+
+
+def test_a_linear_model_s_intercept_is_its_own_part():
+    parts = _ridge().contributions(VALS)
+    assert set(parts) == {*VALS, "intercept"}
+    assert parts["intercept"] == pytest.approx(3.0, abs=0.5)
+
+
+def test_z_scored_parts_grow_with_the_distance_from_baseline():
+    parts = _warm_zscored().contributions({"sensor_power": 10.0, "laterality": -2.0})
+    assert all(p >= 0 for p in parts.values())
+    assert parts["sensor_power"] > parts["laterality"]
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: FeatureCombiner(),
+        lambda: GeometricMeanCombiner(features=list(VALS)),
+        lambda: ZScoredNormCombiner(features=list(VALS), warmup=5),  # still warming up
+        lambda: WeightedSumCombiner(weights={"absent": 1.0}),
+    ],
+    ids=["base", "geometric_mean", "warmup", "no_feature_present"],
+)
+def test_no_parts_where_the_output_is_not_their_sum(make):
+    assert make().contributions(VALS) is None
+
+
+def test_no_parts_for_a_model_that_does_not_predict_their_sum():
+    np = pytest.importorskip("numpy")
+    linear_model = pytest.importorskip("sklearn.linear_model")
+    neighbors = pytest.importorskip("sklearn.neighbors")
+    rng = np.random.default_rng(0)
+    X = rng.standard_normal((40, 3))
+    knn = neighbors.KNeighborsRegressor(3).fit(X, X.sum(1))  # no coef_
+    clf = linear_model.LogisticRegression().fit(X, X[:, 0] > 0)  # coef_, predicts classes
+    for est in (knn, clf):
+        assert LearnedCombiner(list(VALS), est).contributions(VALS) is None
+
+
+def test_a_linear_model_is_asked_to_predict_once_for_its_parts():
+    """Its linearity is decided once: a second predict() per window doubled
+    the model's cost, and advanced a stateful one twice."""
+    np = pytest.importorskip("numpy")
+    combiner = _ridge()
+    calls = []
+    real_predict = combiner.estimator.predict
+    combiner.estimator.predict = lambda x: calls.append(1) or real_predict(x)
+    for _ in range(5):
+        combiner.combine(VALS)
+        parts = combiner.contributions(VALS)
+    assert len(calls) == 5 + 1  # one per combine(), and one to decide
+    assert sum(parts.values()) == pytest.approx(
+        float(np.ravel(real_predict(np.array([[VALS[f] for f in combiner.features]])))[0])
+    )
