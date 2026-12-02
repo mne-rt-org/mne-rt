@@ -298,3 +298,96 @@ def test_a_scale_click_visibly_scales_the_trace(qt_app):
     assert w._plots[0].viewRange()[1] == before  # the trace doubled inside it
     w._auto_range()
     assert w._plots[0].viewRange()[1][1] >= 2.0
+
+
+# The combiner's parts under the combined trace
+
+_PARTS_MODS = ["sensor_power", "erd_ers", "combined"]
+_PARTS_SCALES = {"sensor_power": 1.0, "erd_ers": 1.0, "combined": 2.0}
+
+
+def _parts_plot(**kwargs):
+    from mne_rt.viz.nf_plot import NFPlot
+
+    return NFPlot(
+        _PARTS_MODS, _PARTS_SCALES, sfreq=30, display_smoothing=1.0, combined="combined", **kwargs
+    )
+
+
+def test_the_stacked_parts_add_up_to_the_combined_trace(qt_app):
+    w = _parts_plot()
+    w.push([0.0, 0.0, 1.0], parts=[3.0, -2.0])  # 3 - 2 = 1
+    bounds, _ = w._part_stacks()
+    top = bounds[:, 1, -1].max()  # positive stack's top
+    bottom = bounds[:, 2, -1].min()  # negative stack's bottom
+    assert (top, bottom) == pytest.approx((1.5, -1.0))  # in the combined row's scale, 2
+    assert top + bottom == pytest.approx(w._buf[2, -1])
+    assert w._y_bounds(2) == pytest.approx((-1.0, 1.5))  # the stacks, not only the trace
+    assert not w._other_shown  # they add up: nothing grey
+    w.close()
+
+
+def test_a_part_no_modality_has_is_shown_grey(qt_app):
+    w = _parts_plot()
+    w.push([0.0, 0.0, 5.0], parts=[1.0, 1.0])  # 3 unaccounted, e.g. an intercept
+    assert w._other_shown
+    assert w._parts_buf[-1, -1] == pytest.approx(1.5)
+    w.close()
+
+
+def test_no_parts_no_bands(qt_app):
+    w = _parts_plot()
+    w.push([0.0, 0.0, 1.0])  # e.g. a geometric mean, or still warming up
+    bounds, _ = w._part_stacks()
+    assert not bounds.any()
+    w.close()
+
+
+def test_the_parts_scale_and_hide_with_the_combined_row(qt_app):
+    w = _parts_plot()
+    w.push([0.0, 0.0, 1.0], parts=[3.0, -2.0])
+    w._rescale(2, 2.0)
+    assert w._parts_buf[0, -1] == pytest.approx(3.0)  # 1.5 at x2
+    w._set_parts_visible(False)
+    assert not any(f.isVisible() for f in w._part_fills)
+    w.close()
+
+
+def test_combined_must_be_one_of_the_modalities(qt_app):
+    from mne_rt.viz.nf_plot import NFPlot
+
+    with pytest.raises(ValueError, match="not one of the modalities"):
+        NFPlot(["sensor_power"], {}, sfreq=30, combined="combined")
+
+
+def test_with_smoothing_the_parts_start_without_a_grey_band(qt_app):
+    """The trace starts smoothing before the parts arrive (held at 0 during the
+    warmup): their remainder after smoothing showed that as a grey part."""
+    from mne_rt.viz.nf_plot import NFPlot
+
+    w = NFPlot(_PARTS_MODS, _PARTS_SCALES, sfreq=30, display_smoothing=0.3, combined="combined")
+    for _ in range(5):
+        w.push([0.0, 0.0, 0.0])  # warming up: no parts
+    w.push([0.0, 0.0, 4.0], parts=[3.0, 1.0])
+    assert w._parts_buf[-1, -1] == pytest.approx(0.0)  # nothing unaccounted
+    assert not w._other_shown
+    w.close()
+
+
+def test_showing_the_parts_again_draws_them_as_they_are_now(qt_app):
+    w = _parts_plot()
+    w.push([0.0, 0.0, 1.0], parts=[3.0, -2.0])
+    w._set_parts_visible(False)
+    w._rescale(2, 2.0)
+    w._set_parts_visible(True)
+    top = w._part_curves[0][1].getData()[1][-1]  # sensor_power's band top
+    assert top == pytest.approx(3.0)  # 1.5, doubled while hidden
+    w.close()
+
+
+def test_no_parts_ever_no_band_work(qt_app):
+    w = _parts_plot()
+    for _ in range(3):
+        w.push([0.0, 0.0, 1.0])  # e.g. a geometric mean
+    assert w._stacks is None
+    w.close()

@@ -32,6 +32,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from mne_rt._logging import logger
 from mne_rt._naming import split_modality
 from mne_rt.viz import _theme
 from mne_rt.viz._labels import _LABELS, _UNITS, _label_for, _unit_for  # noqa: F401
@@ -148,6 +149,15 @@ class NFPlot(QMainWindow):
         from the control panel).
     verbose : bool | str | None, default None
         Verbosity level.  See :func:`~mne_rt._logging.set_log_level`.
+    combined : str | None
+        The modality that combines the others (``record_main``'s
+        ``combined_name``). Its row then shows, behind its trace, each other
+        modality's part of it, passed to :meth:`push` as ``parts``: stacked
+        bands in that modality's colour, positive parts up from zero and
+        negative ones down, so that the trace is their net. A part no
+        modality accounts for (a linear model's intercept) is grey.
+
+        .. versionadded:: 1.4.0
 
     See Also
     --------
@@ -207,11 +217,14 @@ class NFPlot(QMainWindow):
         time_window: float = 30.0,
         display_smoothing: float = 0.3,
         verbose=None,
+        combined: Optional[str] = None,
     ) -> None:
         from mne_rt._logging import set_log_level
 
         set_log_level(verbose)
         super().__init__()
+        if combined is not None and combined not in modalities:
+            raise ValueError(f"combined={combined!r} is not one of the modalities {modalities}")
         self._mods = modalities
         self._scales = scales_dict
         self._sfreq = sfreq
@@ -233,6 +246,18 @@ class NFPlot(QMainWindow):
         self._time_axis = np.linspace(0.0, time_window, n_pts)
         self._buf = np.zeros((self._n, n_pts))
         self._reward_buf = np.zeros((self._n, n_pts), dtype=np.uint8)
+
+        # The combined row's parts: one per other modality, and what none of
+        # them accounts for, last. Scaled and smoothed as the trace is.
+        self._combined_idx = None if combined is None else modalities.index(combined)
+        self._part_idx = [i for i, m in enumerate(modalities) if m != combined]
+        self._show_parts = True
+        self._parts_buf = np.full((len(self._part_idx) + 1, n_pts), np.nan)
+        self._parts_ema = np.zeros(len(self._part_idx) + 1)  # the parts, then "other"
+        self._parts_started = False
+        self._parts_seen = False  # none yet: nothing to draw (a geometric mean)
+        self._stacks = None  # _part_stacks(), once per push
+        self._other_shown = False
 
         pg.setConfigOptions(antialias=True, foreground="#c0c0d8", background="#0d0d1a")
         self._build_ui()
@@ -318,6 +343,9 @@ class NFPlot(QMainWindow):
             pi.addItem(thr_line)
             self._threshold_lines.append(thr_line)
 
+            if i == self._combined_idx:
+                self._build_part_bands(pi)
+
             # Signal curve
             curve = pi.plot(
                 self._time_axis,
@@ -338,6 +366,64 @@ class NFPlot(QMainWindow):
 
         self._glw = glw
         return glw
+
+    def _build_part_bands(self, pi: pg.PlotItem) -> None:
+        """Stacked bands behind the combined trace, one pair (above and below
+        zero) per part, each between two invisible curves."""
+        self._part_curves: list[list[pg.PlotCurveItem]] = []
+        self._part_fills: list[pg.FillBetweenItem] = []
+        colors = [_COLORS[i % len(_COLORS)] for i in self._part_idx] + [_theme.PART_OTHER]
+        # No legend: it covered the data, and the colours are those of the
+        # modalities' rows and labels above.
+        for color in colors:
+            curves = [pg.PlotCurveItem(pen=pg.mkPen(None)) for _ in range(4)]
+            brush = pg.mkBrush(
+                pg.mkColor(color).red(),
+                pg.mkColor(color).green(),
+                pg.mkColor(color).blue(),
+                _theme.PART_ALPHA,
+            )
+            for lo, hi in ((curves[0], curves[1]), (curves[2], curves[3])):
+                fill = pg.FillBetweenItem(lo, hi, brush=brush)
+                fill.setZValue(-5)  # behind the trace and the threshold line
+                pi.addItem(fill)
+                self._part_fills.append(fill)
+            self._part_curves.append(curves)
+
+    def _set_parts_visible(self, visible: bool) -> None:
+        self._show_parts = visible
+        if self._combined_idx is None:
+            return
+        for fill in self._part_fills:
+            fill.setVisible(visible)
+        self._update_parts()  # as they are now, not as when they were hidden
+        self._follow_y(self._combined_idx, force=not self._manual_y[self._combined_idx])
+
+    def _part_stacks(self) -> tuple[np.ndarray, np.ndarray]:
+        """Each part's band bounds: positive parts stacked up from zero,
+        negative ones down. Shape (n_parts, 4, n_pts): lo, hi above zero, then
+        lo, hi below. A window without parts is drawn as none."""
+        parts = np.nan_to_num(self._parts_buf, nan=0.0)
+        pos = np.clip(parts, 0.0, None)
+        neg = np.clip(parts, None, 0.0)
+        pos_hi = np.cumsum(pos, axis=0)
+        neg_lo = np.cumsum(neg, axis=0)
+        return np.stack([pos_hi - pos, pos_hi, neg_lo, neg_lo - neg], axis=1), parts
+
+    def _update_parts(self) -> None:
+        """Recompute the stacks, once, and redraw the bands if shown."""
+        if self._combined_idx is None:
+            return
+        self._stacks = self._part_stacks()[0] if self._parts_seen else None
+        if not self._show_parts or self._stacks is None:
+            return
+        for curves, band in zip(self._part_curves, self._stacks):
+            for k, (curve, y) in enumerate(zip(curves, band)):
+                # Each fill follows both its curves: the first of a pair set
+                # silently, the fill's path is rebuilt once, on the second.
+                curve.blockSignals(k % 2 == 0)
+                curve.setData(self._time_axis, y)
+                curve.blockSignals(False)
 
     def _build_control_panel(self) -> QScrollArea:
         scroll = QScrollArea()
@@ -426,6 +512,18 @@ class NFPlot(QMainWindow):
         swatch.setToolTip("Reward-on colour")
         rwd_row.addWidget(swatch)
         lay.addLayout(rwd_row)
+
+        if self._combined_idx is not None:
+            chk_parts = QCheckBox("Show combiner parts")
+            chk_parts.setChecked(True)
+            chk_parts.setToolTip(
+                "Behind the combined trace, each modality's part of it, in that\n"
+                "modality's colour (its row's), positive parts stacked up from\n"
+                "zero and negative ones down: the trace is their net. Grey: a\n"
+                "part no modality accounts for, such as a model's intercept."
+            )
+            chk_parts.toggled.connect(self._set_parts_visible)
+            lay.addWidget(chk_parts)
 
         # Auto-range button
         btn_ar = QPushButton("⤢  Auto-range")
@@ -553,9 +651,12 @@ class NFPlot(QMainWindow):
         self._buf[:] = 0.0
         self._reward_buf[:] = 0
         self._ema_started[:] = False
+        self._parts_buf[:] = np.nan
+        self._parts_started = False
         for i, curve in enumerate(self._curves):
             curve.setData(self._time_axis, self._buf[i])
             self._update_reward_regions(i)
+        self._update_parts()
 
     def _screenshot(self) -> None:
         from qtpy.QtWidgets import QFileDialog
@@ -576,6 +677,8 @@ class NFPlot(QMainWindow):
         self._time_axis = np.linspace(0.0, secs, n_pts)
         self._buf = np.zeros((self._n, n_pts))
         self._reward_buf = np.zeros((self._n, n_pts), dtype=np.uint8)
+        self._parts_buf = np.full((self._parts_buf.shape[0], n_pts), np.nan)
+        self._update_parts()
         for i, pi in enumerate(self._plots):
             pi.setXRange(0.0, secs, padding=0.01)
             self._apply_x_tick_spacing(pi, secs)
@@ -595,6 +698,9 @@ class NFPlot(QMainWindow):
         # trace's current span.
         if self._threshold_active[i] and self._show_threshold:
             vals.append(self._threshold_lines[i].value())
+        if i == self._combined_idx and self._show_parts and self._stacks is not None:
+            # The stacked parts too: the positive stack's top, the negative one's bottom.
+            vals += [float(self._stacks[:, 1].max()), float(self._stacks[:, 2].min())]
         return float(min(vals)), float(max(vals))
 
     def _follow_y(self, i: int, force: bool = False) -> None:
@@ -630,6 +736,10 @@ class NFPlot(QMainWindow):
         self._manual_y[idx] = True
         self._buf[idx] *= factor
         self._ema[idx] *= factor
+        if idx == self._combined_idx:
+            self._parts_buf *= factor
+            self._parts_ema *= factor
+            self._update_parts()
         if self._threshold_active[idx]:
             line = self._threshold_lines[idx]
             text = line.label.textItem.toPlainText()  # setPos resets it to "thr"
@@ -645,6 +755,7 @@ class NFPlot(QMainWindow):
         new_vals: list[float],
         thresholds: Optional[list[Optional[float]]] = None,
         rewards: Optional[list[Optional[bool]]] = None,
+        parts: Optional[list[float]] = None,
     ) -> None:
         """Append one new sample per modality and refresh all traces.
 
@@ -673,6 +784,14 @@ class NFPlot(QMainWindow):
             span behind the trace, scrolling in lock-step with it. Omit
             entirely to leave reward spans untouched; use ``None`` for an
             individual entry when the modality has no driving protocol.
+        parts : list of float, optional
+            With ``combined``: each other modality's part of the combined
+            value, in the order of ``modalities`` (without the combined one),
+            in the combined value's units, e.g. from
+            :meth:`~mne_rt.combiners.FeatureCombiner.contributions`. ``None``
+            (or a non-finite entry) when there are none for this sample.
+
+            .. versionadded:: 1.4.0
 
         Notes
         -----
@@ -695,6 +814,7 @@ class NFPlot(QMainWindow):
             ]
         )
 
+        raw_norm = norm.copy()  # before smoothing
         if self._display_alpha < 1.0:
             # A non-finite value is drawn as a gap and kept out of the average:
             # once in it, NaN stays there and the trace never comes back.
@@ -709,6 +829,9 @@ class NFPlot(QMainWindow):
 
         self._buf = np.roll(self._buf, -1, axis=1)
         self._buf[:, -1] = norm
+        if self._combined_idx is not None:
+            ci = self._combined_idx
+            self._push_parts(parts, raw_norm[ci])
 
         self._reward_buf = np.roll(self._reward_buf, -1, axis=1)
         self._reward_buf[:, -1] = 0
@@ -754,6 +877,35 @@ class NFPlot(QMainWindow):
             status_parts.append(part)
 
         self._status.showMessage("  |  ".join(status_parts))
+
+    def _push_parts(self, parts, combined_raw: float) -> None:
+        """One sample of the combined row's parts, scaled and smoothed as its
+        trace. What no modality accounts for ("other", an intercept) is taken
+        before smoothing and smoothed with the parts: the trace starts
+        smoothing before the parts arrive, so their remainder after smoothing
+        would show that start as a part. Once smoothed in step, they add up to
+        the trace again."""
+        ci = self._combined_idx
+        col = np.full(self._parts_buf.shape[0], np.nan)
+        p = None if parts is None else np.asarray(parts, dtype=float)
+        if p is None or p.shape != (len(self._part_idx),) or not np.all(np.isfinite(p)):
+            self._parts_started = False  # after a gap, start afresh
+        else:
+            p = p / (_scale_for(self._scales, self._mods[ci]) + 1e-300) * self._channel_scales[ci]
+            raw = np.append(p, combined_raw - p.sum())
+            if not self._other_shown and abs(raw[-1]) > 1e-6 * (abs(combined_raw) + 1e-12):
+                self._other_shown = True
+                logger.debug("NFPlot: the combiner's parts leave a remainder, drawn grey.")
+            if self._display_alpha < 1.0 and self._parts_started:
+                a = self._display_alpha
+                raw = a * raw + (1 - a) * self._parts_ema
+            self._parts_ema = raw
+            self._parts_started = True
+            self._parts_seen = True
+            col = raw
+        self._parts_buf = np.roll(self._parts_buf, -1, axis=1)
+        self._parts_buf[:, -1] = col
+        self._update_parts()
 
     def closeEvent(self, event) -> None:
         self.closed.emit()

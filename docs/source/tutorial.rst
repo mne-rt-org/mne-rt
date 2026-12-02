@@ -258,6 +258,11 @@ Example — blend alpha power and interhemispheric laterality::
     # Call once per window inside your analysis loop:
     mixed = combiner.combine({"sensor_power": 1.5, "laterality": 0.3})
 
+Passed to :meth:`~mne_rt.RTStream.record_main` as ``combiner=``, the combined
+value gets its own row in the NF window, with each modality's part of it
+behind the trace (:meth:`~mne_rt.combiners.FeatureCombiner.contributions`), so
+that you can see which feature drives the feedback.
+
 Analysis Window
 ~~~~~~~~~~~~~~~
 
