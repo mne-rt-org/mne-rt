@@ -340,3 +340,74 @@ def test_epoch_buffer_is_as_wide_as_the_epochs_stream(rec):
     assert es.times.size == 300  # ceil(0.5 * 600), not 301
     assert rt._buf_.shape == (1, 2, es.times.size)
     assert np.all(rt._buf_[0] == 1.0)  # nothing left unfilled
+
+
+# Bad epochs
+
+
+def _filled(conds=("go", "stop", "go", "stop", "go", "stop")):
+    """An RTEpochs holding one accepted epoch per condition, epoch i all equal to i."""
+    import types
+
+    import mne
+
+    rt = _rt()
+    n = len(conds)
+    times = np.linspace(-0.2, 0.8, 50, endpoint=False)
+    rt.epochs_stream_ = types.SimpleNamespace(
+        info=mne.create_info(["eeg1", "eeg2"], 50.0, "eeg"), times=times
+    )
+    rt._buf_ = np.repeat(np.arange(n, dtype=np.float32), 2 * times.size).reshape(n, 2, -1)
+    rt._cond_list_ = list(conds)
+    rt._code_list_ = [rt.event_id[c] for c in conds]
+    rt.n_accepted_ = n
+    return rt
+
+
+def test_bad_epochs_are_left_out_of_the_trials_the_viewers_get():
+    rt = _filled()
+    data, conds = rt.get_trials()
+    assert np.shares_memory(data, rt._buf_)  # none bad: a view, not a copy
+    rt.set_bad_epochs([4, 1])
+    assert rt.bad_epochs == [1, 4]
+    data, conds = rt.get_trials()
+    assert data[:, 0, 0].tolist() == [0, 2, 3, 5]
+    assert conds == ["go", "go", "stop", "stop"]
+    assert len(rt.get_trials(include_bad=True)[1]) == 6
+    rt.set_bad_epochs([])  # cleared
+    assert rt.bad_epochs == [] and len(rt.get_trials()[1]) == 6
+
+
+def test_bad_epochs_are_dropped_from_the_epochs_as_mne_drops_them():
+    rt = _filled()
+    rt.set_bad_epochs([1, 4])
+    epochs = rt.get_epochs()
+    assert len(epochs) == 4
+    assert [log for log in epochs.drop_log] == [(), ("USER",), (), (), ("USER",), ()]
+    evoked = rt.get_evoked()
+    assert evoked["go"].data[0, 0] == pytest.approx((0 + 2) / 2)  # 4 left out
+    assert evoked["stop"].data[0, 0] == pytest.approx((3 + 5) / 2)  # 1 left out
+
+
+def test_a_condition_with_every_epoch_bad_has_no_evoked():
+    rt = _filled()
+    rt.set_bad_epochs([1, 3, 5])  # every "stop"
+    assert set(rt.get_evoked()) == {"go"}
+
+
+@pytest.mark.parametrize("bad", [[6], [-1], [0, 9]])
+def test_only_accepted_epochs_can_be_marked_bad(bad):
+    rt = _filled()
+    with pytest.raises(ValueError, match="6 accepted so far"):
+        rt.set_bad_epochs(bad)
+    assert rt.bad_epochs == []
+
+
+def test_a_new_run_starts_with_no_bad_epochs(rec):
+    rt = _rt(event_channels="STI 014")
+    rt.connect_to_lsl(stream_name="eeg")
+    rt.run(n_trials=1, poll_interval=0.0)
+    rt.set_bad_epochs([0])
+    rec.epochs[0]._served = False
+    rt.run(n_trials=1, poll_interval=0.0)
+    assert rt.bad_epochs == []  # the marks were on the last run's epochs

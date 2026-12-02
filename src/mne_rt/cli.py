@@ -42,6 +42,67 @@ def _show_epoch_windows(*windows) -> None:
     tile_windows(windows)  # not headless or on Wayland, where it cannot place them
 
 
+def _epoch_feeder(rt, epoch_w, erp_windows, n_pre: int):
+    """What feeds the epoch viewers from ``rt``: ``feed(n_accepted, data, code)``,
+    for its ``on_trial``. Made in the GUI thread.
+
+    EpochPlot gets each epoch, numbered as ``rt`` numbers it, and the ERP
+    viewers every epoch, with those marked bad left out of their averages.
+    A mark made in EpochPlot goes to ``rt``. The ERP viewers are redrawn by
+    one timer in the GUI thread, within a tenth of a second of a new trial
+    or a mark: redrawn from both the acquisition thread and the GUI thread,
+    the older of two redraws could land last and bring a bad epoch back.
+    """
+    import numpy as np
+    from qtpy.QtCore import QTimer
+
+    erp_windows = [w for w in erp_windows if w is not None]
+    dirty = [False]
+
+    def refresh() -> None:
+        if not dirty[0] or rt.n_accepted_ == 0:
+            return
+        dirty[0] = False
+        # Every epoch, and which to keep: TopoPlot's Reset hides epochs by
+        # their position among all of them.
+        data, conds = rt.get_trials(include_bad=True)
+        keep = np.ones(len(conds), dtype=bool)
+        keep[[i for i in rt.bad_epochs if i < len(conds)]] = False
+        for w in erp_windows:
+            w.update(data, conds, keep=keep)
+
+    owner = epoch_w if epoch_w is not None else (erp_windows[0] if erp_windows else None)
+    if owner is not None and erp_windows:
+        timer = QTimer(owner)  # stops with the window
+        timer.setInterval(100)
+        timer.timeout.connect(refresh)
+        timer.start()
+
+    if epoch_w is not None:
+
+        def _on_bad(ids) -> None:
+            # Only this run's epochs: a mark beyond them is not one of its.
+            n = rt.n_accepted_
+            rt.set_bad_epochs([i for i in ids if i < n])
+            dirty[0] = True
+
+        epoch_w.bad_epochs_changed.connect(_on_bad)
+
+    def feed(n_accepted: int, data, event_code: int) -> None:
+        if epoch_w is not None:
+            if n_accepted == 1:  # a new run: the marks were the last one's
+                epoch_w.reset_bad_epochs()
+            # Split at t=0, so the trigger marker lands where the event was;
+            # `data` is the one epoch, (n_ch, n_times).
+            epoch_w.push(data[:, :n_pre])
+            epoch_w.push_trigger(code=event_code, epoch_id=n_accepted - 1)
+            epoch_w.push(data[:, n_pre:])
+        dirty[0] = True
+
+    feed.refresh = refresh  # for the tests: what the timer runs
+    return feed
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mne-rt",
@@ -1015,32 +1076,16 @@ def _cmd_demo_erp(args) -> None:
     n_pre = int(round(abs(tmin) * sfreq))
 
     update_times: list[float] = []
+    feed = _epoch_feeder(rt, epoch_w, (topo_w, butt_w, comp_w, tfr_w), n_pre)
 
     def on_trial(n_accepted: int, data, event_code: int, condition: str) -> None:
         t0 = time.perf_counter()
-        batch = rt._buf_[:n_accepted]
-        conds = list(rt._cond_list_)
-
-        # Feed the epoch into EpochPlot split at t=0 so the trigger marker
-        # lands at the correct position.  `data` is the epoch itself:
-        # shape (n_ch, n_times) - NOT a batch, so no [-1] indexing.
-        if epoch_w is not None:
-            epoch_w.push(data[:, :n_pre])  # pre-trigger samples
-            epoch_w.push_trigger(code=event_code)
-            epoch_w.push(data[:, n_pre:])  # post-trigger samples
-
-        if topo_w is not None:
-            topo_w.update(batch, conds)
-        if butt_w is not None:
-            butt_w.update(batch, conds)
-        if comp_w is not None:
-            comp_w.update(batch, conds)
-        if tfr_w is not None:
-            tfr_w.update(batch, conds)
+        feed(n_accepted, data, event_code)
         dt = (time.perf_counter() - t0) * 1000
         update_times.append(dt)
+        # No processEvents() here: this runs on rt.run()'s thread, and the
+        # main loop below already processes the GUI's events.
         print(f"  trial {n_accepted:3d} | {condition:<22s} | update {dt:.1f} ms")
-        app.processEvents()
 
     rt.on_trial = on_trial
 
@@ -1375,22 +1420,10 @@ def _cmd_run(args) -> None:
 
         _n_pre = int(round(abs(tmin) * _run_sfreq))
 
+        _feed = _epoch_feeder(rt_epochs, epoch_w, (topo_w, butt_w, comp_w, tfr_w), _n_pre)
+
         def _epoch_on_trial(n_accepted, data, event_code, condition):
-            batch = rt_epochs._buf_[:n_accepted]
-            conds = list(rt_epochs._cond_list_)
-            if epoch_w is not None:
-                # data is (n_ch, n_times) - the single epoch, not a batch
-                epoch_w.push(data[:, :_n_pre])
-                epoch_w.push_trigger(code=event_code)
-                epoch_w.push(data[:, _n_pre:])
-            if topo_w is not None:
-                topo_w.update(batch, conds)
-            if butt_w is not None:
-                butt_w.update(batch, conds)
-            if comp_w is not None:
-                comp_w.update(batch, conds)
-            if tfr_w is not None:
-                tfr_w.update(batch, conds)
+            _feed(n_accepted, data, event_code)
 
         rt_epochs.on_trial = _epoch_on_trial
 
