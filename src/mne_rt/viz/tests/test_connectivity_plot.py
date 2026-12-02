@@ -371,3 +371,18 @@ def test_a_modality_first_seen_while_paused_is_frozen_too(qt_app):
     w._cmb_mod.setCurrentIndex(1)
     _, y = w._curves[0].getData()
     assert y[-1] == 0.2
+
+
+def test_the_trend_reads_in_the_metric_s_own_units(qt_app):
+    """Restyled when another modality is picked, with the last one's 0-1 range
+    still shown, its axis took a x1000 SI scale for good: coherences of 0.1-0.9
+    read 100-900."""
+    w = _plot()
+    for t in range(6):
+        snap = _snap([0.2 + 0.1 * t, 0.8], signed=False, t=float(t))
+        w.push({"sensor_connectivity": snap, "sensor_graph@beta": snap})
+        qt_app.processEvents()
+    w._cmb_mod.setCurrentIndex(1)
+    qt_app.processEvents()
+    assert w._trend.getAxis("left").autoSIPrefixScale == 1.0
+    w.close()

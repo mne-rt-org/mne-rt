@@ -82,6 +82,12 @@ Bug fixes
   fixed path.
 - :class:`~mne_rt.viz.TopomapPlot` draws its sensors as light dots ringed in the
   background colour: MNE's black rings vanished on the dark end of a colour map.
+- A viewer axis without units, styled while it showed values below 1, kept a
+  ×1000 SI scale with no prefix shown: :class:`~mne_rt.viz.ConnectivityPlot`'s
+  trend read coherences of 0.1–0.9 as 100–900 once another modality was
+  picked. The shared theme no longer lets the prefix apply.
+- :class:`~mne_rt.viz.BrainPlot`'s window and its panel's title bar take the
+  panel's dark colour, rather than framing it in the system's light grey.
 - :class:`~mne_rt.OSCSender`'s docs and error said ``python-osc`` comes with
   MNE-RT; it is the ``osc`` extra, ``pip install "mne-rt[osc]"``.
 
@@ -100,6 +106,12 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- The ten viewer videos are recorded again, with the look the viewers have
+  now, as tours of what each one does: clicks, choices and slider drags in its
+  panel, drawn with a pointer and a caption (and the 3-D brain turned and
+  shown on its other surfaces). Forty seconds each, 48 MB in all rather than
+  205. ``docs/tools/record_viewer_videos.py`` records them from MNE's sample
+  data.
 - In the dark theme, the Cite section's APA and BibTeX tabs and the tables of
   the front page, the tutorial and the protocols page take its colours, rather
   than staying white or pale, with light-grey text barely readable on them.

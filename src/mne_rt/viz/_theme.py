@@ -67,7 +67,12 @@ def style_axis(ax, px: float = 1.0, *, values: bool = True, size: float = TICK_P
     # spine's width does not thicken the grid.
     ax.setTickPen(pg.mkPen(SPINE, width=1))
     ax.setTextPen(pg.mkPen(TICK_TEXT))
-    ax.enableAutoSIPrefix(False)  # 0.7, not 700 (x0.001)
+    # 0.7, not 700 (x0.001). Turning the prefix off computes it once more first:
+    # on a unit-less axis already showing 0-1, that locked in a x1000 scale
+    # (the connectivity trend read 0-900). No range left for it to apply to.
+    if hasattr(ax, "setSIPrefixEnableRanges"):  # pyqtgraph >= 0.14; 0.13 kept scale 1
+        ax.setSIPrefixEnableRanges(())
+    ax.enableAutoSIPrefix(False)
     if values:
         ax.setStyle(showValues=True, tickFont=ui_font(size), tickLength=6, tickTextOffset=8)
     else:

@@ -79,14 +79,18 @@ _VIEW_PRESETS: dict[str, dict] = {
 }
 
 # Dark stylesheet for the Qt control panel — matches the dark UI of other plots
-_PANEL_DARK_STYLE = """
-    QWidget {
-        background: #161b22;
-        color: #e6edf3;
+# BrainPlot's own palette, until its panel moves to the shared one (viz/_panel.py).
+_PANEL_BG = "#161b22"
+_PANEL_TEXT = "#e6edf3"
+
+_PANEL_DARK_STYLE = f"""
+    QWidget {{
+        background: {_PANEL_BG};
+        color: {_PANEL_TEXT};
         font-family: -apple-system, 'Segoe UI', sans-serif;
         font-size: 11px;
-    }
-    QGroupBox {
+    }}
+    QGroupBox {{
         border: 1px solid #30363d;
         border-radius: 6px;
         margin-top: 10px;
@@ -94,84 +98,84 @@ _PANEL_DARK_STYLE = """
         color: #8b949e;
         font-weight: 600;
         font-size: 10px;
-    }
-    QGroupBox::title {
+    }}
+    QGroupBox::title {{
         subcontrol-origin: margin;
         left: 8px;
         padding: 0 4px;
         color: #8b949e;
-    }
-    QLabel { color: #c9d1d9; background: transparent; }
-    QComboBox {
+    }}
+    QLabel {{ color: #c9d1d9; background: transparent; }}
+    QComboBox {{
         background: #21262d;
         border: 1px solid #30363d;
         border-radius: 5px;
         padding: 4px 8px;
         color: #e6edf3;
-    }
-    QComboBox::drop-down { border: none; width: 18px; }
-    QComboBox QAbstractItemView {
+    }}
+    QComboBox::drop-down {{ border: none; width: 18px; }}
+    QComboBox QAbstractItemView {{
         background: #161b22;
         border: 1px solid #30363d;
         color: #e6edf3;
         selection-background-color: #1f6feb;
-    }
-    QSlider::groove:horizontal {
+    }}
+    QSlider::groove:horizontal {{
         height: 3px;
         background: #30363d;
         border-radius: 2px;
-    }
-    QSlider::handle:horizontal {
+    }}
+    QSlider::handle:horizontal {{
         background: #58a6ff;
         width: 12px;
         height: 12px;
         margin: -5px 0;
         border-radius: 6px;
-    }
-    QSlider::sub-page:horizontal {
+    }}
+    QSlider::sub-page:horizontal {{
         background: #388bfd;
         border-radius: 2px;
-    }
-    QPushButton {
+    }}
+    QPushButton {{
         background: #21262d;
         border: 1px solid #30363d;
         border-radius: 5px;
         padding: 5px 8px;
         color: #c9d1d9;
         font-weight: 500;
-    }
-    QPushButton:hover { background: #30363d; border-color: #8b949e; color: #e6edf3; }
-    QPushButton:pressed { background: #1f6feb; border-color: #388bfd; color: #ffffff; }
-    QCheckBox { spacing: 6px; color: #c9d1d9; }
-    QCheckBox::indicator {
+    }}
+    QPushButton:hover {{ background: #30363d; border-color: #8b949e; color: #e6edf3; }}
+    QPushButton:pressed {{ background: #1f6feb; border-color: #388bfd; color: #ffffff; }}
+    QCheckBox {{ spacing: 6px; color: #c9d1d9; }}
+    QCheckBox::indicator {{
         width: 13px; height: 13px;
         border-radius: 3px;
         border: 1px solid #30363d;
         background: #21262d;
-    }
-    QCheckBox::indicator:checked { background: #238636; border-color: #2ea043; }
-    QDoubleSpinBox {
+    }}
+    QCheckBox::indicator:checked {{ background: #238636; border-color: #2ea043; }}
+    QDoubleSpinBox {{
         background: #21262d;
         border: 1px solid #30363d;
         border-radius: 5px;
         padding: 3px 6px;
         color: #e6edf3;
-    }
-    QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
+    }}
+    QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
         background: #30363d; border: none; width: 14px;
-    }
-    QDockWidget { color: #e6edf3; background: #0d1117; }
-    QDockWidget::title {
+    }}
+    QDockWidget {{ color: #e6edf3; background: #0d1117; }}
+    QDockWidget::title {{
         background: #161b22;
         border-bottom: 1px solid #30363d;
         padding: 6px 8px;
         color: #e6edf3;
         font-weight: 700;
-    }
-    QScrollBar:vertical { background: #0d1117; width: 8px; border-radius: 4px; }
-    QScrollBar::handle:vertical {
+    }}
+    QScrollBar:vertical {{ background: #0d1117; width: 8px; border-radius: 4px; }}
+    QScrollBar::handle:vertical {{
         background: #30363d; border-radius: 4px; min-height: 20px;
-    }
+    }}
 """
 
 # Background colour presets  (bottom_hex, top_hex)
@@ -711,6 +715,15 @@ class BrainPlot:
             | QDockWidget.DockWidgetFeature.DockWidgetFloatable,
         )
         p.app_window.addDockWidget(Qt_.DockWidgetArea.RightDockWidgetArea, dock)
+        # The window around the view and the dock's title in the panel's colour:
+        # left to the system's, they framed the dark view and panel in light grey.
+        p.app_window.setStyleSheet(
+            f"QMainWindow {{ background: {_PANEL_BG}; }}"
+            f"QDockWidget {{ color: {_PANEL_TEXT}; }}"
+            f"QDockWidget::title {{ background: {_PANEL_BG}; padding: 6px; }}"
+            # The float button's dark icon vanished on the dark title: a lighter ground.
+            "QDockWidget::float-button { background: #8b949e; border-radius: 3px; }"
+        )
 
     def _add_key_bindings(self) -> None:
         p = self._plotter
