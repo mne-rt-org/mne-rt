@@ -103,7 +103,7 @@ detector = BadChannelDetector(
 from mne_lsl.player import PlayerLSL
 from mne_lsl.stream import StreamLSL
 
-STREAM_NAME = "ANT_BadCh_demo"
+STREAM_NAME = "MNE-RT_BadCh_demo"
 SOURCE_ID   = STREAM_NAME   # unique source_id avoids conflicts with other running streams
 
 with tempfile.NamedTemporaryFile(suffix="_raw.fif", delete=False) as _f:

@@ -51,7 +51,7 @@ Choosing a Protocol
 .. raw:: html
 
    <div style="overflow-x:auto; margin:16px 0;">
-   <table style="border-collapse:separate; border-spacing:0; width:100%; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
+   <table class="doc-table" style="border-collapse:separate; border-spacing:0; width:100%; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
    <thead>
      <tr>
        <th style="background:#1e40af;color:white;padding:8px 14px;border-radius:8px 0 0 0;">Protocol</th>
@@ -394,7 +394,7 @@ participant's current threshold.
 .. raw:: html
 
    <div style="overflow-x:auto; margin:8px 0 16px 0;">
-   <table style="border-collapse:collapse; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
+   <table class="doc-table" style="border-collapse:collapse; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
    <thead>
      <tr>
        <th style="background:#064e3b;color:white;padding:6px 14px;">Rule</th>
@@ -586,7 +586,7 @@ filters its reward output through one of four classical schedules:
 .. raw:: html
 
    <div style="overflow-x:auto; margin:8px 0 16px 0;">
-   <table style="border-collapse:collapse; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
+   <table class="doc-table" style="border-collapse:collapse; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
    <thead>
      <tr>
        <th style="background:#431407;color:white;padding:6px 14px;">Schedule</th>

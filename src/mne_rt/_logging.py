@@ -33,11 +33,11 @@ from typing import Union
 
 # Module-level logger
 
-logger = logging.getLogger("ant")
+logger = logging.getLogger("mne_rt")
 
 if not logger.handlers:
     _handler = logging.StreamHandler()
-    _handler.setFormatter(logging.Formatter("[ANT] %(levelname)s %(message)s"))
+    _handler.setFormatter(logging.Formatter("[mne-rt] %(levelname)s %(message)s"))
     logger.addHandler(_handler)
     logger.setLevel(logging.WARNING)
 
@@ -59,7 +59,7 @@ _LEVEL_MAP: dict = {
 
 
 def set_log_level(verbose: Union[bool, str, int, None]) -> None:
-    """Set the ANT (and MNE) logging level.
+    """Set the MNE-RT (and MNE) logging level.
 
     Parameters
     ----------
@@ -109,7 +109,7 @@ def set_log_level(verbose: Union[bool, str, int, None]) -> None:
 
 
 def verbose(func):
-    """Decorator that applies the ``verbose`` kwarg to ANT and MNE logging.
+    """Decorator that applies the ``verbose`` kwarg to MNE-RT and MNE logging.
 
     Wrap any function that has a ``verbose=None`` parameter::
 
@@ -117,7 +117,7 @@ def verbose(func):
         def compute(data, verbose=None):
             ...
 
-    The decorator sets the ANT log level for the duration of the call,
+    The decorator sets the MNE-RT log level for the duration of the call,
     then restores the previous level.
 
     Parameters

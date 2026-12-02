@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from collections import defaultdict
 from typing import Callable, Optional, Sequence, Union
 
@@ -278,9 +279,21 @@ class RTEpochs:
             if fname is None:
                 raise ValueError("fname is required when mock_lsl=True.")
             logger.info("RTEpochs: starting mock PlayerLSL from %s", fname)
-            self._player = PlayerLSL(fname, name="mne_rt_mock", chunk_size=16).start()
-            time.sleep(1.5)
-            stream_name = "mne_rt_mock"
+            if stream_name is not None:
+                raise ValueError(
+                    "stream_name chooses a live stream; with mock_lsl=True the mock "
+                    "player's own stream is used, which has a name of its own."
+                )
+            from mne_rt.rt_stream import _wait_until_visible
+
+            # Its own name and source_id: found by a fixed name, another mock
+            # session's stream answered as often as this one's.
+            source_id = uuid.uuid4().hex
+            stream_name = f"mne_rt_mock-{source_id[:8]}"
+            self._player = PlayerLSL(
+                fname, name=stream_name, source_id=source_id, chunk_size=16
+            ).start()
+            _wait_until_visible(stream_name, source_id, timeout=3.0)
 
         want_event_stream = event_stream_name is not None or event_source_id is not None
         if want_event_stream:

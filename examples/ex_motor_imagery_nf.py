@@ -8,7 +8,7 @@ and beta (13–30 Hz) rhythms over the motor cortex.  Imagining left-hand
 movement produces ERD over the *contralateral* (right) hemisphere (C4), and
 vice versa for right-hand imagery (C3).
 
-This example demonstrates ANT's MI-NF workflow using the
+This example demonstrates MNE-RT's MI-NF workflow using the
 `PhysioNet EEG Motor Movement/Imagery Dataset <https://physionet.org/content/eegmmidb/1.0.0/>`_,
 loaded via :func:`mne.datasets.eegbci.load_data`:
 
@@ -280,7 +280,7 @@ fig1.tight_layout()
 # %%
 # Figure 2 — Real-time NF stream
 # ----------------------------------
-# Laterality index and reward delivery events from the simulated ANT session.
+# Laterality index and reward delivery events from the simulated MNE-RT session.
 # Grey bands mark expected mu-ON periods; rewards should align with them.
 
 # mu-ON windows (seconds, relative to main-session start)

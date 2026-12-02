@@ -2,7 +2,7 @@
 Complete closed-loop NF session
 ================================
 
-Full end-to-end pipeline with ANT:
+Full end-to-end pipeline with MNE-RT:
 
 1. Simulate a 64-channel EEG recording with a strong, rhythmic alpha modulation
    pattern — 10 s alpha-ON bursts alternating with 10 s silence.
@@ -71,8 +71,8 @@ from mne_lsl.lsl import local_clock
 from mne_rt import RTStream
 from mne_rt.tools import save_as_bids, simulate_raw
 
-# Results land in ~/ANT_session_results — inspect subject dir and HTML report there
-tmp = Path.home() / "ANT_session_results"
+# Results land in ~/mne_rt_session_results — inspect subject dir and HTML report there
+tmp = Path.home() / "mne_rt_session_results"
 tmp.mkdir(parents=True, exist_ok=True)
 
 # Simulate: 10 Hz alpha, 10 s ON / 10 s OFF, 6 repetitions → ~112 s recording.
@@ -208,7 +208,7 @@ print(f"  [report  ] → {report_path}")
 # time-series as ``*_beh.tsv``, and the mandatory sidecar files
 # ``dataset_description.json`` and ``participants.tsv``.
 #
-# This is separate from :meth:`~mne_rt.RTStream.save`, which writes ANT's own
+# This is separate from :meth:`~mne_rt.RTStream.save`, which writes MNE-RT's own
 # working directory layout.  Use :func:`~mne_rt.tools.save_as_bids` when you
 # need to share the data with collaborators or submit it to a repository.
 

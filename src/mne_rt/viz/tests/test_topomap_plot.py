@@ -240,3 +240,33 @@ def test_meg_topomap_matches_plot_topomap_from_the_info(qt_app):
         powers, w._plot_info, axes=ax, show=False, contours=w._contours, res=32, extrapolate="auto"
     )
     np.testing.assert_allclose(w._axes[band].images[0].get_array(), im.get_array())
+
+
+def test_topomap_sensors_are_light_and_where_mne_puts_them(qt_app, topo_info):
+    """MNE's black rings vanished on the dark end of a colour map."""
+    import mne
+    from matplotlib.collections import PathCollection
+    from matplotlib.colors import to_rgba
+    from matplotlib.figure import Figure
+
+    from mne_rt.viz import _theme
+    from mne_rt.viz.topomap_plot import TopomapPlot
+
+    def sensors(ax):
+        return [c for c in ax.collections if isinstance(c, PathCollection)]
+
+    w = TopomapPlot(topo_info, sfreq=SFREQ, display_smoothing=1.0)
+    data = RNG.standard_normal((N_TOPO, int(SFREQ))) * 1e-5
+    w.push(data)
+    band = next(iter(w._axes))
+    (ours,) = sensors(w._axes[band])
+    assert tuple(ours.get_facecolor()[0]) == pytest.approx(to_rgba(_theme.TICK_TEXT))
+    ax = Figure().add_subplot()
+    mne.viz.plot_topomap(w._compute_band_powers(data)[band], w._plot_info, axes=ax, show=False)
+    (mne_sensors,) = sensors(ax)
+    np.testing.assert_allclose(ours.get_offsets(), mne_sensors.get_offsets())
+
+    w._toggle_sensors(False)
+    w.push(data)
+    assert not sensors(w._axes[band])
+    w.close()

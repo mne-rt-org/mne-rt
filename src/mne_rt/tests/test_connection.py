@@ -29,6 +29,30 @@ def test_connect_to_lsl_and_record_baseline(tmp_path, short_mock_fif):
         nf.save()  # disconnects the stream / mock player
 
 
+def test_two_mock_sessions_at_once_each_connect_to_their_own(tmp_path, short_mock_fif):
+    """As parallel tests run them. With one name for every mock stream, a lookup
+    could stop at the other session's stream (same name) or at this player's
+    annotations (same source_id), and find none: "0 were found"."""
+    from mne_rt.rt_stream import _REPO_ROOT
+
+    sample = _REPO_ROOT / "data" / "sample" / "sample_data.vhdr"
+    if not sample.is_file():
+        pytest.skip("needs the bundled sample recording (editable install)")
+    first = _make_rt_stream(tmp_path / "a", montage=None)
+    second = _make_rt_stream(tmp_path / "b", montage=None)
+    try:
+        first.connect_to_lsl(mock_lsl=True, fname=str(sample), timeout=15.0)
+        second.connect_to_lsl(mock_lsl=True, fname=str(short_mock_fif), timeout=15.0)
+        assert first.rec_info["nchan"] == 64  # each its own recording
+        assert second.rec_info["nchan"] == 8
+        assert first.stream.name != second.stream.name
+    finally:
+        try:
+            first.save()
+        finally:  # the second player is not left publishing for other tests
+            second.save()
+
+
 def test_connect_to_array_invalid_shape(tmp_path, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     with pytest.raises(ValueError, match="2D"):
@@ -279,3 +303,12 @@ def test_mock_connects_to_the_data_not_the_annotations(tmp_path):
             assert set(nf.stream.get_channel_types()) == {"eeg"}
     finally:
         nf.save()
+
+
+@pytest.mark.parametrize("kwarg", [{"stream_name": "X"}, {"stream_source_id": "X"}])
+def test_a_mock_session_refuses_a_stream_identifier(tmp_path, kwarg):
+    """The mock player's stream has a name of its own: the given one could
+    reach another stream, while this player went on publishing."""
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    with pytest.raises(ValueError, match="mock_lsl=True"):
+        nf.connect_to_lsl(mock_lsl=True, **kwarg)

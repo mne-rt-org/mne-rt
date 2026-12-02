@@ -5,9 +5,8 @@ application — Max/MSP, SuperCollider, Pure Data, TouchDesigner, Unity, etc.
 
 Requirements
 ------------
-``python-osc`` is bundled with ANT (no extra install needed).  If for
-any reason it is missing, :class:`OSCSender` raises :exc:`ImportError`
-at construction time.
+``python-osc``, the ``osc`` extra: ``pip install "mne-rt[osc]"``. Without it, :class:`OSCSender` raises :exc:`ImportError` at
+construction time.
 
 OSC address scheme
 ------------------
@@ -68,8 +67,7 @@ class OSCSender:
     Raises
     ------
     ImportError
-        If ``python-osc`` is not installed (should not occur with a
-        standard ANT install).
+        If ``python-osc`` is not installed (the ``osc`` extra).
 
     Examples
     --------
@@ -107,7 +105,7 @@ class OSCSender:
         except ImportError as exc:
             raise ImportError(
                 "python-osc is required for OSC output.  "
-                "Re-install ANT or run:  pip install python-osc"
+                "Install it with:  pip install 'mne-rt[osc]'"
             ) from exc
 
         self.host = host

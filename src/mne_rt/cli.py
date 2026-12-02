@@ -989,7 +989,11 @@ def _cmd_demo_erp(args) -> None:
     raw_full.filter(1.0, 40.0, verbose=False)
     raw_demo = raw_full.copy().crop(tmax=277.0)
 
-    mock_path = "/tmp/mne_rt_demo_erp_raw.fif"
+    # Its own file: two demos at once overwrote each other's at a fixed path.
+    import tempfile
+    from pathlib import Path
+
+    mock_path = str(Path(tempfile.mkdtemp(prefix="mne_rt_demo_erp_")) / "demo_raw.fif")
     raw_demo.save(mock_path, overwrite=True, verbose=False)
     print(f"  Saved {raw_demo.times[-1]:.0f} s demo file -> {mock_path}")
 

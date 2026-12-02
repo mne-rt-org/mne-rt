@@ -674,6 +674,9 @@ class TopomapPlot(QMainWindow):
             for artist in [*ax.images, *ax.collections, *ax.lines, *ax.patches, *ax.texts]:
                 artist.remove()
 
+            # Sensors drawn here where their positions are known (not the Info
+            # fallback of _sensor_positions).
+            own_sensors = isinstance(self._topo_pos, np.ndarray)
             try:
                 # The head, nose and ears in a light colour: black disappeared on
                 # the dark background (plot_topomap draws them in axes.edgecolor).
@@ -688,10 +691,22 @@ class TopomapPlot(QMainWindow):
                         show=False,
                         cmap=self._cmap,
                         vlim=(vmin, vmax_use),
-                        sensors=self._sensors,
+                        sensors=self._sensors and not own_sensors,
                         contours=self._contours,
                         res=32,
                         extrapolate="auto",
+                    )
+                if self._sensors and own_sensors:
+                    # Light dots ringed in the background colour: MNE's black
+                    # rings vanished on the dark end of a colour map.
+                    ax.scatter(
+                        self._topo_pos[:, 0],
+                        self._topo_pos[:, 1],
+                        s=7,
+                        facecolor=_theme.TICK_TEXT,
+                        edgecolor=_theme.BG,
+                        linewidths=0.6,
+                        zorder=10,
                     )
             except Exception as _e:
                 ax.text(
