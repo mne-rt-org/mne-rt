@@ -61,6 +61,24 @@ Enhancements
   linear :class:`~mne_rt.combiners.LearnedCombiner` (with its intercept, in
   grey); none for :class:`~mne_rt.combiners.GeometricMeanCombiner`, whose
   output is a product, not a sum.
+- **Parcels and their time courses on the brain.**
+  :class:`~mne_rt.viz.BrainPlot` draws an atlas's borders (Desikan-Killiany or
+  Destrieux) as MNE's :meth:`Brain.add_annotation <mne.viz.Brain.add_annotation>`
+  does: traced on fsaverage's full surface and lying on whichever one is shown.
+  They had zig-zagged along the display's 4 mm triangles and flickered through
+  the cortex. A click on a parcel follows it: outlined in its atlas colour, its
+  value drawn over the last 30 seconds in a strip below the brain, its past
+  included, the mean or the largest of its vertices', as
+  :func:`mne.extract_label_time_course` takes them. The time courses follow the
+  source values themselves (dSPM, in :meth:`~mne_rt.RTStream.record_main`), not
+  their contrast in each frame. In code:
+  :meth:`~mne_rt.viz.BrainPlot.set_parcellation`,
+  :meth:`~mne_rt.viz.BrainPlot.select_parcel`,
+  :meth:`~mne_rt.viz.BrainPlot.parcel_time_courses` and
+  :meth:`~mne_rt.viz.BrainPlot.set_extract_mode`. BrainPlot's side panel
+  takes the other viewers' look, in fewer groups (View, Activity, Parcels,
+  Actions), its surface menu follows the ``i``/``p``/``w``/``h`` keys, and its
+  colour bar stands level with the brain rather than below it.
 
 Bug fixes
 ^^^^^^^^^
@@ -88,6 +106,9 @@ Bug fixes
   picked. The shared theme no longer lets the prefix apply.
 - :class:`~mne_rt.viz.BrainPlot`'s window and its panel's title bar take the
   panel's dark colour, rather than framing it in the system's light grey.
+- :meth:`BrainPlot.record_video() <mne_rt.viz.BrainPlot.record_video>` raised
+  ``TypeError`` and wrote nothing: imageio's ffmpeg writer takes ``format``,
+  not ``plugin``, and the REC label is set per corner.
 - :class:`~mne_rt.OSCSender`'s docs and error said ``python-osc`` comes with
   MNE-RT; it is the ``osc`` extra, ``pip install "mne-rt[osc]"``.
 
@@ -114,8 +135,7 @@ Documentation
   now, as tours of what each one does: clicks, choices and slider drags in its
   panel, drawn with a pointer and a caption (and the 3-D brain turned and
   shown on its other surfaces). Forty seconds each, 48 MB in all rather than
-  205. ``docs/tools/record_viewer_videos.py`` records them from MNE's sample
-  data.
+  205, from MNE's sample data.
 - In the dark theme, the Cite section's APA and BibTeX tabs and the tables of
   the front page, the tutorial and the protocols page take its colours, rather
   than staying white or pale, with light-grey text barely readable on them.

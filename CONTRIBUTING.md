@@ -174,11 +174,6 @@ cd docs && make html SPHINXOPTS="-j auto"                     # output in docs/_
 MNE_RT_PLOT_GALLERY=0 make html SPHINXOPTS="-j auto -W"     # the pages only, as pull requests build them
 ```
 
-The viewer videos on the visualisation page are recorded with
-`python docs/tools/record_viewer_videos.py --suffix=-X.Y`, from MNE's sample
-data; a re-recorded video takes a new name (the published site keeps every
-version's), so update the names in `visualization.rst` with it.
-
 Examples in `examples/` are executed by sphinx-gallery, so they must run
 end-to-end without hardware. They run in parallel worker processes, without
 `conf.py`'s mocks, which is why a Qt binding is needed. A pull request's docs

@@ -589,9 +589,9 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
              <p class="viz-tab-desc">
                Interactive 3-D cortical surface rendered with PyVista, with colour-mapped
                source-space activity that updates live as new NF windows arrive.
-               Hemisphere toggles, surface switching, anatomical parcellation borders,
-               and a full set of view presets make it the most feature-rich display in
-               the suite.  Video recording (MP4) is built in.
+               Hemisphere toggles, surface switching, atlas parcels whose activity a
+               click follows over time, and a full set of view presets make it the most
+               feature-rich display in the suite.  Video recording (MP4) is built in.
              </p>
              <div class="viz-feature-grid">
                <div class="viz-feature-item">
@@ -608,7 +608,11 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                </div>
                <div class="viz-feature-item">
                  <span class="viz-fi-icon">✓</span>
-                 <span class="viz-fi-text"><strong>Parcellation borders</strong> — aparc (DK) or aparc.a2009s (Destrieux)</span>
+                 <span class="viz-fi-text"><strong>Parcellation borders</strong> — Desikan-Killiany or Destrieux, smooth on every surface</span>
+               </div>
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Parcel time courses</strong> — click a parcel to follow its mean or peak, below the brain</span>
                </div>
                <div class="viz-feature-item">
                  <span class="viz-fi-icon">✓</span>
@@ -645,6 +649,10 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
          )
          brain.set_band((8, 13))  # what record_main computes: alpha power
          brain.update(stc)        # one frame of an fsaverage SourceEstimate
+
+         brain.set_parcellation("aparc")      # or click a parcel on the brain
+         brain.select_parcel("precentral-lh")
+         times, values = brain.parcel_time_courses()
 
       See :class:`mne_rt.viz.BrainPlot` for the full API reference.
 

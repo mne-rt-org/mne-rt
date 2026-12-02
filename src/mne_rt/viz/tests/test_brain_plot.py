@@ -238,3 +238,173 @@ def test_brain_clear_custom_band_goes_back_to_the_mode(brain):
     brain.clear_custom_band()
     assert brain.band == (13.0, 30.0)
     brain.set_display_mode(bp_module._DISPLAY_MODES[0])
+
+
+# Parcels
+
+
+def _parcel_frame(brain, name, value, rest=0.1):
+    """lh, rh arrays: ``value`` on the parcel ``name``, ``rest`` elsewhere."""
+    values = np.where(brain._parc.vertex_parcel == brain._parc.index(name), value, rest)
+    return values[:10242], values[10242:]
+
+
+def test_brain_parcellation_draws_borders_on_every_surface(brain):
+    """The borders followed the ico-5 triangle edges and zig-zagged."""
+    try:
+        brain.set_parcellation("aparc")
+        assert brain.parcellation == "aparc"
+        assert brain._parc_combo.currentText() == "Desikan-Killiany"
+        from scipy.spatial import cKDTree
+
+        lines = brain._parc_actor.mapper.dataset
+        assert lines.n_cells == len(brain._parc.seg_tri)
+        before = np.asarray(lines.points)
+        brain.set_surface("pial")
+        after = np.asarray(brain._parc_actor.mapper.dataset.points)
+        # On the new surface, not left where the old one was: within an ico-5
+        # triangle's reach of its vertices (about 4 mm), and far from the old.
+        tree = cKDTree(brain._mesh.points)
+        assert np.median(tree.query(after)[0]) < 2.0
+        assert np.median(tree.query(before)[0]) > 5.0
+    finally:
+        brain.set_surface("inflated")
+        brain.set_parcellation(None)
+    assert brain._parc_actor is None and brain._parc_combo.currentText() == "None"
+
+
+def test_brain_parcellation_checks_its_arguments(brain):
+    with pytest.raises(ValueError, match="parc must be one of"):
+        brain.set_parcellation("Desikan")
+    with pytest.raises(RuntimeError, match="set_parcellation"):
+        brain.select_parcel("precentral-lh")
+    brain.set_parcellation("aparc")
+    try:
+        with pytest.raises(ValueError, match="no parcel"):
+            brain.select_parcel("precentral")
+        with pytest.raises(ValueError, match="mode"):
+            brain.set_extract_mode("median")
+    finally:
+        brain.set_parcellation(None)
+
+
+def test_brain_parcel_time_courses(brain):
+    """In the values' own units (scale multiplied back), from before the parcel
+    was selected, by mean or max, and restarted by a change of band."""
+    brain.set_parcellation("aparc")
+    try:
+        brain.update_from_arrays(
+            *_parcel_frame(brain, "precentral-lh", 0.5), deferred=True, scale=4.0
+        )
+        brain.select_parcel("precentral-lh")
+        brain.select_parcel("cuneus-rh")
+        assert brain.selected_parcels == ["precentral-lh", "cuneus-rh"]
+        assert not brain._trace_dock.isHidden()
+        assert brain._parc_list.count() == 2
+        lh, rh = _parcel_frame(brain, "precentral-lh", 0.25)
+        lh[
+            np.flatnonzero(brain._parc.vertex_parcel[:10242] == brain._parc.index("precentral-lh"))[
+                0
+            ]
+        ] = 1.0
+        brain.update_from_arrays(lh, rh, deferred=True, scale=4.0)
+        times, values = brain.parcel_time_courses()
+        assert times[-1] == 0.0 and times[0] < 0.0
+        n = (brain._parc.vertex_parcel == brain._parc.index("precentral-lh")).sum()
+        np.testing.assert_allclose(values["precentral-lh"], [2.0, 4.0 * (0.25 * (n - 1) + 1.0) / n])
+        np.testing.assert_allclose(values["cuneus-rh"], [0.4, 0.4])
+        x, y = brain._trace_curves[brain._parc.index("precentral-lh")].getData()
+        np.testing.assert_allclose(y, values["precentral-lh"])
+        brain.set_extract_mode("max")
+        assert brain._extract_combo.currentText() == "max"  # the menu says so
+        np.testing.assert_allclose(brain.parcel_time_courses()[1]["precentral-lh"], [2.0, 4.0])
+        brain.set_display_mode("Alpha Power  (8–13 Hz)")
+        assert brain.parcel_time_courses()[0].size == 0
+        assert brain._trace_plot.getAxis("left").labelText == "Alpha Power"
+        brain.select_parcel("cuneus-rh", selected=False)
+        assert brain.selected_parcels == ["precentral-lh"]
+        assert list(brain._trace_curves) == [brain._parc.index("precentral-lh")]
+    finally:
+        brain.set_display_mode(bp_module._DISPLAY_MODES[0])
+        brain.set_extract_mode("mean")
+        brain.set_parcellation(None)
+        brain.reset_activity()
+    assert brain.selected_parcels == [] and brain._roi_actors == []
+
+
+def test_brain_selected_parcels_are_outlined_in_their_colour(brain):
+    brain.set_parcellation("aparc")
+    try:
+        brain.select_parcel("insula-lh")
+        (outline,) = brain._roi_actors
+        idx = brain._parc.index("insula-lh")
+        n_segments = np.isin(brain._parc.seg_parcels, idx).any(1).sum()
+        # Joined into a few closed lines, not left as separate segments.
+        lines = outline.mapper.dataset
+        assert lines.n_points == n_segments and lines.n_cells < 10
+        colour = outline.prop.color.float_rgb
+        np.testing.assert_allclose(colour, bp_module._brighter(brain._parc.colors[idx]), atol=0.01)
+        assert outline.prop.render_lines_as_tubes
+        brain.clear_parcels()
+        assert brain._roi_actors == []
+    finally:
+        brain.set_parcellation(None)
+
+
+def test_brain_click_picks_the_parcel_under_it(brain):
+    brain.set_parcellation("aparc")
+    try:
+        assert brain._pick(0, 0) is None  # the background
+        brain._set_view("lateral_lh")
+        w, h = brain.plotter.window_size
+        name = brain._pick(w // 2, h // 2)
+        assert name is not None and name.endswith("-lh")
+        assert brain.selected_parcels == [name]
+        assert brain._pick_label.GetText(bp_module._UPPER_LEFT) == name
+        assert brain._pick(w // 2, h // 2) == name  # a second click lets it go
+        assert brain.selected_parcels == []
+        assert brain._pick_label.GetText(bp_module._UPPER_LEFT) == ""  # nor named
+    finally:
+        brain.set_parcellation(None)
+
+
+def test_brain_record_video_writes_frames(brain, tmp_path, monkeypatch):
+    """It raised twice over: the REC label is a corner annotation, not a text
+    actor, and imageio's ffmpeg writer takes ``format``, not ``plugin``."""
+    pytest.importorskip("imageio_ffmpeg")
+    # The frames themselves: VTK does not render off screen on every platform.
+    frame = np.zeros((200, 300, 3), dtype=np.uint8)
+    monkeypatch.setattr(brain.plotter, "screenshot", lambda **kw: frame)
+    path = brain.record_video(tmp_path / "brain.mp4")
+    assert brain._rec_label.GetText(bp_module._LOWER_RIGHT) == "● REC"
+    for _ in range(3):
+        brain.write_frame_if_recording()
+    assert brain.stop_recording() == path
+    assert path.stat().st_size > 0
+    assert brain._rec_label.GetText(bp_module._LOWER_RIGHT) == ""
+
+
+def test_brain_panel_fits_its_width(brain):
+    """The display modes' menu widened the panel past its 230 px, clipping
+    every row on the right."""
+    from qtpy.QtWidgets import QScrollArea
+
+    scroll = brain.plotter.app_window.findChild(QScrollArea)
+    assert scroll.widget().minimumSizeHint().width() <= scroll.width() - 14  # its scroll bar
+
+
+def test_brain_atlas_that_fails_to_load_is_reported_not_raised(brain, monkeypatch):
+    """Raised from the menu's Qt slot, it ended the session under PyQt6."""
+
+    def fail(parc):
+        raise OSError("no lh.sphere")
+
+    monkeypatch.setattr(bp_module._brain_parcels, "load_parcellation", fail)
+    brain._parc_cache.pop("aparc.a2009s", None)
+    brain._parc_combo.setCurrentText("Destrieux")  # as a user would
+    assert brain.parcellation is None
+    assert brain._parc_combo.currentText() == "None"
+    assert "no lh.sphere" in brain._parc_status_lbl.text()
+    with pytest.raises(OSError, match="lh.sphere"):  # from code, it raises
+        brain.set_parcellation("aparc.a2009s")
+    assert brain._parc_combo.currentText() == "None"
