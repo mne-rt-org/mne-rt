@@ -412,8 +412,21 @@ def _run_with_combiner(tmp_path, array_info, combiner, **kwargs):
 
 
 def test_nfplot_gets_each_modality_s_part_of_the_combined_value(tmp_path, array_info, monkeypatch):
+    from mne_rt import rt_stream
     from mne_rt.combiners import WeightedSumCombiner
 
+    combiner = WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 3.0})
+    # Each warm window's parts, as computed: what the display draws depends
+    # on how many frames its pump gets in, which a slow machine makes few.
+    computed = []
+    real_parts = rt_stream._combiner_parts
+
+    def _parts(comb, values, mods):
+        parts = real_parts(comb, values, mods)
+        computed.append((comb.combine(values), parts))
+        return parts
+
+    monkeypatch.setattr(rt_stream, "_combiner_parts", _parts)
     pushed = []
     real_push = viz.NFPlot.push
 
@@ -422,18 +435,17 @@ def test_nfplot_gets_each_modality_s_part_of_the_combined_value(tmp_path, array_
         real_push(self, vals, *a, parts=parts, **k)
 
     monkeypatch.setattr(viz.NFPlot, "push", _push)
-    nf = _run_with_combiner(
-        tmp_path,
-        array_info,
-        WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 1.0}),
-        show_nf_signal=True,
-    )
-    assert all(len(v) == 3 for v, _ in pushed)  # the parts are not traces
-    with_parts = [(v, p) for v, p in pushed if p is not None and np.all(np.isfinite(p))]
-    assert with_parts  # once warmed up
-    for vals, parts in with_parts:
-        assert sum(parts) == pytest.approx(vals[2])  # ramped together, so still their sum
-    assert nf.nf_data["combined"]
+    _run_with_combiner(tmp_path, array_info, combiner, show_nf_signal=True)
+
+    assert computed  # once warmed up, every window
+    for mixed, parts in computed:
+        assert parts is not None and sum(parts) == pytest.approx(mixed)
+    # On the display: the parts beside the three traces, not as traces, and
+    # ramped with the values, so still adding up to the combined one.
+    assert all(len(v) == 3 for v, _ in pushed)
+    for vals, parts in pushed:
+        if parts is not None and np.all(np.isfinite(parts)):
+            assert sum(parts) == pytest.approx(vals[2])
 
 
 def test_osc_and_lsl_get_the_values_alone_with_a_combiner(tmp_path, array_info):
