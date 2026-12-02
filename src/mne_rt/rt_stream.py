@@ -267,12 +267,14 @@ def _brain_source_values(
     band: Optional[tuple[float, float]],
     sfreq: float,
     sos_cache: dict,
-) -> np.ndarray:
+) -> tuple[np.ndarray, float]:
     """One value per source for the brain display, scaled to its 98th percentile.
 
     Source power in ``band``, or with ``None`` the mean amplitude
     (activation). ``kernel`` is the inverse as a matrix (see
     ``RTStream._brain_kernel``); filters are cached in ``sos_cache`` by band.
+    Returned with the scale they were divided by, which the parcels' time
+    courses multiply back.
     """
     from scipy.signal import butter, sosfiltfilt
 
@@ -299,7 +301,9 @@ def _brain_source_values(
     # through the percentile.
     finite = vals[np.isfinite(vals)]
     scale = float(np.percentile(finite, 98)) if finite.size else 0.0
-    return vals / scale if scale > 0 else vals
+    if scale <= 0:
+        return vals, 1.0
+    return vals / scale, scale
 
 
 def _make_demo_raw_fif(
@@ -2800,11 +2804,11 @@ class RTStream(ModalityMixin):
 
         def _brain_values(w: np.ndarray, band: Optional[tuple[float, float]]) -> None:
             kernel, vertices = brain_kernel
-            vals = _brain_source_values(kernel, w, band, self._sfreq, _brain_sos)
+            vals, scale = _brain_source_values(kernel, w, band, self._sfreq, _brain_sos)
             try:
                 # Tagged with its band: one computed before a mode change is
                 # not drawn after it.
-                brain_queue.put_nowait((band, *to_display(vals, vertices)))
+                brain_queue.put_nowait((band, scale, *to_display(vals, vertices)))
             except _queue.Full:
                 pass
 
@@ -3303,7 +3307,7 @@ class RTStream(ModalityMixin):
                     if latest is None or latest[0] != brain_plot.band:
                         return
                     try:
-                        brain_plot.update_from_arrays(*latest[1:], deferred=True)
+                        brain_plot.update_from_arrays(*latest[2:], deferred=True, scale=latest[1])
                         brain_plot.plotter.render()
                         brain_plot.write_frame_if_recording()
                     except Exception:

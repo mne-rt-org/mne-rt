@@ -610,14 +610,14 @@ def test_brain_source_values_power_activation_and_edge_cases():
     kernel = rng.standard_normal((50, 4))
     w = rng.standard_normal((4, 250))
     cache = {}
-    power = _brain_source_values(kernel, w, (8.0, 13.0), 250.0, cache)
+    power, scale = _brain_source_values(kernel, w, (8.0, 13.0), 250.0, cache)
+    assert scale > 0
     assert power.shape == (50,) and np.nanpercentile(power, 98) == pytest.approx(1.0)
     assert (8.0, 13.0) in cache  # the filter is built once per band
-    act = _brain_source_values(kernel, w, None, 250.0, cache)
-    np.testing.assert_allclose(
-        act * np.percentile(np.abs((kernel @ w).mean(1)), 98), np.abs((kernel @ w).mean(1))
-    )
-    short = _brain_source_values(kernel, w[:, :12], (8.0, 13.0), 250.0, cache)
+    act, scale = _brain_source_values(kernel, w, None, 250.0, cache)
+    assert scale == pytest.approx(np.percentile(np.abs((kernel @ w).mean(1)), 98))
+    np.testing.assert_allclose(act * scale, np.abs((kernel @ w).mean(1)))
+    short, _ = _brain_source_values(kernel, w[:, :12], (8.0, 13.0), 250.0, cache)
     assert np.all(np.isfinite(short))
     with pytest.raises(ValueError, match="above what"):
         _brain_source_values(kernel, w, (150.0, 200.0), 250.0, cache)
@@ -630,7 +630,7 @@ def test_brain_source_values_ignore_a_nan_source_for_the_scale():
     kernel = np.eye(3)
     kernel[2] = np.nan  # one source without a usable estimate
     w = np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])
-    vals = _brain_source_values(kernel, w, None, 250.0, {})
+    vals, _ = _brain_source_values(kernel, w, None, 250.0, {})
     assert np.isfinite(vals[:2]).all() and np.isnan(vals[2])
     # Still scaled to the 98th percentile of the finite ones, not left raw.
     assert np.nanpercentile(vals, 98) == pytest.approx(1.0)

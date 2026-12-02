@@ -12,6 +12,8 @@ BrainPlot
 from __future__ import annotations
 
 import datetime
+import time
+from collections import deque
 from pathlib import Path
 from typing import Optional, Union
 
@@ -33,8 +35,9 @@ except ImportError:
     _BackgroundPlotter = None  # type: ignore[assignment]
     _pyvistaqt_available = False
 
-from mne_rt._logging import logger
+from mne_rt._logging import logger, verbose
 from mne_rt.tools import setup_surface
+from mne_rt.viz import _brain_parcels, _panel, _theme
 from mne_rt.viz._brain_data import N_ICO5, to_display  # noqa: F401
 from mne_rt.viz._layout import _headless, fit_size, keep_geometry, restore_geometry
 from mne_rt.viz._smoothing import check_smoothing, ema_step
@@ -78,105 +81,10 @@ _VIEW_PRESETS: dict[str, dict] = {
     "ventral": {"position": (0, 0, -450), "focal": (0, 0, 0), "up": (0, 1, 0)},
 }
 
-# Dark stylesheet for the Qt control panel — matches the dark UI of other plots
-# BrainPlot's own palette, until its panel moves to the shared one (viz/_panel.py).
-_PANEL_BG = "#161b22"
-_PANEL_TEXT = "#e6edf3"
-
-_PANEL_DARK_STYLE = f"""
-    QWidget {{
-        background: {_PANEL_BG};
-        color: {_PANEL_TEXT};
-        font-family: -apple-system, 'Segoe UI', sans-serif;
-        font-size: 11px;
-    }}
-    QGroupBox {{
-        border: 1px solid #30363d;
-        border-radius: 6px;
-        margin-top: 10px;
-        padding-top: 8px;
-        color: #8b949e;
-        font-weight: 600;
-        font-size: 10px;
-    }}
-    QGroupBox::title {{
-        subcontrol-origin: margin;
-        left: 8px;
-        padding: 0 4px;
-        color: #8b949e;
-    }}
-    QLabel {{ color: #c9d1d9; background: transparent; }}
-    QComboBox {{
-        background: #21262d;
-        border: 1px solid #30363d;
-        border-radius: 5px;
-        padding: 4px 8px;
-        color: #e6edf3;
-    }}
-    QComboBox::drop-down {{ border: none; width: 18px; }}
-    QComboBox QAbstractItemView {{
-        background: #161b22;
-        border: 1px solid #30363d;
-        color: #e6edf3;
-        selection-background-color: #1f6feb;
-    }}
-    QSlider::groove:horizontal {{
-        height: 3px;
-        background: #30363d;
-        border-radius: 2px;
-    }}
-    QSlider::handle:horizontal {{
-        background: #58a6ff;
-        width: 12px;
-        height: 12px;
-        margin: -5px 0;
-        border-radius: 6px;
-    }}
-    QSlider::sub-page:horizontal {{
-        background: #388bfd;
-        border-radius: 2px;
-    }}
-    QPushButton {{
-        background: #21262d;
-        border: 1px solid #30363d;
-        border-radius: 5px;
-        padding: 5px 8px;
-        color: #c9d1d9;
-        font-weight: 500;
-    }}
-    QPushButton:hover {{ background: #30363d; border-color: #8b949e; color: #e6edf3; }}
-    QPushButton:pressed {{ background: #1f6feb; border-color: #388bfd; color: #ffffff; }}
-    QCheckBox {{ spacing: 6px; color: #c9d1d9; }}
-    QCheckBox::indicator {{
-        width: 13px; height: 13px;
-        border-radius: 3px;
-        border: 1px solid #30363d;
-        background: #21262d;
-    }}
-    QCheckBox::indicator:checked {{ background: #238636; border-color: #2ea043; }}
-    QDoubleSpinBox {{
-        background: #21262d;
-        border: 1px solid #30363d;
-        border-radius: 5px;
-        padding: 3px 6px;
-        color: #e6edf3;
-    }}
-    QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
-        background: #30363d; border: none; width: 14px;
-    }}
-    QDockWidget {{ color: #e6edf3; background: #0d1117; }}
-    QDockWidget::title {{
-        background: #161b22;
-        border-bottom: 1px solid #30363d;
-        padding: 6px 8px;
-        color: #e6edf3;
-        font-weight: 700;
-    }}
-    QScrollBar:vertical {{ background: #0d1117; width: 8px; border-radius: 4px; }}
-    QScrollBar::handle:vertical {{
-        background: #30363d; border-radius: 4px; min-height: 20px;
-    }}
-"""
+# The parcels' time courses: how far back they are drawn, and the frames kept
+# (five minutes at the five frames a second record_main draws).
+_TRACE_SECONDS = 30.0
+_HISTORY_FRAMES = 1500
 
 # Background colour presets  (bottom_hex, top_hex)
 _BACKGROUNDS: dict[str, tuple[str, str]] = {
@@ -190,12 +98,23 @@ _BACKGROUNDS: dict[str, tuple[str, str]] = {
 
 _DEFAULT_BG = "Midnight"
 
+# The colour bar's height, a fraction of the view's.
+_BAR_HEIGHT = 0.38
+
+# vtkCornerAnnotation's corners.
+_LOWER_RIGHT, _UPPER_LEFT = 1, 2
+
 
 def _qt_hint() -> str:
     """The Qt binding pyvistaqt also needs, when none is installed."""
     from mne_rt.viz import _has_qt
 
     return "" if _has_qt() else ", and a Qt binding:  pip install 'mne-rt[pyqt6]'"
+
+
+def _brighter(rgb: np.ndarray) -> np.ndarray:
+    """An atlas colour lifted towards white, to read on the dark background."""
+    return 0.55 * np.asarray(rgb, dtype=float) + 0.45
 
 
 def _lut(cmap: str) -> np.ndarray:
@@ -306,10 +225,17 @@ class BrainPlot:
         # Custom band overlay state
         self._custom_band_hz: tuple[float, float] | None = None
 
-        # Parcellation border overlay state
-        self._parc_name: str | None = None
+        # Parcels: the atlas drawn, the ones followed, and every parcel's values
+        # over the last frames, so that one picked has its past at once.
+        self._parc: Optional[_brain_parcels.Parcellation] = None
+        self._parc_cache: dict[str, _brain_parcels.Parcellation] = {}
         self._parc_actor = None
-        self._parc_edges: np.ndarray | None = None  # (n_edges, 2) vertex index pairs
+        self._roi_actors: list = []  # the selected parcels' outlines
+        self._selected: list[int] = []
+        self._extract_mode = "mean"
+        self._parc_history: deque = deque(maxlen=_HISTORY_FRAMES)
+        self._trace_curves: dict = {}
+        self._trace_plot = None
 
         logger.info("Loading %s surface …", surf)
         self._load_surface(surf)
@@ -319,6 +245,7 @@ class BrainPlot:
         )
         self._add_key_bindings()
         self._add_overlays()
+        self._add_picking()
         logger.info("BrainPlot ready.")
 
     # Surface management
@@ -411,9 +338,11 @@ class BrainPlot:
         self._bar_lut = vtkLookupTable()
         self._bar = vtkScalarBarActor()
         self._bar.SetLookupTable(self._bar_lut)
-        self._bar.SetPosition(0.02, 0.20)
+        # Centred on the view's height, as the camera centres the brain: at
+        # 0.20-0.58 it sat below it.
+        self._bar.SetPosition(0.02, (1.0 - _BAR_HEIGHT) / 2)
         self._bar.SetWidth(0.04)
-        self._bar.SetHeight(0.38)
+        self._bar.SetHeight(_BAR_HEIGHT)
         self._bar.SetNumberOfLabels(0)
         p.add_actor(self._bar)
         self._update_scalar_bar()
@@ -429,171 +358,82 @@ class BrainPlot:
     # Qt control panel
 
     def _add_control_panel(self, p: "_BackgroundPlotter") -> None:
-        """Dock a Qt control panel on the right side of the brain window."""
-        from qtpy.QtCore import Qt as Qt_
+        """Dock the controls on the right of the brain, in the viewers' shared look."""
+        from qtpy.QtCore import Qt
         from qtpy.QtWidgets import (
             QCheckBox,
             QComboBox,
             QDockWidget,
             QDoubleSpinBox,
-            QGroupBox,
-            QHBoxLayout,
             QLabel,
+            QListWidget,
             QPushButton,
-            QSlider,
+            QScrollArea,
             QVBoxLayout,
             QWidget,
         )
 
-        # helpers
-        def _hslider(lo: int = 0, hi: int = 100, val: int = 0) -> QSlider:
-            sl = QSlider(Qt_.Orientation.Horizontal)
-            sl.setRange(lo, hi)
-            sl.setValue(val)
-            return sl
-
-        def _group(title: str) -> tuple[QGroupBox, QVBoxLayout]:
-            grp = QGroupBox(title)
-            ly = QVBoxLayout(grp)
-            ly.setSpacing(4)
-            ly.setContentsMargins(6, 12, 6, 6)
-            return grp, ly
-
-        # root panel
         panel = QWidget()
-        panel.setMinimumWidth(210)
-        panel.setMaximumWidth(260)
-        panel.setStyleSheet(_PANEL_DARK_STYLE)
         root = QVBoxLayout(panel)
-        root.setSpacing(6)
+        root.setSpacing(8)
         root.setContentsMargins(6, 6, 6, 6)
 
-        # Surface
-        grp, ly = _group("Surface")
-        surf_combo = QComboBox()
-        surf_combo.addItems(_SURFACES)
-        surf_combo.setCurrentText(self._surf)
-        surf_combo.currentTextChanged.connect(
-            lambda s: self.set_surface(s) if s != self._surf else None
-        )
-        ly.addWidget(surf_combo)
-        root.addWidget(grp)
+        def hint(text: str) -> QLabel:
+            lbl = QLabel(text, panel)
+            lbl.setWordWrap(True)
+            lbl.setStyleSheet(f"color:{_panel.HINT}; font-size:10px;")
+            return lbl
 
-        # Parcellation
-        grp, ly = _group("Parcellation")
-        _PARC_ITEMS = ["None", "aparc  (Desikan)", "aparc.a2009s  (Destrieux)"]
-        self._parc_combo = QComboBox()
-        self._parc_combo.addItems(_PARC_ITEMS)
-        self._parc_combo.currentTextChanged.connect(self._set_parcellation)
-        ly.addWidget(self._parc_combo)
-        self._parc_status_lbl = QLabel("")
-        self._parc_status_lbl.setWordWrap(True)
-        self._parc_status_lbl.setStyleSheet("color:#8b949e; font-size:9px;")
-        ly.addWidget(self._parc_status_lbl)
-        root.addWidget(grp)
+        def labelled(lay, name: str, widget) -> None:
+            """``name`` with ``widget`` beside it, on one row."""
+            r, rl = _panel.row(panel)
+            rl.addWidget(_panel.key_label(name, r))
+            rl.addWidget(widget, 1)
+            lay.addWidget(r)
 
-        # Hemispheres
-        grp, ly = _group("Hemispheres")
-        hl = QHBoxLayout()
-        lh_cb = QCheckBox("Left")
-        lh_cb.setChecked(True)
-        rh_cb = QCheckBox("Right")
-        rh_cb.setChecked(True)
+        def slider(lay, name: str, val: float, on_change, fmt="{:.2f}"):
+            """A 0-1 slider in steps of 0.01, its value shown beside its name."""
+            value = _panel.value_label(fmt.format(val), panel)
+            r, rl = _panel.row(panel)
+            rl.addWidget(_panel.key_label(name, r))
+            rl.addWidget(value)
+            lay.addWidget(r)
+            sl = _panel.slider(panel, 0, 100, int(round(val * 100)))
 
-        def _on_lh(state: int) -> None:
-            self._hemi_visible["lh"] = bool(state)
-            self._refresh_scalars()
+            def changed(v: int) -> None:
+                value.setText(fmt.format(v / 100.0))
+                on_change(v / 100.0)
 
-        def _on_rh(state: int) -> None:
-            self._hemi_visible["rh"] = bool(state)
-            self._refresh_scalars()
+            sl.valueChanged.connect(changed)
+            lay.addWidget(sl)
+            return sl
 
-        lh_cb.stateChanged.connect(_on_lh)
-        rh_cb.stateChanged.connect(_on_rh)
-        hl.addWidget(lh_cb)
-        hl.addWidget(rh_cb)
-        ly.addLayout(hl)
-        root.addWidget(grp)
+        # View
+        lay = _panel.group(root, "View")
+        self._surf_combo = QComboBox(panel)
+        self._surf_combo.addItems(_SURFACES)
+        self._surf_combo.setCurrentText(self._surf)
+        self._surf_combo.currentTextChanged.connect(self.set_surface)
+        labelled(lay, "Surface", self._surf_combo)
 
-        # Colormap
-        grp, ly = _group("Colormap")
-        cmap_combo = QComboBox()
-        cmap_combo.addItems(_CMAPS)
-        cmap_combo.setCurrentText(_CMAPS[self._cmap_idx])
+        r, rl = _panel.row(panel, spacing=3)
+        r.setStyleSheet("QPushButton { padding: 2px 0px; min-width: 0px; }")
+        for label, key, tip in [
+            ("L", "lateral_lh", "Left lateral  (1)"),
+            ("R", "lateral_rh", "Right lateral  (2)"),
+            ("D", "dorsal", "Dorsal, from above  (3)"),
+            ("F", "frontal", "Frontal  (4)"),
+            ("V", "ventral", "Ventral, from below  (5)"),
+        ]:
+            btn = QPushButton(label, r)
+            btn.setToolTip(tip)
+            btn.setFixedHeight(26)
+            btn.clicked.connect(lambda _=False, k=key: self._set_view(k))
+            rl.addWidget(btn)
+        lay.addWidget(r)
 
-        def _on_cmap(name: str) -> None:
-            idx = _CMAPS.index(name)
-            if idx == self._cmap_idx:
-                return
-            self._cmap_idx = idx
-            self._update_scalar_bar()
-            self._refresh_scalars()
-
-        cmap_combo.currentTextChanged.connect(_on_cmap)
-        ly.addWidget(cmap_combo)
-        root.addWidget(grp)
-
-        # Color range (clim)
-        grp, ly = _group("Color Range")
-        clim_max_lbl = QLabel(f"max  {self._clim[1]:.2f}")
-        clim_max_sl = _hslider(0, 100, int(self._clim[1] * 100))
-        clim_min_lbl = QLabel(f"min  {self._clim[0]:.2f}")
-        clim_min_sl = _hslider(0, 100, int(self._clim[0] * 100))
-
-        def _on_clim_max(v: int) -> None:
-            self._clim[1] = v / 100.0
-            clim_max_lbl.setText(f"max  {self._clim[1]:.2f}")
-            self._update_scalar_bar()
-            self._refresh_scalars()
-
-        def _on_clim_min(v: int) -> None:
-            self._clim[0] = v / 100.0
-            clim_min_lbl.setText(f"min  {self._clim[0]:.2f}")
-            self._update_scalar_bar()
-            self._refresh_scalars()
-
-        clim_max_sl.valueChanged.connect(_on_clim_max)
-        clim_min_sl.valueChanged.connect(_on_clim_min)
-        ly.addWidget(clim_max_lbl)
-        ly.addWidget(clim_max_sl)
-        ly.addWidget(clim_min_lbl)
-        ly.addWidget(clim_min_sl)
-        root.addWidget(grp)
-
-        # Opacity
-        grp, ly = _group("Opacity")
-        op_lbl = QLabel(f"{self._opacity:.2f}")
-        op_sl = _hslider(0, 100, int(self._opacity * 100))
-
-        def _on_opacity(v: int) -> None:
-            self._opacity = v / 100.0
-            op_lbl.setText(f"{self._opacity:.2f}")
-            self._refresh_scalars()
-
-        op_sl.valueChanged.connect(_on_opacity)
-        ly.addWidget(op_lbl)
-        ly.addWidget(op_sl)
-        root.addWidget(grp)
-
-        # Threshold
-        grp, ly = _group("Threshold  (0 → 1)")
-        thr_lbl = QLabel(f"{self._threshold:.3f}")
-        thr_sl = _hslider(0, 100, 0)
-
-        def _on_threshold(v: int) -> None:
-            self._threshold = v / 100.0
-            thr_lbl.setText(f"{self._threshold:.3f}")
-            self._refresh_scalars()
-
-        thr_sl.valueChanged.connect(_on_threshold)
-        ly.addWidget(thr_lbl)
-        ly.addWidget(thr_sl)
-        root.addWidget(grp)
-
-        # Background
-        grp, ly = _group("Background")
-        bg_combo = QComboBox()
-        bg_combo.addItems(list(_BACKGROUNDS.keys()))
+        bg_combo = QComboBox(panel)
+        bg_combo.addItems(list(_BACKGROUNDS))
         bg_combo.setCurrentText(_DEFAULT_BG)
 
         def _on_bg(name: str) -> None:
@@ -603,127 +443,197 @@ class BrainPlot:
             p.render()
 
         bg_combo.currentTextChanged.connect(_on_bg)
-        ly.addWidget(bg_combo)
-        root.addWidget(grp)
+        labelled(lay, "Background", bg_combo)
 
-        # View presets
-        grp, ly = _group("View Presets")
-        btn_row = QHBoxLayout()
-        for label, key, tip in [
-            ("L", "lateral_lh", "Left lateral"),
-            ("R", "lateral_rh", "Right lateral"),
-            ("D", "dorsal", "Dorsal (top)"),
-            ("F", "frontal", "Frontal"),
-            ("V", "ventral", "Ventral (bottom)"),
-        ]:
-            btn = QPushButton(label)
-            btn.setFixedSize(32, 28)
-            btn.setToolTip(tip)
-            btn.clicked.connect(lambda _=False, k=key: self._set_view(k))
-            btn_row.addWidget(btn)
-        ly.addLayout(btn_row)
-        root.addWidget(grp)
+        # Activity
+        lay = _panel.group(root, "Activity")
+        self._mode_combo = QComboBox(panel)
+        self._mode_combo.addItems(_DISPLAY_MODES)
+        self._mode_combo.setCurrentText(self._display_mode)
+        self._mode_combo.currentTextChanged.connect(self.set_display_mode)
+        lay.addWidget(self._mode_combo)
 
-        # Display Mode
-        grp, ly = _group("Display Mode")
-        mode_combo = self._mode_combo = QComboBox()
-        mode_combo.addItems(_DISPLAY_MODES)
-        mode_combo.setCurrentText(self._display_mode)
-        mode_lbl = QLabel(
-            "<span style='color:#8b949e;font-size:9px;'>"
-            "Activation, or source power in the chosen band; "
-            "applies from the next window"
-            "</span>"
-        )
-        mode_lbl.setWordWrap(True)
-
-        def _on_display_mode(name: str) -> None:
-            self.set_display_mode(name)
-
-        mode_combo.currentTextChanged.connect(_on_display_mode)
-        ly.addWidget(mode_combo)
-        ly.addWidget(mode_lbl)
-        root.addWidget(grp)
-
-        # Custom frequency band
-        grp, ly = _group("Custom Band  (Hz)")
-        band_row = QHBoxLayout()
-        self._custom_lo_spin = QDoubleSpinBox()
+        r, rl = _panel.row(panel, spacing=3)
+        self._custom_lo_spin = QDoubleSpinBox(r)
         self._custom_lo_spin.setRange(0.5, 200.0)
         self._custom_lo_spin.setValue(13.0)
-        self._custom_lo_spin.setSuffix(" Hz")
-        self._custom_lo_spin.setDecimals(1)
-        dash_lbl2 = QLabel("–")
-        dash_lbl2.setStyleSheet("color:#8b949e;")
-        self._custom_hi_spin = QDoubleSpinBox()
+        self._custom_hi_spin = QDoubleSpinBox(r)
         self._custom_hi_spin.setRange(1.0, 500.0)
         self._custom_hi_spin.setValue(30.0)
-        self._custom_hi_spin.setSuffix(" Hz")
-        self._custom_hi_spin.setDecimals(1)
-        band_row.addWidget(self._custom_lo_spin)
-        band_row.addWidget(dash_lbl2)
-        band_row.addWidget(self._custom_hi_spin)
-        ly.addLayout(band_row)
-
-        btn_band_row = QHBoxLayout()
-        btn_set_band = QPushButton("Set")
+        for spin in (self._custom_lo_spin, self._custom_hi_spin):
+            spin.setDecimals(1)
+        set_band = QPushButton("Set band", r)
 
         def _on_set_band() -> None:
             lo, hi = self._custom_lo_spin.value(), self._custom_hi_spin.value()
-            if lo < hi:  # an empty band is ignored, as before
+            if lo < hi:  # an empty band is ignored
                 self.set_custom_band(lo, hi)
 
-        btn_set_band.clicked.connect(_on_set_band)
-        btn_clr_band = QPushButton("Clear")
-        btn_clr_band.clicked.connect(self.clear_custom_band)
-        btn_band_row.addWidget(btn_set_band)
-        btn_band_row.addWidget(btn_clr_band)
-        ly.addLayout(btn_band_row)
+        set_band.clicked.connect(_on_set_band)
+        clear_band = QPushButton("Clear", r)
+        clear_band.setToolTip("Back to the band of the menu above")
+        clear_band.clicked.connect(self.clear_custom_band)
+        rl.addWidget(self._custom_lo_spin, 1)
+        rl.addWidget(_panel.key_label("–", r))
+        rl.addWidget(self._custom_hi_spin, 1)
+        rl.addWidget(_panel.key_label("Hz", r))
+        lay.addWidget(r)
+        r, rl = _panel.row(panel, spacing=3)
+        rl.addWidget(set_band, 1)
+        rl.addWidget(clear_band)
+        lay.addWidget(r)
+        self._custom_band_lbl = hint("")
+        lay.addWidget(self._custom_band_lbl)
+        lay.addWidget(hint("Activation, or source power in a band; from the next window."))
 
-        self._custom_band_lbl = QLabel("No custom band set")
-        self._custom_band_lbl.setStyleSheet("color:#8b949e; font-size:10px;")
-        self._custom_band_lbl.setWordWrap(True)
-        ly.addWidget(self._custom_band_lbl)
-        root.addWidget(grp)
+        cmap_combo = QComboBox(panel)
+        cmap_combo.addItems(_CMAPS)
+        cmap_combo.setCurrentText(_CMAPS[self._cmap_idx])
+
+        def _on_cmap(name: str) -> None:
+            self._cmap_idx = _CMAPS.index(name)
+            self._update_scalar_bar()
+            self._refresh_scalars()
+
+        cmap_combo.currentTextChanged.connect(_on_cmap)
+        labelled(lay, "Colormap", cmap_combo)
+
+        def _on_clim(i: int, v: float) -> None:
+            self._clim[i] = v
+            self._update_scalar_bar()
+            self._refresh_scalars()
+
+        slider(lay, "Max", self._clim[1], lambda v: _on_clim(1, v))
+        slider(lay, "Min", self._clim[0], lambda v: _on_clim(0, v))
+
+        def _set(attr: str, v: float) -> None:
+            setattr(self, attr, v)
+            self._refresh_scalars()
+
+        slider(lay, "Opacity", self._opacity, lambda v: _set("_opacity", v))
+        slider(lay, "Threshold", self._threshold, lambda v: _set("_threshold", v))
+
+        r, rl = _panel.row(panel)
+        rl.addWidget(_panel.key_label("Show on", r))
+        for hemi, text in (("lh", "Left"), ("rh", "Right")):
+            cb = QCheckBox(text, r)
+            cb.setChecked(True)
+
+            def _on_hemi(state: int, hemi: str = hemi) -> None:
+                self._hemi_visible[hemi] = bool(state)
+                self._refresh_scalars()
+
+            cb.stateChanged.connect(_on_hemi)
+            rl.addWidget(cb)
+        lay.addWidget(r)
+
+        # Parcels
+        lay = _panel.group(root, "Parcels")
+        self._parc_combo = QComboBox(panel)
+        self._parc_combo.addItems(["None", *_brain_parcels.PARCELLATIONS.values()])
+        self._parc_combo.currentTextChanged.connect(self._on_atlas)
+        labelled(lay, "Atlas", self._parc_combo)
+        self._parc_status_lbl = hint("Click a parcel on the brain to follow its activity.")
+        lay.addWidget(self._parc_status_lbl)
+
+        self._parc_list = QListWidget(panel)
+        self._parc_list.setMaximumHeight(120)
+        self._parc_list.setToolTip("Double-click to remove")
+        self._parc_list.setStyleSheet(
+            f"QListWidget {{ background:{_theme.BG}; border:1px solid {_panel.BORDER};"
+            f" font-size:11px; color:{_panel.TEXT}; }}"
+        )
+        self._parc_list.itemDoubleClicked.connect(
+            lambda item: self.select_parcel(item.text(), selected=False)
+        )
+        lay.addWidget(self._parc_list)
+
+        mode_combo = self._extract_combo = QComboBox(panel)
+        mode_combo.addItems(_brain_parcels.EXTRACT_MODES)
+        mode_combo.setToolTip("Each parcel's value: the mean or the largest of its vertices'")
+        mode_combo.currentTextChanged.connect(self.set_extract_mode)
+        clear_parcels = QPushButton("Clear", panel)
+        clear_parcels.clicked.connect(self.clear_parcels)
+        r, rl = _panel.row(panel)
+        rl.addWidget(_panel.key_label("Value", r))
+        rl.addWidget(mode_combo, 1)
+        rl.addWidget(clear_parcels)
+        lay.addWidget(r)
 
         # Actions
-        grp, ly = _group("Actions")
-        reset_btn = QPushButton("Reset activity  (r)")
+        lay = _panel.group(root, "Actions")
+        reset_btn = QPushButton("Reset activity  (r)", panel)
         reset_btn.clicked.connect(self.reset_activity)
-        shot_btn = QPushButton("Screenshot  (s)")
+        shot_btn = QPushButton("Screenshot  (s)", panel)
         shot_btn.clicked.connect(lambda: self.screenshot())
-        ly.addWidget(reset_btn)
-        ly.addWidget(shot_btn)
-        root.addWidget(grp)
+        lay.addWidget(reset_btn)
+        lay.addWidget(shot_btn)
+
+        # Menus and fields that fit the panel: sized to their longest item, the
+        # display modes' widened it past its 230 px and clipped every row.
+        for box in (*panel.findChildren(QComboBox), *panel.findChildren(QDoubleSpinBox)):
+            box.setMinimumWidth(60)
 
         root.addStretch()
+        root.addWidget(hint("Keys: 1-5 views · i/p/w/h surface · s screenshot · r reset"))
+        self._show_band_status()
 
-        # Keyboard hint
-        hint = QLabel(
-            "<span style='color:#8b949e; font-size:10px;'>"
-            "Keys: 1-5 views · i/p/w/h surface · s screenshot · r reset"
-            "</span>"
-        )
-        hint.setWordWrap(True)
-        root.addWidget(hint)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFixedWidth(230)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(panel)
+        scroll.setStyleSheet(_panel.QSS)
 
-        # Dock widget
         dock = QDockWidget("Brain Controls")
-        dock.setWidget(panel)
+        dock.setWidget(scroll)
         dock.setFeatures(
             QDockWidget.DockWidgetFeature.DockWidgetMovable
             | QDockWidget.DockWidgetFeature.DockWidgetFloatable,
         )
-        p.app_window.addDockWidget(Qt_.DockWidgetArea.RightDockWidgetArea, dock)
-        # The window around the view and the dock's title in the panel's colour:
+        p.app_window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
+        self._add_trace_dock(p)
+        # The window around the view and the docks' titles in the panel's colour:
         # left to the system's, they framed the dark view and panel in light grey.
+        # Not the whole QSS: the render view is a QWidget too.
         p.app_window.setStyleSheet(
-            f"QMainWindow {{ background: {_PANEL_BG}; }}"
-            f"QDockWidget {{ color: {_PANEL_TEXT}; }}"
-            f"QDockWidget::title {{ background: {_PANEL_BG}; padding: 6px; }}"
-            # The float button's dark icon vanished on the dark title: a lighter ground.
-            "QDockWidget::float-button { background: #8b949e; border-radius: 3px; }"
+            f"QMainWindow {{ background: {_panel.BG}; }}"
+            f"QDockWidget {{ color: {_panel.TEXT}; font-weight: bold; }}"
+            f"QDockWidget::title {{ background: {_panel.BG}; padding: 6px; }}"
+            # The dock buttons' dark icons vanished on the dark title: a lighter ground.
+            "QDockWidget::float-button, QDockWidget::close-button"
+            f" {{ background: {_panel.DIM}; border-radius: 3px; }}"
         )
+
+    def _add_trace_dock(self, p: "_BackgroundPlotter") -> None:
+        """The selected parcels' time courses, docked below the brain."""
+        import pyqtgraph as pg
+        from qtpy.QtCore import Qt
+        from qtpy.QtWidgets import QDockWidget
+
+        widget = pg.PlotWidget(background=_theme.BG)
+        widget.setMinimumHeight(170)
+        plot = self._trace_plot = widget.getPlotItem()
+        _theme.style_axes(plot, _theme.pixel_ratio(widget))
+        plot.showGrid(x=True, y=True, alpha=0.15)
+        plot.setMenuEnabled(False)
+        plot.setMouseEnabled(x=False, y=False)
+        plot.setXRange(-_TRACE_SECONDS, 0.0, padding=0.0)
+        plot.enableAutoRange(axis="y")
+        _theme.axis_label(plot, "bottom", "Time (s)")
+        self._trace_legend = _theme.add_legend(plot)
+        self._trace_curves: dict[int, object] = {}
+
+        dock = self._trace_dock = QDockWidget("Parcel time courses")
+        dock.setWidget(widget)
+        dock.setFeatures(
+            QDockWidget.DockWidgetFeature.DockWidgetMovable
+            | QDockWidget.DockWidgetFeature.DockWidgetFloatable
+            | QDockWidget.DockWidgetFeature.DockWidgetClosable,
+        )
+        p.app_window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
+        dock.hide()  # until a parcel is picked
+        self._label_traces()
 
     def _add_key_bindings(self) -> None:
         p = self._plotter
@@ -740,11 +650,17 @@ class BrainPlot:
         p.add_key_event("h", lambda: self.set_surface("sphere"))
 
     def _add_overlays(self) -> None:
+        # Both are vtkCornerAnnotations, whose text is set per corner: SetInput,
+        # a vtkTextActor's, made record_video raise.
         self._rec_label = self._plotter.add_text(
             "",
             position="lower_right",
             font_size=12,
             color="#FF4444",
+        )
+        # The parcel last clicked.
+        self._pick_label = self._plotter.add_text(
+            "", position="upper_left", font_size=11, color=_theme.LABEL_TEXT
         )
 
     # Internal helpers
@@ -782,123 +698,366 @@ class BrainPlot:
         """Remove and re-add the cortex actor after a surface swap."""
         p = self._plotter
         p.remove_actor(self._actor)
-        self._remove_parc_actor()
+        self._remove_parc_actors()
         self._add_cortex_actor(p)
-
-        # Re-overlay parcellation borders on the new surface geometry
-        if self._parc_edges is not None:
-            self._build_parc_actor()
+        self._draw_parcels()  # on the new surface: a parcel stays where it was on the old
 
         p.render()
 
-    # Parcellation border overlay
+    # Parcels
 
-    def _set_parcellation(self, parc_label: str) -> None:
-        """Load annotation and draw parcel boundary edges on the surface."""
-        self._remove_parc_actor()
-        self._parc_edges = None
-        self._parc_name = None
-
-        if parc_label == "None":
-            if hasattr(self, "_parc_status_lbl"):
-                self._parc_status_lbl.setText("")
-            return
-
-        parc_id = parc_label.split()[0]  # "aparc  (Desikan)" → "aparc"
-        logger.info("Loading parcellation %r …", parc_id)
-        if hasattr(self, "_parc_status_lbl"):
-            self._parc_status_lbl.setText("Loading …")
-
+    def _on_atlas(self, text: str) -> None:
+        """The atlas menu: an error is shown, not raised, as it would end a
+        session from inside a Qt slot."""
+        atlases = {v: k for k, v in _brain_parcels.PARCELLATIONS.items()}
         try:
-            from pathlib import Path as _Path
-
-            import mne
-
-            fs_dir = _Path(mne.datasets.fetch_fsaverage(verbose=False))
-            subjects_dir = str(fs_dir.parent)
-
-            labels_lh = mne.read_labels_from_annot(
-                "fsaverage",
-                parc=parc_id,
-                hemi="lh",
-                subjects_dir=subjects_dir,
-                verbose=False,
-            )
-            labels_rh = mne.read_labels_from_annot(
-                "fsaverage",
-                parc=parc_id,
-                hemi="rh",
-                subjects_dir=subjects_dir,
-                verbose=False,
-            )
-
-            n_lh = self._n_lh
-            n_rh = self._mesh.n_points - n_lh
-            parcel_lh = np.full(n_lh, -1, dtype=np.int32)
-            parcel_rh = np.full(n_rh, -1, dtype=np.int32)
-
-            for i, lbl in enumerate(labels_lh):
-                verts = lbl.vertices[lbl.vertices < n_lh]
-                parcel_lh[verts] = i
-            for i, lbl in enumerate(labels_rh):
-                verts = lbl.vertices[lbl.vertices < n_rh]
-                parcel_rh[verts] = i
-
-            parcel_all = np.concatenate([parcel_lh, parcel_rh])
-
-            # Extract triangle edges and keep those crossing parcel boundaries
-            faces = self._mesh.faces.reshape(-1, 4)[:, 1:]  # (n_faces, 3)
-            e01 = np.sort(faces[:, :2], axis=1)
-            e12 = np.sort(faces[:, 1:], axis=1)
-            e02 = np.sort(faces[:, [0, 2]], axis=1)
-            all_edges = np.unique(np.vstack([e01, e12, e02]), axis=0)
-
-            mask = parcel_all[all_edges[:, 0]] != parcel_all[all_edges[:, 1]]
-            self._parc_edges = all_edges[mask]
-            self._parc_name = parc_id
-
-            self._build_parc_actor()
-            n_bnd = len(self._parc_edges)
-            logger.info("Parcellation %r: %d boundary edges", parc_id, n_bnd)
-            if hasattr(self, "_parc_status_lbl"):
-                self._parc_status_lbl.setText(f"{n_bnd:,} boundary edges")
-
+            self.set_parcellation(atlases.get(text))
         except Exception as exc:
-            self._parc_edges = None
-            self._parc_name = None
-            logger.warning("Parcellation load failed: %s", exc)
-            if hasattr(self, "_parc_status_lbl"):
-                self._parc_status_lbl.setText(f"Error: {exc}")
+            logger.warning("Loading the %s atlas failed: %s", text, exc)
+            self.set_parcellation(None)
+            self._parc_status_lbl.setText(f"{text} could not be loaded: {exc}")
 
-    def _build_parc_actor(self) -> None:
-        """Create a pyvista line mesh from stored boundary edges and add it."""
-        if self._parc_edges is None or len(self._parc_edges) == 0:
+    @verbose
+    def set_parcellation(self, parc: Optional[str], verbose=None) -> None:
+        """Draw an atlas's parcels on the cortex, or none.
+
+        Clicking a parcel then plots its activity over time, below the brain
+        (see :meth:`select_parcel`).
+
+        Parameters
+        ----------
+        parc : {"aparc", "aparc.a2009s"} | None
+            fsaverage's Desikan-Killiany or Destrieux atlas, or ``None`` for
+            no parcels.
+        verbose : bool | str | None
+            Verbosity level.
+
+        Notes
+        -----
+        .. versionadded:: 1.4.0
+        """
+        if parc is not None and parc not in _brain_parcels.PARCELLATIONS:
+            raise ValueError(
+                f"parc must be one of {list(_brain_parcels.PARCELLATIONS)} or None, got {parc!r}."
+            )
+        if parc == self.parcellation:
             return
-        pts = self._mesh.points
-        n_segs = len(self._parc_edges)
+        self.clear_parcels()
+        self._remove_parc_actors()
+        self._parc = None
+        self._parc_history.clear()
+        try:
+            if parc is not None:
+                logger.info("Loading parcellation %r …", parc)
+                if parc not in self._parc_cache:
+                    self._parc_cache[parc] = _brain_parcels.load_parcellation(parc)
+                self._parc = self._parc_cache[parc]
+                self._draw_parcels()
+        finally:
+            # The menu says what is drawn, set from code or not loaded too.
+            self._set_menu(
+                self._parc_combo, _brain_parcels.PARCELLATIONS.get(self.parcellation, "None")
+            )
+            self._show_parcel_status()
+        self._plotter.render()
 
-        seg_pts = np.empty((n_segs * 2, 3), dtype=np.float32)
-        seg_pts[0::2] = pts[self._parc_edges[:, 0]]
-        seg_pts[1::2] = pts[self._parc_edges[:, 1]]
+    @staticmethod
+    def _set_menu(combo, text: str) -> None:
+        """Show ``text`` in a menu without acting on it again."""
+        if combo is not None and combo.currentText() != text:
+            combo.blockSignals(True)
+            combo.setCurrentText(text)
+            combo.blockSignals(False)
 
-        lines_conn = np.empty(n_segs * 3, dtype=np.int_)
-        lines_conn[0::3] = 2
-        lines_conn[1::3] = np.arange(0, n_segs * 2, 2)
-        lines_conn[2::3] = np.arange(1, n_segs * 2, 2)
+    @property
+    def parcellation(self) -> Optional[str]:
+        """The atlas drawn on the cortex (``"aparc"``, ``"aparc.a2009s"``), or ``None``."""
+        return None if self._parc is None else self._parc.name
 
-        bnd = pv.PolyData(seg_pts, lines=lines_conn)
-        self._parc_actor = self._plotter.add_mesh(
-            bnd,
-            color="#ffffff",
-            line_width=2.0,
-            render_lines_as_tubes=False,
+    @verbose
+    def select_parcel(self, name: str, selected: bool = True, verbose=None) -> None:
+        """Follow a parcel's activity over time, or stop.
+
+        Selected parcels are outlined on the cortex in their atlas colour, and
+        their time courses drawn in it below the brain, over the last
+        30 seconds — from before they were selected, too.
+
+        Parameters
+        ----------
+        name : str
+            The parcel's label name in the atlas, e.g. ``"precentral-lh"``.
+        selected : bool
+            ``False`` stops following it.
+        verbose : bool | str | None
+            Verbosity level.
+
+        Notes
+        -----
+        .. versionadded:: 1.4.0
+        """
+        if self._parc is None:
+            raise RuntimeError("No parcellation is drawn: call set_parcellation first.")
+        idx = self._parc.index(name)
+        if selected == (idx in self._selected):
+            return
+        if selected:
+            self._selected.append(idx)
+        else:
+            self._selected.remove(idx)
+        logger.info("BrainPlot %s %s", "follows" if selected else "no longer follows", name)
+        self._selection_changed()
+
+    @verbose
+    def clear_parcels(self, verbose=None) -> None:
+        """Stop following every parcel.
+
+        Parameters
+        ----------
+        verbose : bool | str | None
+            Verbosity level.
+        """
+        if not self._selected:
+            return
+        self._selected.clear()
+        self._selection_changed()
+
+    @property
+    def selected_parcels(self) -> list[str]:
+        """The parcels followed, in the order they were selected."""
+        return [self._parc.names[i] for i in self._selected] if self._parc else []
+
+    @verbose
+    def set_extract_mode(self, mode: str, verbose=None) -> None:
+        """Choose how a parcel's value is taken from its vertices'.
+
+        Applies to the whole time course, past included.
+
+        Parameters
+        ----------
+        mode : {"mean", "max"}
+            The mean or the largest of its vertices' values, as the modes of
+            :func:`mne.extract_label_time_course` of the same names.
+        verbose : bool | str | None
+            Verbosity level.
+
+        Notes
+        -----
+        .. versionadded:: 1.4.0
+        """
+        if mode not in _brain_parcels.EXTRACT_MODES:
+            raise ValueError(f"mode must be one of {_brain_parcels.EXTRACT_MODES}, got {mode!r}.")
+        self._extract_mode = mode
+        self._set_menu(getattr(self, "_extract_combo", None), mode)  # set from code
+        logger.info("BrainPlot parcel values → %s", mode)
+        self._draw_traces()
+
+    def parcel_time_courses(self) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+        """The selected parcels' values over the frames kept.
+
+        Returns
+        -------
+        times : ndarray, shape (n_frames,)
+            Seconds, relative to the latest frame (so 0 and below).
+        values : dict of str to ndarray, shape (n_frames,)
+            Each selected parcel's value in every frame, by the current
+            :meth:`set_extract_mode`, in the units of the values shown
+            multiplied by ``scale`` (see :meth:`update_from_arrays`).
+
+        Notes
+        -----
+        .. versionadded:: 1.4.0
+        """
+        if not self._parc_history or self._parc is None:
+            return np.empty(0), {name: np.empty(0) for name in self.selected_parcels}
+        times = np.array([t for t, _ in self._parc_history])
+        values = np.array([frame[self._extract_mode] for _, frame in self._parc_history])
+        return times - times[-1], {self._parc.names[i]: values[:, i] for i in self._selected}
+
+    def _record_parcels(self, lh: np.ndarray, rh: np.ndarray, scale: float) -> None:
+        """One frame of every parcel's value, both ways, for the time courses."""
+        values = np.concatenate([lh, rh]) * scale
+        frame = {m: self._parc.parcel_values(values, m) for m in _brain_parcels.EXTRACT_MODES}
+        self._parc_history.append((time.monotonic(), frame))
+        self._draw_traces()
+
+    def _draw_parcels(self) -> None:
+        """The atlas's borders, and the selected parcels' outlines, on the cortex."""
+        self._remove_parc_actors()
+        if self._parc is None:
+            return
+        faces = self._mesh.faces.reshape(-1, 4)[:, 1:]
+        points = np.asarray(self._mesh.points)
+        normals = _brain_parcels.vertex_normals(points, faces)  # once, for every line
+        ends = self._parc.border_points(points, faces, normals=normals)
+        # Fainter while parcels are followed: their outlines are what matters then.
+        opacity = 0.4 if self._selected else 0.7
+        self._parc_actor = self._add_lines(ends, color="white", width=1.5, opacity=opacity)
+        if not self._selected:
+            return
+
+        def outline(parcels, lift: float) -> np.ndarray:
+            """The segments along ``parcels``' edges, ``lift`` mm off the cortex."""
+            seg = np.flatnonzero(np.isin(self._parc.seg_parcels, parcels).any(axis=1))
+            return self._parc.border_points(points, faces, lift, segments=seg, normals=normals)
+
+        # As tubes, which shading rims in dark, so that the atlas colour reads
+        # over any colour map: precentral's violet vanished on viridis as a flat
+        # line, and a dark casing under it, flat too, cut it into dashes.
+        for k, i in enumerate(self._selected):
+            self._roi_actors.append(
+                self._add_lines(
+                    outline([i], 0.6 + 0.05 * k),
+                    color=_brighter(self._parc.colors[i]),
+                    width=5.0,
+                    join=True,
+                )
+            )
+
+    def _add_lines(self, ends, color, width=1.5, opacity=1.0, join=False):
+        """Line segments from row ``2 i`` to ``2 i + 1`` of ``ends``, drawn over the cortex.
+
+        ``join`` makes them polylines, drawn as tubes: wide, as separate flat
+        segments, they were beaded at every joint.
+        """
+        n = len(ends) // 2
+        conn = np.empty((n, 3), dtype=np.int_)
+        conn[:, 0] = 2
+        conn[:, 1] = np.arange(0, 2 * n, 2)
+        conn[:, 2] = conn[:, 1] + 1
+        lines = pv.PolyData(np.asarray(ends, dtype=np.float32), lines=conn.ravel())
+        if join:  # a segment's ends are its neighbours' exactly
+            lines = lines.clean().strip()
+        actor = self._plotter.add_mesh(
+            lines,
+            color=color,
+            line_width=width * self._pixel_ratio(),
+            opacity=opacity,
             show_scalar_bar=False,
+            pickable=False,
+            reset_camera=False,
+            render_lines_as_tubes=join,
         )
+        # Drawn in front of the triangles they lie on, not fighting them for depth.
+        mapper = actor.GetMapper()
+        mapper.SetResolveCoincidentTopologyToPolygonOffset()
+        mapper.SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -4.0)
+        return actor
 
-    def _remove_parc_actor(self) -> None:
+    def _pixel_ratio(self) -> float:
+        """Device pixels per logical one: VTK's line widths are in device pixels,
+        and on a HiDPI screen came out half as wide as meant."""
+        view = self._plotter.interactor
+        width = view.width() if view is not None else 0
+        if width <= 0:
+            return 1.0
+        return max(1.0, self._plotter.ren_win.GetSize()[0] / width)
+
+    def _remove_parc_actors(self) -> None:
         if self._parc_actor is not None:
             self._plotter.remove_actor(self._parc_actor)
             self._parc_actor = None
+        for actor in self._roi_actors:
+            self._plotter.remove_actor(actor)
+        self._roi_actors = []
+
+    def _selection_changed(self) -> None:
+        import pyqtgraph as pg
+        from qtpy.QtGui import QColor, QIcon, QPixmap
+        from qtpy.QtWidgets import QListWidgetItem
+
+        self._draw_parcels()
+        colors = {
+            i: tuple(int(c) for c in _brighter(self._parc.colors[i]) * 255) for i in self._selected
+        }
+        self._parc_list.clear()
+        for i in self._selected:
+            swatch = QPixmap(10, 10)
+            swatch.fill(QColor(*colors[i]))
+            self._parc_list.addItem(QListWidgetItem(QIcon(swatch), self._parc.names[i]))
+
+        plot = self._trace_plot
+        for curve in self._trace_curves.values():
+            plot.removeItem(curve)
+            self._trace_legend.removeItem(curve)
+        px = _theme.pixel_ratio(plot.getViewWidget())
+        self._trace_curves = {
+            i: plot.plot(pen=pg.mkPen(color=colors[i], width=2.0 * px), name=self._parc.names[i])
+            for i in self._selected
+        }
+        if self._pick_label.GetText(_UPPER_LEFT) not in self.selected_parcels:
+            self._pick_label.SetText(_UPPER_LEFT, "")  # let go of: no longer named
+        if self._selected and self._trace_dock.isHidden():
+            from qtpy.QtCore import Qt
+
+            self._trace_dock.show()
+            # A strip below the brain, not the half of the window it took.
+            win = self._plotter.app_window
+            win.resizeDocks(
+                [self._trace_dock], [max(170, win.height() // 4)], Qt.Orientation.Vertical
+            )
+        self._draw_traces()
+        self._show_parcel_status()
+        self._plotter.render()
+
+    def _draw_traces(self) -> None:
+        if not self._trace_curves:
+            return
+        times, values = self.parcel_time_courses()
+        for i, curve in self._trace_curves.items():
+            curve.setData(times, values[self._parc.names[i]])
+
+    def _label_traces(self) -> None:
+        """The time courses' axis: what the brain shows, as it does."""
+        if self._trace_plot is not None:
+            _theme.axis_label(self._trace_plot, "left", self.display_mode.split("(")[0].strip())
+
+    def _show_parcel_status(self) -> None:
+        lbl = self._parc_status_lbl
+        if self._parc is None:
+            lbl.setText("Choose an atlas, then click a parcel to follow its activity.")
+        elif not self._selected:
+            lbl.setText(f"{self._parc.n_parcels} parcels: click one on the brain to follow it.")
+        else:
+            lbl.setText(f"Following {len(self._selected)} of {self._parc.n_parcels} parcels.")
+
+    def _add_picking(self) -> None:
+        """A click on the cortex, without dragging, picks the parcel under it."""
+        iren = self._plotter.iren
+        if iren is None:  # off screen
+            return
+        press = [None]
+
+        def _on_press(*_) -> None:
+            press[0] = iren.get_event_position()
+
+        def _on_release(*_) -> None:
+            pos = iren.get_event_position()
+            if press[0] is not None and max(abs(a - b) for a, b in zip(pos, press[0])) <= 3:
+                self._pick(*pos)  # a drag turns the brain instead
+            press[0] = None
+
+        iren.add_observer("LeftButtonPressEvent", _on_press)
+        iren.add_observer("LeftButtonReleaseEvent", _on_release)
+
+    def _pick(self, x: int, y: int) -> Optional[str]:
+        """Select, or deselect, the parcel at display position ``(x, y)``."""
+        if self._parc is None:
+            return None
+        from vtkmodules.vtkRenderingCore import vtkCellPicker
+
+        picker = vtkCellPicker()
+        picker.SetTolerance(0.0005)
+        picker.PickFromListOn()
+        picker.AddPickList(self._actor)
+        if not picker.Pick(x, y, 0, self._plotter.renderer) or picker.GetPointId() < 0:
+            return None
+        idx = int(self._parc.vertex_parcel[picker.GetPointId()])
+        if idx < 0:  # the medial wall
+            return None
+        name = self._parc.names[idx]
+        self._pick_label.SetText(_UPPER_LEFT, name)
+        self.select_parcel(name, selected=idx not in self._selected)
+        return name
 
     # Custom frequency band
 
@@ -914,9 +1073,7 @@ class BrainPlot:
             raise ValueError(f"Need 0 < lo < hi, got ({lo}, {hi}).")
         # On top of the display mode, which stays as it was: Clear goes back to it.
         self._custom_band_hz = (float(lo), float(hi))
-        if hasattr(self, "_custom_band_lbl"):
-            self._custom_band_lbl.setText(f"Active: {lo:.1f}–{hi:.1f} Hz")
-            self._custom_band_lbl.setStyleSheet("color:#80d8ff; font-size:10px;")
+        self._show_band_status()
         self._reset_smoothing()
         logger.info("BrainPlot custom band → %.1f–%.1f Hz", lo, hi)
 
@@ -939,9 +1096,7 @@ class BrainPlot:
     def clear_custom_band(self) -> None:
         """Go back to the display mode's own band."""
         self._custom_band_hz = None
-        if hasattr(self, "_custom_band_lbl"):
-            self._custom_band_lbl.setText("No custom band set")
-            self._custom_band_lbl.setStyleSheet("color:#8b949e; font-size:10px;")
+        self._show_band_status()
         self._reset_smoothing()
         logger.info("BrainPlot custom band cleared")
 
@@ -967,6 +1122,22 @@ class BrainPlot:
         # the previous band's map under the new label for the next frames.
         self._lh_ema = None
         self._rh_ema = None
+        # Nor do the parcels' past values read on the new axis.
+        self._parc_history.clear()
+        self._draw_traces()
+        self._label_traces()
+
+    def _show_band_status(self) -> None:
+        lbl = getattr(self, "_custom_band_lbl", None)
+        if lbl is None:
+            return
+        if self._custom_band_hz is None:
+            lbl.setText("Or a band of your own; Clear goes back to the menu's.")
+            lbl.setStyleSheet(f"color:{_panel.HINT}; font-size:10px;")
+        else:
+            lo, hi = self._custom_band_hz
+            lbl.setText(f"Showing {lo:.1f}–{hi:.1f} Hz")
+            lbl.setStyleSheet(f"color:{_panel.VALUE}; font-size:10px; font-weight:bold;")
 
     # Public interface
 
@@ -980,6 +1151,11 @@ class BrainPlot:
         """
         if surf not in _SURFACES:
             raise ValueError(f"surf {surf!r} not recognised.  Choose from {_SURFACES}.")
+        combo = getattr(self, "_surf_combo", None)
+        if combo is not None and combo.currentText() != surf:  # set by a key or from code
+            combo.blockSignals(True)
+            combo.setCurrentText(surf)
+            combo.blockSignals(False)
         if surf == self._surf:
             return
 
@@ -1000,6 +1176,8 @@ class BrainPlot:
         rh_scalars: np.ndarray,
         mode: str = "power",
         deferred: bool = False,
+        *,
+        scale: float = 1.0,
     ) -> None:
         """Update the brain display from per-source-vertex values.
 
@@ -1012,9 +1190,17 @@ class BrainPlot:
             Kept for API symmetry; unused internally.
         deferred : bool, default False
             If ``True``, skip the immediate ``render()`` call.
+        scale : float, default 1.0
+            What the values were divided by for the display, if they were:
+            the parcels' time courses multiply it back, to follow the values
+            themselves rather than their contrast in each frame.
+
+            .. versionadded:: 1.4.0
         """
         lh_scalars = np.asarray(lh_scalars, dtype=float)
         rh_scalars = np.asarray(rh_scalars, dtype=float)
+        if self._parc is not None:  # unsmoothed: a time course of its own
+            self._record_parcels(lh_scalars, rh_scalars, scale)
         if self._display_alpha < 1.0:
             if self._lh_ema is None:
                 self._lh_ema, self._rh_ema = lh_scalars.copy(), rh_scalars.copy()
@@ -1062,9 +1248,7 @@ class BrainPlot:
         # window submitted in between still gets one of the two, not neither.
         self._display_mode = mode
         self._custom_band_hz = None
-        if hasattr(self, "_custom_band_lbl"):
-            self._custom_band_lbl.setText("No custom band set")
-            self._custom_band_lbl.setStyleSheet("color:#8b949e; font-size:10px;")
+        self._show_band_status()
         combo = getattr(self, "_mode_combo", None)
         if combo is not None and combo.currentText() != mode:
             # Set from code (record_main): the menu has to say so, or picking
@@ -1116,11 +1300,11 @@ class BrainPlot:
             path = Path.home() / f"ant_brain_{ts}.mp4"
         path = Path(path)
         self._video_writer = imageio.get_writer(
-            str(path), fps=24, macro_block_size=None, plugin="ffmpeg"
+            str(path), format="FFMPEG", fps=24, macro_block_size=None
         )
         self._video_path = path
         self._recording = True
-        self._rec_label.SetInput("● REC")
+        self._rec_label.SetText(_LOWER_RIGHT, "● REC")
         self._plotter.render()
         logger.info("Brain video recording started: %s", path)
         return path
@@ -1138,7 +1322,7 @@ class BrainPlot:
             self._video_writer.close()
             self._video_writer = None
         self._recording = False
-        self._rec_label.SetInput("")
+        self._rec_label.SetText(_LOWER_RIGHT, "")
         self._plotter.render()
         path = self._video_path
         self._video_path = None
