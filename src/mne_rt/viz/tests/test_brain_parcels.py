@@ -15,7 +15,6 @@ from mne_rt.viz._brain_parcels import (
     vertex_normals,
 )
 
-
 pytestmark = pytest.mark.slow  # fsaverage
 
 
