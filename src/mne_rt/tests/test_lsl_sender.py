@@ -48,7 +48,7 @@ def test_default_construction():
     sender, MockInfo, MockOutlet = _make_sender()
     assert sender.n_channels == 8
     assert sender.channel_labels == []
-    assert sender.stream_name == "ANT_NF"
+    assert sender.stream_name == "MNE-RT_NF"
 
 
 def test_custom_params():
