@@ -56,7 +56,7 @@ class LSLSender:
     stream_name : str, default "ANT_NF"
         LSL stream name visible to subscribers.
     stream_type : str, default "NF"
-        LSL content type (arbitrary string; "NF" is ANT convention).
+        LSL content type (arbitrary string; "NF" is MNE-RT's convention).
     n_channels : int, default 8
         Maximum number of channels in the outlet.  If fewer modalities are
         active, unused channels are filled with ``0.0``.  You can leave
@@ -139,9 +139,8 @@ class LSLSender:
             return StreamInfo, StreamOutlet
         except ImportError as exc:
             raise ImportError(
-                "LSLSender requires mne_lsl or pylsl.\n"
-                "Install ANT with its standard dependencies:  pip install ANT\n"
-                "mne_lsl is a core dependency and should already be present."
+                "LSLSender requires mne_lsl or pylsl. mne_lsl is a dependency of "
+                "mne-rt; reinstall it alone with  pip install --force-reinstall --no-deps mne-lsl"
             ) from exc
 
     def _make_outlet(self, n_channels: int, labels: Optional[Sequence[str]] = None):

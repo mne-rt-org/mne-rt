@@ -87,7 +87,7 @@ from mne_rt.viz._pacing import LoadShedder
 
 # Package root — resolves correctly both in editable installs and installed wheels
 _PKG_DIR = Path(__file__).resolve().parent
-_REPO_ROOT = _PKG_DIR.parent.parent  # src/ant → src → repo root
+_REPO_ROOT = _PKG_DIR.parent.parent  # src/mne_rt → src → repo root
 # The modalities whose value comes from connection pairs (show_connectivity).
 _CONNECTIVITY_MODALITIES = frozenset(
     {
@@ -182,8 +182,8 @@ def _session_timing(stream) -> tuple:
     return local_clock, time.sleep
 
 
-# Name of the stream the mock player publishes; its annotations stream is
-# "<name>-annotations", with the same source_id.
+# Start of the name of the stream a mock player publishes; its annotations
+# stream is "<name>-annotations", with the same source_id.
 _MOCK_STREAM_NAME = "MNE-RT-mock"
 
 #: dsi2lsl inputs that are not scalp EEG: trigger, auxiliary and ear-reference channels.
@@ -871,7 +871,7 @@ class RTStream(ModalityMixin):
 
     See Also
     --------
-    ant.modalities.ModalityMixin : All supported NF feature methods.
+    mne_rt.modalities.ModalityMixin : All supported NF feature methods.
     mne_rt.viz.NFPlot : Scrolling real-time NF signal display.
     mne_rt.viz.RawPlot : Scrolling raw M/EEG channel viewer (bad-channel / bad-segment marking).
     mne_rt.viz.EpochPlot : Scrolling raw viewer with trigger/epoch overlays.
@@ -1197,18 +1197,29 @@ class RTStream(ModalityMixin):
         if self.montage is not None and Path(str(self.montage)).is_file():
             self.montage = read_dig_captrak(self.montage)
 
+        if mock_lsl and (stream_name is not None or stream_source_id is not None):
+            raise ValueError(
+                "stream_name and stream_source_id choose a live stream; with mock_lsl=True "
+                "the mock player's own stream is used, which has a name of its own."
+            )
         self.source_id = uuid.uuid4().hex
+        # Its own name, not only its own source_id: mne-lsl looks a stream up by
+        # each property in turn and stops at the first stream that has it, so
+        # another mock session's stream (same name) and this player's own
+        # annotations (same source_id) could each answer first and be dropped,
+        # leaving none found: two mock sessions at once, as parallel tests run.
+        mock_name = f"{_MOCK_STREAM_NAME}-{self.source_id[:8]}"
         if mock_lsl:
             self._mock_player = Player(
                 fname,
                 chunk_size=chunk_size,
                 n_repeat=n_repeat,
-                name=_MOCK_STREAM_NAME,
+                name=mock_name,
                 source_id=self.source_id,
             )
             self._mock_player.start()
             try:
-                _wait_until_visible(_MOCK_STREAM_NAME, self.source_id, timeout=3.0)
+                _wait_until_visible(mock_name, self.source_id, timeout=3.0)
             except BaseException:  # not left publishing on the network
                 self._stop_mock_player()
                 raise
@@ -1221,7 +1232,7 @@ class RTStream(ModalityMixin):
             # By name too: the player publishes the recording's annotations as
             # a second stream with the same source_id, and matching the source_id
             # alone connected to either one at random.
-            stream = Stream(bufsize=self.bufsize, name=_MOCK_STREAM_NAME, source_id=self.source_id)
+            stream = Stream(bufsize=self.bufsize, name=mock_name, source_id=self.source_id)
         else:
             # A live device with no identifier given: the one signal stream on
             # the network. Matching self.source_id here, as before, could only
@@ -3951,8 +3962,8 @@ class RTStream(ModalityMixin):
         ----------
         n_channels : int
             Number of EEG/MEG channels.  Must match the channel count
-            of the data passed to each subsequent :meth:`~ant.tools.ORICA.partial_fit`
-            or :meth:`~ant.tools.ORICA.fit_transform` call.
+            of the data passed to each subsequent :meth:`~mne_rt.tools.ORICA.partial_fit`
+            or :meth:`~mne_rt.tools.ORICA.fit_transform` call.
         learning_rate : float, default 0.1
             Step size for the online natural-gradient update of the
             unmixing matrix W.  Larger values adapt faster but may
@@ -3986,7 +3997,7 @@ class RTStream(ModalityMixin):
 
         See Also
         --------
-        ant.tools.ORICA : The underlying ORICA implementation.
+        mne_rt.tools.ORICA : The underlying ORICA implementation.
         RTStream.get_blink_template : Compute a blink spatial template
             to guide component identification.
 
@@ -4248,7 +4259,7 @@ class RTStream(ModalityMixin):
 
         See Also
         --------
-        ant.tools.ASRDenoiser : The underlying ASR implementation.
+        mne_rt.tools.ASRDenoiser : The underlying ASR implementation.
         RTStream.record_baseline : Records and stores the baseline segment.
 
         References

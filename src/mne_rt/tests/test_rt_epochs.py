@@ -120,6 +120,8 @@ def rec(monkeypatch):
         rt_epochs, "EpochsStream", lambda **kwargs: _FakeEpochsStream(recorder, **kwargs)
     )
     monkeypatch.setattr(rt_epochs, "PlayerLSL", _FakePlayer)
+    # The fake player publishes nothing to wait for.
+    monkeypatch.setattr("mne_rt.rt_stream._wait_until_visible", lambda *a, **k: None)
     return recorder
 
 
@@ -411,3 +413,8 @@ def test_a_new_run_starts_with_no_bad_epochs(rec):
     rec.epochs[0]._served = False
     rt.run(n_trials=1, poll_interval=0.0)
     assert rt.bad_epochs == []  # the marks were on the last run's epochs
+
+
+def test_a_mock_rtepochs_refuses_a_stream_name(rec):
+    with pytest.raises(ValueError, match="mock_lsl=True"):
+        _rt().connect_to_lsl(mock_lsl=True, fname="x.fif", stream_name="X")

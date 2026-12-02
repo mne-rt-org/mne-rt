@@ -23,14 +23,13 @@ from __future__ import annotations
 
 import csv
 import json
-import logging
 from pathlib import Path
 from typing import Optional, Union
 
 import mne
 import numpy as np
 
-logger = logging.getLogger(__name__)
+from mne_rt._logging import logger
 
 
 def save_as_bids(

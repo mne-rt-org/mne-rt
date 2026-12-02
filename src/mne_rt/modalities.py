@@ -197,7 +197,7 @@ class ModalityMixin:
       arrays, connectivity indices, …) that are passed as keyword arguments to
       the compute step.
     * **Compute** (``_<modality>(data, **prep_kwargs)``) — runs *every window*
-      inside a thread-pool worker.  Decorated with :func:`~ant.tools.timed` so
+      inside a thread-pool worker.  Decorated with :func:`~mne_rt.tools.timed` so
       it returns ``(value, elapsed_seconds)``.
 
     .. rubric:: Supported modalities (21 total)

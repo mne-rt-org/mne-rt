@@ -4,7 +4,7 @@ Real-time Maxwell filtering (SSS) with LSL streaming
 
 Signal Space Separation (SSS) is the gold-standard preprocessing step for
 MEG data, suppressing external interference while preserving brain signals.
-ANT's :class:`~mne_rt.tools.RTMaxwellFilter` pre-computes the SSS projection
+MNE-RT's :class:`~mne_rt.tools.RTMaxwellFilter` pre-computes the SSS projection
 operator once from sensor geometry and applies it as a single matrix multiply
 per incoming chunk — zero added latency, numerically equivalent to offline
 MNE processing.
@@ -86,7 +86,7 @@ sfreq       = raw.info["sfreq"]
 chunk_samps = round(sfreq)          # 1-second chunks
 n_ch        = len(raw.ch_names)
 
-STREAM_NAME = "ANT_RT_SSS_demo"
+STREAM_NAME = "MNE-RT_RT_SSS_demo"
 SOURCE_ID   = STREAM_NAME
 
 with tempfile.NamedTemporaryFile(suffix="_raw.fif", delete=False) as _f:

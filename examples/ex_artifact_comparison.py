@@ -103,7 +103,7 @@ print(f"ASR fitted  |  GEDAI fitted ({len(art_idx_g)} artifact components)")
 # We save the simulation to a FIF file, start a PlayerLSL, connect with
 # StreamLSL, and process every 1-second chunk through each corrector.
 
-STREAM_NAME = "ANT_ArtComp_demo"
+STREAM_NAME = "MNE-RT_ArtComp_demo"
 SOURCE_ID   = STREAM_NAME
 
 with tempfile.NamedTemporaryFile(suffix="_raw.fif", delete=False) as _f:

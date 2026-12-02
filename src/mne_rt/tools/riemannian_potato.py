@@ -58,7 +58,7 @@ class RiemannianPotatoDetector:
         Riemannian metric used for the potato.  ``"riemann"`` (affine-invariant)
         is the canonical choice; ``"logeuclid"`` is faster but less robust.
     verbose : bool | str | None, default None
-        Verbosity level.  See :func:`~ant._logging.set_log_level`.
+        Verbosity level.  See :func:`~mne_rt._logging.set_log_level`.
 
     Attributes
     ----------

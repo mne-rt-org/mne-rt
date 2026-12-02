@@ -72,9 +72,37 @@ Bug fixes
 - :meth:`~mne_rt.RTStream.connect_to_lsl` with ``mock_lsl=True`` (and so
   ``mne-rt demo``) connects about 2 s sooner: it waits until the mock stream
   can be found, about a second, rather than a fixed 3 s.
+- Two mock sessions at once (``mock_lsl=True`` in
+  :meth:`RTStream.connect_to_lsl <mne_rt.RTStream.connect_to_lsl>` or
+  :meth:`RTEpochs.connect_to_lsl <mne_rt.RTEpochs.connect_to_lsl>`, e.g. a demo
+  while another runs) could connect to each other's stream, or time out finding
+  their own: every mock stream had the same name. Each now has its own, and
+  ``RTEpochs`` waits until its mock stream can be found rather than a fixed
+  1.5 s. ``mne-rt demo-erp`` writes its recording to a file of its own, not one
+  fixed path.
+- :class:`~mne_rt.viz.TopomapPlot` draws its sensors as light dots ringed in the
+  background colour: MNE's black rings vanished on the dark end of a colour map.
+- :class:`~mne_rt.OSCSender`'s docs and error said ``python-osc`` comes with
+  MNE-RT; it is the ``osc`` extra, ``pip install "mne-rt[osc]"``.
+
+API changes
+^^^^^^^^^^^
+
+- MNE-RT logs through the ``"mne_rt"`` logger, with the prefix ``[mne-rt]``:
+  ``"ant"`` and ``[ANT]`` were left from the package's former name. Code that
+  configured ``logging.getLogger("ant")`` should use ``"mne_rt"``. The BIDS
+  export (:func:`~mne_rt.tools.save_as_bids`) logs through it too, as the rest
+  of the package does, rather than through the root logger.
+- ``mock_lsl=True`` together with ``stream_name`` or ``stream_source_id`` (in
+  either ``connect_to_lsl``) raises a ``ValueError``: the mock player's stream
+  has a name of its own, and the given one could reach another stream.
 
 Documentation
 ^^^^^^^^^^^^^
+
+- In the dark theme, the Cite section's APA and BibTeX tabs and the tables of
+  the front page, the tutorial and the protocols page take its colours, rather
+  than staying white or pale, with light-grey text barely readable on them.
 
 - **A version switcher.** The documentation is published for each version,
   as MNE's is: ``stable/`` (the latest release), ``dev/`` (``main``) and one

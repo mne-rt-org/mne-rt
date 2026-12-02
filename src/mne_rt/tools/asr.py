@@ -90,8 +90,8 @@ class ASRDenoiser:
 
     See Also
     --------
-    ant.tools.GEDAIDenoiser : GED-based spatial filter (requires forward model).
-    ant.tools.ORICA : Online recursive ICA for adaptive unmixing.
+    mne_rt.tools.GEDAIDenoiser : GED-based spatial filter (requires forward model).
+    mne_rt.tools.ORICA : Online recursive ICA for adaptive unmixing.
     mne_rt.RTStream.fit_asr : Fit from a live session baseline.
 
     References
