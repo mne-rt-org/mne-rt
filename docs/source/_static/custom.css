@@ -403,14 +403,6 @@ section#advancing-neurofeedback-in-tinnitus > h1 {
     .viz-hero-title    { font-size: 1.35rem; }
 }
 
-/* The funders' logos, side by side, under the acknowledgement. */
-.funder-logos {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2.5rem;
-  margin: 1rem 0 0.5rem;
-}
 
 /* sphinx-tabs (the Cite section's APA / BibTeX) keeps a white panel in the
    theme's dark mode: give it the theme's own surface and border colours. */
@@ -444,4 +436,73 @@ html[data-theme="dark"] .doc-table tbody tr:nth-child(even) {
 html[data-theme="dark"] .doc-table td {
   color: var(--pst-color-text-base) !important;
   border-color: var(--pst-color-border) !important;
+}
+
+/* The front page: a tagline, quick links and one card per area. */
+.home-tagline {
+  text-align: center;
+  font-size: 1.1rem;
+  max-width: 46rem;
+  margin: 0 auto 1rem;
+}
+.home-tagline a { white-space: nowrap; }
+.home-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 2rem;
+}
+.home-links a {
+  padding: 0.35rem 1rem;
+  border: 1px solid var(--pst-color-border);
+  border-radius: 999px;
+  text-decoration: none;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  margin-bottom: 2.5rem;
+}
+.home-card {
+  display: block;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--pst-color-border);
+  border-radius: 10px;
+  background: var(--pst-color-surface);
+  color: var(--pst-color-text-base) !important;
+  text-decoration: none !important;
+  transition: border-color 0.2s, transform 0.15s;
+}
+.home-card:hover {
+  border-color: var(--pst-color-primary);
+  transform: translateY(-2px);
+}
+.home-card-title {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 0.3rem;
+}
+.home-card-text {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--pst-color-text-muted);
+}
+.home-logos {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3rem;
+  margin: 2rem 0 0.5rem;
+}
+.home-logos img { height: 96px; width: auto; max-width: 100%; }
+.home-logos img.snf { height: 60px; }
+.home-credit { text-align: center; }
+@media (max-width: 800px) {
+  .home-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 520px) {
+  .home-grid { grid-template-columns: 1fr; }
 }

@@ -146,8 +146,8 @@ release = docs_version if docs_version != "dev" else f"{release}.dev0"
 
 html_theme_options = {
     "logo": {
-        "image_light": "_static/mne_rt_logo.svg",
-        "image_dark":  "_static/mne_rt_logo.svg",
+        "image_light": "_static/mne_rt_logo.png",
+        "image_dark":  "_static/mne_rt_logo_dark.png",
     },
     "github_url": "https://github.com/mne-rt-org/mne-rt",
     "switcher": {
