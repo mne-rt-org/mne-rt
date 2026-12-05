@@ -396,7 +396,7 @@ def test_brain_panel_fits_its_width(brain):
 def test_brain_atlas_that_fails_to_load_is_reported_not_raised(brain, monkeypatch):
     """Raised from the menu's Qt slot, it ended the session under PyQt6."""
 
-    def fail(parc):
+    def fail(parc, fs_dir=None):
         raise OSError("no lh.sphere")
 
     monkeypatch.setattr(bp_module._brain_parcels, "load_parcellation", fail)
@@ -408,3 +408,39 @@ def test_brain_atlas_that_fails_to_load_is_reported_not_raised(brain, monkeypatc
     with pytest.raises(OSError, match="lh.sphere"):  # from code, it raises
         brain.set_parcellation("aparc.a2009s")
     assert brain._parc_combo.currentText() == "None"
+
+
+@_viz_required
+@pytest.mark.slow  # fsaverage
+def test_brain_draws_the_fsaverage_of_its_subjects_dir(tmp_path, qt_app, monkeypatch):
+    """Surfaces and atlases from subjects_fs_dir: MNE's fsaverage was fetched
+    (about 700 MB the first time) and drawn whatever the directory held."""
+    from pathlib import Path
+
+    import mne
+    import pyvista as pv
+
+    from mne_rt.tools import tools
+
+    try:
+        real = Path(mne.datasets.fetch_fsaverage(verbose=False))
+    except Exception as exc:  # offline, or a failed download
+        pytest.skip(f"fsaverage unavailable: {exc}")
+    subjects = tmp_path / "subjects"
+    subjects.mkdir()
+    try:
+        (subjects / "fsaverage").symlink_to(real, target_is_directory=True)
+    except OSError:  # Windows without the right to make one
+        pytest.skip("symbolic links unavailable")
+
+    def no_fetch(*args, **kwargs):
+        raise AssertionError("fetched MNE's fsaverage")
+
+    monkeypatch.setattr(tools, "fetch_fsaverage", no_fetch)
+    pv.OFF_SCREEN = True
+    brain = BrainPlot(subjects_fs_dir=subjects, window_size=(300, 200))
+    try:
+        brain.set_parcellation("aparc")
+        assert brain.parcellation == "aparc"
+    finally:
+        brain.plotter.close()

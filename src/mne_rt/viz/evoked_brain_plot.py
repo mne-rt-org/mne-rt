@@ -61,8 +61,10 @@ class EvokedBrainPlot(BrainPlot):
     event_id : dict of str to int
         The conditions, as :class:`~mne_rt.RTEpochs` has them.
     subjects_fs_dir : path-like
-        The directory holding ``fsaverage``, drawn as for
-        :class:`~mne_rt.viz.BrainPlot`.
+        A FreeSurfer subjects directory: its ``fsaverage`` is drawn, as by
+        :class:`~mne_rt.viz.BrainPlot` (MNE's without one). With
+        ``subjects_dir=None``, it must also hold the inverse's subject, to morph
+        from.
     info : mne.Info | None
         Not needed; taken, as the other epoch viewers take it.
     baseline : tuple | None
