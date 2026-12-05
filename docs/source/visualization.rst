@@ -604,7 +604,7 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                </div>
                <div class="viz-feature-item">
                  <span class="viz-fi-icon">✓</span>
-                 <span class="viz-fi-text"><strong>Surface modes</strong> — inflated, pial, white, sphere</span>
+                 <span class="viz-fi-text"><strong>Surface modes</strong> — inflated, pial, white, sphere, flat, and an unfold slider from folded to inflated to flat</span>
                </div>
                <div class="viz-feature-item">
                  <span class="viz-fi-icon">✓</span>

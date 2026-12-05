@@ -273,6 +273,172 @@ def test_brain_parcellation_draws_borders_on_every_surface(brain):
     assert brain._parc_actor is None and brain._parc_combo.currentText() == "None"
 
 
+def _assert_drawn(brain, points):
+    """What the actor draws, once PyVista's filters have run again."""
+    import pyvista as pv
+
+    from mne_rt.viz._brain_parcels import vertex_normals
+
+    np.testing.assert_allclose(brain._mesh.points, points, atol=1e-4)
+    # BackgroundPlotter.render only queues a render; mapper.dataset is a stale copy.
+    brain._actor.mapper.Update()
+    drawn = pv.wrap(brain._actor.mapper.GetInput())
+    np.testing.assert_allclose(drawn.points, points, atol=1e-4)
+    shown = brain._shown_faces()
+    assert drawn.n_cells == len(shown)
+    # VTK weighs triangles differently: the normals agree in direction only.
+    used = np.unique(shown)
+    expected = vertex_normals(points, shown)[used]
+    assert np.mean(np.sum(drawn.point_data["Normals"][used] * expected, axis=1)) > 0.99
+
+
+def test_brain_unfold_goes_from_folded_to_inflated_to_flat(brain):
+    try:
+        brain.set_surface("pial")
+        pial = brain._points("pial")
+        _assert_drawn(brain, pial)
+        brain.set_surface("inflated")
+        inflated = brain._points("inflated")
+        _assert_drawn(brain, inflated)
+        assert brain.unfold == 1.0
+        camera = brain.plotter.camera_position
+
+        brain.set_unfold(0.25)
+        _assert_drawn(brain, 0.75 * pial + 0.25 * inflated)
+        assert brain.surf is None and brain.unfold == 0.25
+        assert brain._surf_combo.currentIndex() == -1
+        assert brain._surf_combo.placeholderText() == "pial → inflated"
+        assert brain._unfold_slider.value() == 25
+
+        brain._unfold_slider.setValue(100)
+        assert brain.surf == "inflated" and brain._surf_combo.currentText() == "inflated"
+        _assert_drawn(brain, inflated)
+
+        flat = brain._points("flat")
+        brain.set_unfold(1.5)
+        assert brain.surf is None and brain._surf_combo.placeholderText() == "inflated → flat"
+        _assert_drawn(brain, 0.5 * inflated + 0.5 * flat)
+        assert 0 < brain._flat_tri.sum() < len(brain._faces)
+        brain._unfold_slider.setValue(200)
+        assert brain.surf == "flat" and brain._surf_combo.currentText() == "flat"
+        _assert_drawn(brain, flat)
+        assert np.ptp(flat[np.unique(brain._shown_faces()), 2]) < 1e-6
+        pos, focal, up = (np.asarray(v) for v in brain.plotter.camera_position)
+        back = (pos - focal) / np.linalg.norm(pos - focal)
+        np.testing.assert_allclose(back, [0, 0, 1], atol=1e-6)
+        np.testing.assert_allclose(up / np.linalg.norm(up), [0, 1, 0], atol=1e-6)
+        brain.set_unfold(0.5)
+        assert len(brain._shown_faces()) == len(brain._faces)
+        for got, was in zip(brain.plotter.camera_position, camera):
+            np.testing.assert_allclose(got, was)
+
+        brain.set_surface("white")
+        white = brain._points("white")
+        assert brain._unfold_slider.value() == 0
+        brain.set_unfold(1.0)
+        brain.set_unfold(0.0)
+        assert brain.surf == "white"
+        _assert_drawn(brain, white)
+
+        brain.set_surface("flat")
+        brain.set_surface("sphere")
+        assert brain.unfold is None and not brain._unfold_slider.isEnabled()
+        assert len(brain._shown_faces()) == len(brain._faces)
+        brain.set_unfold(0.5)
+        assert brain.surf is None and brain._unfold_slider.isEnabled()
+        _assert_drawn(brain, 0.5 * white + 0.5 * inflated)
+
+        brain.set_unfold(1.99999)
+        assert brain.surf == "flat" and brain.unfold == 2.0
+
+        for bad in (-0.1, 2.5):
+            with pytest.raises(ValueError, match="unfold must be between 0 and 2"):
+                brain.set_unfold(bad)
+    finally:
+        brain.set_surface("pial")
+        brain.set_surface("inflated")
+    assert brain.surf == "inflated" and brain.unfold == 1.0
+
+
+@pytest.mark.parametrize("view", ["lateral_lh", "ventral", "dorsal upside down"])
+def test_brain_turns_to_face_the_flat_map_from_any_view(brain, view):
+    try:
+        brain._set_view(view.split()[0])
+        if view.endswith("upside down"):
+            pos, focal, _ = brain.plotter.camera_position
+            brain.plotter.camera_position = [pos, focal, (0.0, -1.0, 0.0)]
+        before = brain.plotter.camera_position
+        for unfold in np.linspace(1.0, 2.0, 11):
+            brain.set_unfold(unfold)
+            pos, focal, up = (np.asarray(v, float) for v in brain.plotter.camera_position)
+            back = (pos - focal) / np.linalg.norm(pos - focal)
+            assert np.isfinite(pos).all() and np.linalg.norm(up) > 0.5
+            assert abs(np.dot(up / np.linalg.norm(up), back)) < 1e-3
+        np.testing.assert_allclose(back, [0, 0, 1], atol=1e-6)
+        np.testing.assert_allclose(up / np.linalg.norm(up), [0, 1, 0], atol=1e-6)
+        brain.set_unfold(1.0)
+        for got, was in zip(brain.plotter.camera_position, before):
+            np.testing.assert_allclose(got, was, atol=1e-6)
+    finally:
+        brain.set_surface("inflated")
+
+
+def test_brain_keeps_a_view_chosen_while_flat(brain):
+    try:
+        brain.set_surface("flat")
+        brain._set_view("lateral_lh")
+        chosen = brain.plotter.camera_position
+        brain.set_unfold(0.8)
+        for got, was in zip(brain.plotter.camera_position, chosen):
+            np.testing.assert_allclose(got, was, atol=1e-6)
+    finally:
+        brain.set_surface("inflated")
+
+
+def test_brain_flat_map_draws_the_borders_it_keeps(brain):
+    try:
+        brain.set_parcellation("aparc")
+        brain.select_parcel("superiortemporal-lh")
+        n_all = brain._parc_actor.mapper.dataset.n_cells
+        brain.set_surface("flat")
+        kept = brain._flat_tri[brain._parc.seg_tri].all(axis=1)
+        assert brain._parc_actor.mapper.dataset.n_cells == kept.sum() < n_all
+        assert len(brain._roi_actors) == 1
+        actor = brain._parc_actor
+        brain.set_unfold(1.5)
+        assert brain._parc_actor is actor and len(brain._roi_actors) == 1
+        points, faces, normals, shown = brain._border_geometry()
+        expected = brain._parc.border_points(points, faces, normals=normals, segments=shown)
+        np.testing.assert_allclose(brain._parc_lines.points, expected, atol=1e-3)
+    finally:
+        brain.set_surface("inflated")
+        brain.set_parcellation(None)
+
+
+@_viz_required
+def test_brain_without_flat_patches_unfolds_to_inflated(monkeypatch, tmp_path, qt_app):
+    import pyvista as pv
+
+    monkeypatch.setattr(pv, "OFF_SCREEN", True)
+    monkeypatch.setattr(bp_module, "_has_flat_patch", lambda *args: False)
+    with pytest.raises(FileNotFoundError, match="no flat patches"):
+        BrainPlot(subjects_fs_dir=str(tmp_path), surf="flat")
+    try:
+        brain = BrainPlot(subjects_fs_dir=str(tmp_path), window_size=(300, 200))
+    except Exception as exc:
+        pytest.skip(f"BrainPlot construction unavailable: {exc}")
+    try:
+        assert brain._unfold_slider.maximum() == 100
+        items = [brain._surf_combo.itemText(i) for i in range(brain._surf_combo.count())]
+        assert "flat" not in items
+        with pytest.raises(FileNotFoundError, match="no flat patches"):
+            brain.set_unfold(1.5)
+        with pytest.raises(FileNotFoundError, match="no flat patches"):
+            brain.set_surface("flat")
+    finally:
+        brain.plotter.close()
+
+
 def test_brain_parcellation_checks_its_arguments(brain):
     with pytest.raises(ValueError, match="parc must be one of"):
         brain.set_parcellation("Desikan")

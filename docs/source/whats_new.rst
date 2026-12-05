@@ -13,6 +13,16 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.BrainPlot` and :class:`~mne_rt.viz.EvokedBrainPlot` have
+  an Unfold slider, under Surface: from the folded cortex (pial, or white once
+  chosen) to the inflated one and on to a flat map, through every stage
+  between, so that what is seen inflated or flat can be found in the folds.
+  Towards the flat map the view turns to face it, and turns back below
+  inflated. ``"flat"`` is also a surface of its own, in the menu, on the ``f``
+  key, and for ``--surf`` and ``brain_surf``; it needs fsaverage's flat patches,
+  which MNE's fsaverage and the sample dataset's have.
+  :meth:`~mne_rt.viz.BrainPlot.set_unfold` sets the slider from code. A surface
+  switch moves the cortex rather than drawing it again.
 - **The live viewers share one look.** :class:`~mne_rt.viz.RawPlot`,
   :class:`~mne_rt.viz.EpochPlot` and :class:`~mne_rt.viz.NFPlot` take the
   connectivity viewer's: left and bottom spines, brighter tick labels and axis
@@ -94,6 +104,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- ``mne-rt run --surf`` was ignored: the brain view always opened on the
+  inflated surface. ``--surf flat`` without flat patches is refused before the
+  session starts, not once the brain view opens after the baseline.
 - :class:`~mne_rt.viz.ConnectivityPlot` draws its circle of ROIs with
   MNE-Connectivity 1.0, which renamed ``plot_connectivity_circle`` to
   ``plot_circle_connectivity`` and made it take a
@@ -130,6 +143,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :attr:`BrainPlot.surf <mne_rt.viz.BrainPlot.surf>` is ``None`` while the
+  cortex is part unfolded (see :meth:`~mne_rt.viz.BrainPlot.set_unfold`).
 - MNE-RT logs through the ``"mne_rt"`` logger, with the prefix ``[mne-rt]``:
   ``"ant"`` and ``[ANT]`` were left from the package's former name. Code that
   configured ``logging.getLogger("ant")`` should use ``"mne_rt"``. The BIDS

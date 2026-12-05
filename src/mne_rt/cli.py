@@ -218,7 +218,7 @@ def _add_demo_parser(sub):
     )
     p.add_argument(
         "--surf",
-        choices=["inflated", "pial", "white", "sphere"],
+        choices=["inflated", "pial", "white", "sphere", "flat"],
         default="inflated",
         help="Cortical surface geometry for brain display (default: inflated).",
     )
@@ -650,7 +650,7 @@ def _add_run_parser(sub):
     )
     p.add_argument(
         "--surf",
-        choices=["inflated", "pial", "white", "sphere"],
+        choices=["inflated", "pial", "white", "sphere", "flat"],
         default="inflated",
         help="Brain surface geometry (default: inflated).",
     )
@@ -935,6 +935,7 @@ def _cmd_demo(args) -> None:
     do_save = not getattr(args, "no_save", True)
     if show_brain:
         print(f"Brain activation: using {subjects_fs_dir}")
+    _check_flat_surf(getattr(args, "surf", "inflated"), subjects_fs_dir, show_brain)
 
     protocol = _build_protocol_from_args(args)
 
@@ -962,7 +963,7 @@ def _cmd_demo(args) -> None:
         show_raw_signal=not args.no_raw,
         show_topo=show_topo,
         show_brain_activation=show_brain,
-        brain_surf=getattr(args, "surf", "pial"),
+        brain_surf=getattr(args, "surf", "inflated"),
         save_raw=do_save,
         protocol=protocol,
         verbose=args.verbose,
@@ -1309,6 +1310,20 @@ def _cmd_baseline(args) -> None:
     print(f"Baseline complete.  Data saved to: {nf.subject_dir}")
 
 
+def _check_flat_surf(surf: str, subjects_fs_dir, show_brain: bool) -> None:
+    """Refuse ``--surf flat`` without flat patches before the session starts."""
+    if not show_brain or surf != "flat":
+        return
+    from mne_rt.tools.tools import _has_flat_patch
+
+    if not _has_flat_patch(subjects_fs_dir):
+        where = subjects_fs_dir or "MNE's fsaverage"
+        raise SystemExit(
+            f"--surf flat: the fsaverage in {where} has no flat patches "
+            "(lh.cortex.patch.flat, rh.cortex.patch.flat); choose another surface."
+        )
+
+
 def _cmd_run(args) -> None:
     """Run a real-time M/EEG session."""
     import sys
@@ -1340,6 +1355,7 @@ def _cmd_run(args) -> None:
         _sys.exit(1)
 
     artifact_correction = args.artifact_correction or False
+    _check_flat_surf(args.surf, getattr(args, "subjects_fs_dir", None), args.brain)
 
     nf = RTStream(
         subject_id=args.subject,
@@ -1487,6 +1503,7 @@ def _cmd_run(args) -> None:
             show_raw_signal=not args.no_raw,
             show_topo=args.topomap,
             show_brain_activation=args.brain,
+            brain_surf=args.surf,
             show_connectivity=args.connectivity,
             osc_sender=osc_sender,
             lsl_sender=lsl_sender,

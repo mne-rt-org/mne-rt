@@ -37,7 +37,12 @@ except ImportError:
 
 from mne_rt._logging import logger, verbose
 from mne_rt.tools import setup_surface
-from mne_rt.tools.tools import _fsaverage_dir
+from mne_rt.tools.tools import (
+    _flat_points,
+    _fsaverage_dir,
+    _has_flat_patch,
+    _surface_points,
+)
 from mne_rt.viz import _brain_parcels, _panel, _theme
 from mne_rt.viz._brain_data import N_ICO5, to_display  # noqa: F401
 from mne_rt.viz._layout import _headless, fit_size, keep_geometry, restore_geometry
@@ -47,7 +52,10 @@ from mne_rt.viz._smoothing import check_smoothing, ema_step
 
 _CMAPS = ["hot", "plasma", "viridis", "Reds", "YlOrRd", "RdBu_r"]
 
-_SURFACES = ["inflated", "pial", "white", "sphere"]
+_SURFACES = ["inflated", "pial", "white", "sphere", "flat"]
+_UNFOLD = {"pial": 0.0, "white": 0.0, "inflated": 1.0, "flat": 2.0}
+# A flat-map triangle stretched more than this spans one of the patch's cuts.
+_MAX_STRETCH = 3.0
 
 # Display modes: label shown in the scalar bar title
 _DISPLAY_MODES = [
@@ -113,6 +121,13 @@ def _qt_hint() -> str:
     return "" if _has_qt() else ", and a Qt binding:  pip install 'mne-rt[pyqt6]'"
 
 
+def _same_camera(a, b) -> bool:
+    """Whether two camera positions are equal, to rounding."""
+    return all(
+        np.allclose(np.asarray(u, float), np.asarray(v, float), atol=1e-6) for u, v in zip(a, b)
+    )
+
+
 def _brighter(rgb: np.ndarray) -> np.ndarray:
     """An atlas colour lifted towards white, to read on the dark background."""
     return 0.55 * np.asarray(rgb, dtype=float) + 0.45
@@ -147,8 +162,13 @@ class BrainPlot:
         Initial ``(min, max)`` colour-map range for the activity overlay.
     hemi_distance : float, default 20.0
         Gap in mm between the medial walls of the two hemispheres.
-    surf : {"inflated", "pial", "white", "sphere"}, default "inflated"
-        Initial cortical surface geometry to display.
+    surf : {"inflated", "pial", "white", "sphere", "flat"}, default "inflated"
+        Initial cortical surface geometry to display. ``"flat"`` needs
+        fsaverage's flat patches, ``?h.cortex.patch.flat``, which MNE's
+        fsaverage and the sample dataset's have.
+
+        .. versionchanged:: 1.4.0
+           ``"flat"`` added.
     cmap : str, default "hot"
         Initial colour map name.  Must be one of
         ``["hot", "plasma", "viridis", "Reds", "YlOrRd", "RdBu_r"]``.
@@ -189,7 +209,7 @@ class BrainPlot:
     # The window's title, and the name its position is remembered under.
     _TITLE = "MNE-RT — Brain Activation"
     _GEOMETRY_KEY = "BrainPlot"
-    _KEYS_HINT = "Keys: 1-5 views · i/p/w/h surface · s screenshot · r reset"
+    _KEYS_HINT = "Keys: 1-5 views · i/p/w/h/f surface · s screenshot · r reset"
 
     def __init__(
         self,
@@ -223,7 +243,20 @@ class BrainPlot:
         self._fs_dir = _fsaverage_dir(subjects_fs_dir)
         self._clim = list(clim)
         self._hemi_distance = hemi_distance
-        self._surf = surf
+        self._flat_ok = _has_flat_patch(self._fs_dir.parent)
+        if surf == "flat" and not self._flat_ok:
+            raise FileNotFoundError(f"fsaverage in {self._fs_dir} has no flat patches.")
+        start = "inflated" if surf == "flat" else surf
+        self._surf: Optional[str] = start
+        self._folded = "white" if surf == "white" else "pial"
+        self._unfold: Optional[float] = _UNFOLD.get(start)
+        self._surf_points: dict[str, np.ndarray] = {}
+        self._flat_tri: Optional[np.ndarray] = None
+        self._flat_frame = (np.zeros(3), 1.0, 1.0)
+        self._flat_shown = False
+        self._camera_3d = None
+        self._camera_set = None
+        self._syncing = False
         self._opacity = opacity
         self._threshold = float(threshold)
         self._cmap_idx = _CMAPS.index(cmap)
@@ -245,6 +278,7 @@ class BrainPlot:
         self._parc: Optional[_brain_parcels.Parcellation] = None
         self._parc_cache: dict[str, _brain_parcels.Parcellation] = {}
         self._parc_actor = None
+        self._parc_lines = None
         self._roi_actors: list = []  # the selected parcels' outlines
         self._selected: list[int] = []
         self._extract_mode = "mean"
@@ -252,8 +286,10 @@ class BrainPlot:
         self._trace_curves: dict = {}
         self._trace_plot = None
 
-        logger.info("Loading %s surface …", surf)
-        self._load_surface(surf)
+        logger.info("Loading %s surface …", start)
+        self._load_surface(start)
+        for other in self._surfaces():
+            self._points(other)
 
         self._plotter = self._build_plotter(
             window_size, remember=tuple(window_size) == (1600, 1000)
@@ -261,6 +297,8 @@ class BrainPlot:
         self._add_key_bindings()
         self._add_overlays()
         self._add_picking()
+        if surf == "flat":
+            self.set_surface("flat")
         logger.info("BrainPlot ready.")
 
     # Surface management
@@ -283,6 +321,165 @@ class BrainPlot:
         grey = _SULC_GREYS[0] + (_SULC_GREYS[1] - _SULC_GREYS[0]) * (1.0 - t)
         self._base_rgb = np.repeat(grey[:, np.newaxis], 3, axis=1)
         self._mesh["rgb"] = (self._base_rgb * 255).astype(np.uint8)
+        self._faces = self._mesh.faces.reshape(-1, 4)[:, 1:]
+        self._surf_points[surf] = np.array(self._mesh.points)
+
+    def _surfaces(self) -> list[str]:
+        """The surfaces this fsaverage has."""
+        return [x for x in _SURFACES if x != "flat" or self._flat_ok]
+
+    def _points(self, surf: str) -> np.ndarray:
+        """``surf``'s vertices, placed as the display places them; read once."""
+        if surf not in self._surf_points:
+            if surf == "flat":
+                self._surf_points[surf] = self._load_flat()
+            else:
+                self._surf_points[surf] = _surface_points(
+                    self._fs_dir.parent, surf, hemi_distance=self._hemi_distance, grade=5
+                )
+        return self._surf_points[surf]
+
+    def _load_flat(self) -> np.ndarray:
+        """The flat map's vertices; sets the triangles it keeps and its frame."""
+        flat, in_patch = _flat_points(
+            self._fs_dir.parent, hemi_distance=self._hemi_distance, grade=5
+        )
+        faces = self._faces
+
+        def longest_edge(points):
+            p = points[faces]
+            return np.linalg.norm(p - p[:, [1, 2, 0]], axis=2).max(axis=1)
+
+        p0, p1, p2 = (flat[faces[:, k]] for k in range(3))
+        facing = np.cross(p1 - p0, p2 - p0)[:, 2] > 0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            stretch = longest_edge(flat) / longest_edge(self._points("inflated"))
+        self._flat_tri = in_patch[faces].all(axis=1) & facing & (stretch <= _MAX_STRETCH)
+        kept = flat[np.unique(faces[self._flat_tri])]
+        lo, hi = kept.min(axis=0), kept.max(axis=0)
+        self._flat_frame = ((lo + hi) / 2, (hi - lo)[0] / 2, (hi - lo)[1] / 2)
+        return flat
+
+    def _shown_faces(self) -> np.ndarray:
+        return self._faces[self._flat_tri] if self._flat_shown else self._faces
+
+    def _show_points(self, points: np.ndarray, flat: bool = False) -> None:
+        """Move the cortex to ``points``, keeping the actor and its colours."""
+        from vtkmodules.util.numpy_support import numpy_to_vtkIdTypeArray
+        from vtkmodules.vtkCommonDataModel import vtkCellArray
+
+        # PyVista >= 0.45 recomputes the normals in its filters; 0.44 drew them
+        # as computed once, so they are written here.
+        mapper = self._actor.mapper
+        algo = mapper.GetInputAlgorithm() if mapper.GetNumberOfInputConnections(0) else None
+        meshes = [self._mesh]
+        drawn = None
+        if algo is None or not algo.GetNumberOfInputPorts():
+            drawn = mapper.GetInput()
+            if drawn is not None and drawn is not self._mesh:
+                meshes.append(drawn)
+        redraw = flat != self._flat_shown
+        if redraw:
+            self._flat_shown = flat
+            ids = np.ascontiguousarray(self._shown_faces(), dtype=np.int64).ravel()
+            for mesh in meshes:
+                cells = vtkCellArray()
+                cells.SetData(3, numpy_to_vtkIdTypeArray(ids, deep=True))
+                mesh.SetPolys(cells)
+        self._mesh.points = points
+        if drawn is not None:
+            # pv.wrap makes a new object over the same arrays: write in place.
+            drawn = pv.wrap(drawn)
+            if drawn is not self._mesh:
+                drawn.points[:] = points
+                drawn.GetPoints().Modified()
+            if "Normals" in drawn.point_data:
+                normals = _brain_parcels.vertex_normals(points, self._shown_faces())
+                drawn.point_data["Normals"][:] = normals
+                drawn.GetPointData().GetNormals().Modified()
+        for mesh in meshes:
+            mesh.Modified()
+        if redraw:
+            self._draw_parcels()
+        else:
+            self._move_parcels()
+
+    def _turn_camera(self, t: float) -> None:
+        """From the 3-D view (``t = 0``) to facing the flat map (``t = 1``).
+
+        A view the user chose meanwhile is kept, and turned from.
+        """
+        from scipy.spatial.transform import Rotation, Slerp
+
+        current = self._plotter.camera_position
+        moved = self._camera_set is not None and not _same_camera(current, self._camera_set)
+        if t <= 0:
+            if self._camera_3d is not None and not moved:
+                self._plotter.camera_position = self._camera_3d
+            self._camera_3d = self._camera_set = None
+            return
+        if self._camera_3d is None or moved:
+            self._camera_3d = current
+        pos0, focal0, up0 = (np.asarray(v, dtype=float) for v in self._camera_3d)
+        s = t * t * (3.0 - 2.0 * t)
+        # One rotation: blending the vectors passes through zero from some views.
+        dist0 = np.linalg.norm(pos0 - focal0)
+        back = (pos0 - focal0) / dist0
+        right = np.cross(up0, back)
+        if np.linalg.norm(right) < 1e-9:
+            right = np.cross([0.0, 0.0, 1.0] if abs(back[2]) < 0.9 else [0.0, 1.0, 0.0], back)
+        right /= np.linalg.norm(right)
+        frame0 = np.column_stack([right, np.cross(back, right), back])
+        frame = Slerp([0.0, 1.0], Rotation.from_matrix([frame0, np.eye(3)]))([s]).as_matrix()[0]
+        centre, half_w, half_h = self._flat_frame
+        width, height = self._plotter.window_size
+        half = 1.08 * max(half_h, half_w * height / max(width, 1))
+        dist_flat = half / np.tan(np.radians(self._plotter.camera.view_angle / 2))
+        focal = (1 - s) * focal0 + s * centre
+        dist = (1 - s) * dist0 + s * dist_flat
+        self._plotter.camera_position = [
+            tuple(focal + dist * frame[:, 2]),
+            tuple(focal),
+            tuple(frame[:, 1]),
+        ]
+        self._camera_set = self._plotter.camera_position
+
+    def _apply_unfold(self, unfold: float) -> None:
+        """Show the cortex ``unfold`` along folded, inflated, flat."""
+        ends = (self._folded, "inflated", "flat")
+        i = min(int(unfold), 1)
+        frac = unfold - i
+        points = self._points(ends[i])
+        if frac > 0:
+            points = (1.0 - frac) * points + frac * self._points(ends[i + 1])
+        self._show_points(points, flat=unfold > 1)
+        self._turn_camera(max(0.0, unfold - 1.0))
+        self._unfold = unfold
+        self._surf = {0.0: self._folded, 1.0: "inflated", 2.0: "flat"}.get(unfold)
+        self._sync_surface_controls()
+        self._plotter.render()
+
+    def _sync_surface_controls(self) -> None:
+        """The surface menu and unfold slider, as the surface shown."""
+        combo = getattr(self, "_surf_combo", None)
+        if combo is not None:
+            combo.blockSignals(True)
+            if self._surf is None:
+                between = f"{self._folded} → inflated" if self._unfold < 1 else "inflated → flat"
+                combo.setPlaceholderText(between)
+                combo.setCurrentIndex(-1)
+            else:
+                combo.setCurrentText(self._surf)
+            combo.blockSignals(False)
+        slider = getattr(self, "_unfold_slider", None)
+        if slider is not None:
+            slider.setEnabled(self._unfold is not None)
+            if self._unfold is not None:
+                self._syncing = True
+                try:
+                    slider.setValue(int(round(self._unfold * 100)))
+                finally:
+                    self._syncing = False
 
     # Plotter construction
 
@@ -428,10 +625,23 @@ class BrainPlot:
         # View
         lay = _panel.group(root, "View")
         self._surf_combo = QComboBox(panel)
-        self._surf_combo.addItems(_SURFACES)
+        self._surf_combo.addItems(self._surfaces())
         self._surf_combo.setCurrentText(self._surf)
         self._surf_combo.currentTextChanged.connect(self.set_surface)
         labelled(lay, "Surface", self._surf_combo)
+        self._unfold_slider = slider(
+            lay,
+            "Unfold",
+            self._unfold or 0.0,
+            lambda u: None if self._syncing else self.set_unfold(u),
+        )
+        if self._flat_ok:
+            self._unfold_slider.setMaximum(200)
+        self._unfold_slider.setToolTip(
+            "From the folded surface (pial, or white once chosen) to the inflated one"
+            + (", then flat" if self._flat_ok else "")
+        )
+        self._unfold_slider.setEnabled(self._unfold is not None)
 
         r, rl = _panel.row(panel, spacing=3)
         r.setStyleSheet("QPushButton { padding: 2px 0px; min-width: 0px; }")
@@ -600,7 +810,8 @@ class BrainPlot:
             box.setMinimumWidth(60)
 
         root.addStretch()
-        root.addWidget(hint(self._KEYS_HINT))
+        keys = self._KEYS_HINT if self._flat_ok else self._KEYS_HINT.replace("/f ", " ")
+        root.addWidget(hint(keys))
         self._show_band_status()
 
         scroll = QScrollArea()
@@ -680,6 +891,8 @@ class BrainPlot:
         p.add_key_event("p", lambda: self.set_surface("pial"))
         p.add_key_event("w", lambda: self.set_surface("white"))
         p.add_key_event("h", lambda: self.set_surface("sphere"))
+        if self._flat_ok:
+            p.add_key_event("f", lambda: self.set_surface("flat"))
 
     def _add_overlays(self) -> None:
         # Both are vtkCornerAnnotations, whose text is set per corner: SetInput,
@@ -725,16 +938,6 @@ class BrainPlot:
         v = _VIEW_PRESETS[preset]
         self._plotter.camera_position = [v["position"], v["focal"], v["up"]]
         self._plotter.render()
-
-    def _rebuild_actors(self) -> None:
-        """Remove and re-add the cortex actor after a surface swap."""
-        p = self._plotter
-        p.remove_actor(self._actor)
-        self._remove_parc_actors()
-        self._add_cortex_actor(p)
-        self._draw_parcels()  # on the new surface: a parcel stays where it was on the old
-
-        p.render()
 
     # Parcels
 
@@ -912,38 +1115,65 @@ class BrainPlot:
         self._parc_history.append((time.monotonic(), frame))
         self._draw_traces()
 
+    def _border_geometry(self):
+        """Points, all triangles, normals, and on a flat map the segments kept."""
+        points = np.asarray(self._mesh.points)
+        normals = _brain_parcels.vertex_normals(points, self._shown_faces())
+        shown = None
+        if self._flat_shown:
+            shown = np.flatnonzero(self._flat_tri[self._parc.seg_tri].all(axis=1))
+        return points, self._faces, normals, shown
+
+    def _outline_points(self, parcels, lift, geometry) -> np.ndarray:
+        """The segments along ``parcels``' edges, ``lift`` mm off the cortex."""
+        points, faces, normals, shown = geometry
+        seg = np.flatnonzero(np.isin(self._parc.seg_parcels, parcels).any(axis=1))
+        if shown is not None:
+            seg = np.intersect1d(seg, shown)
+        return self._parc.border_points(points, faces, lift, segments=seg, normals=normals)
+
     def _draw_parcels(self) -> None:
         """The atlas's borders, and the selected parcels' outlines, on the cortex."""
         self._remove_parc_actors()
         if self._parc is None:
             return
-        faces = self._mesh.faces.reshape(-1, 4)[:, 1:]
-        points = np.asarray(self._mesh.points)
-        normals = _brain_parcels.vertex_normals(points, faces)  # once, for every line
-        ends = self._parc.border_points(points, faces, normals=normals)
+        geometry = self._border_geometry()
+        points, faces, normals, shown = geometry
+        ends = self._parc.border_points(points, faces, normals=normals, segments=shown)
         # Fainter while parcels are followed: their outlines are what matters then.
         opacity = 0.4 if self._selected else 0.7
-        self._parc_actor = self._add_lines(ends, color="white", width=1.5, opacity=opacity)
-        if not self._selected:
-            return
+        self._parc_actor, self._parc_lines = self._add_lines(
+            ends, color="white", width=1.5, opacity=opacity
+        )
+        self._draw_outlines(geometry)
 
-        def outline(parcels, lift: float) -> np.ndarray:
-            """The segments along ``parcels``' edges, ``lift`` mm off the cortex."""
-            seg = np.flatnonzero(np.isin(self._parc.seg_parcels, parcels).any(axis=1))
-            return self._parc.border_points(points, faces, lift, segments=seg, normals=normals)
-
+    def _draw_outlines(self, geometry) -> None:
         # As tubes, which shading rims in dark, so that the atlas colour reads
         # over any colour map: precentral's violet vanished on viridis as a flat
         # line, and a dark casing under it, flat too, cut it into dashes.
         for k, i in enumerate(self._selected):
-            self._roi_actors.append(
-                self._add_lines(
-                    outline([i], 0.6 + 0.05 * k),
-                    color=_brighter(self._parc.colors[i]),
-                    width=5.0,
-                    join=True,
-                )
+            actor, _ = self._add_lines(
+                self._outline_points([i], 0.6 + 0.05 * k, geometry),
+                color=_brighter(self._parc.colors[i]),
+                width=5.0,
+                join=True,
             )
+            self._roi_actors.append(actor)
+
+    def _move_parcels(self) -> None:
+        """Move the atlas borders in place; re-adding them made the slider stutter."""
+        if self._parc is None or self._parc_lines is None:
+            self._draw_parcels()
+            return
+        geometry = self._border_geometry()
+        points, faces, normals, shown = geometry
+        ends = self._parc.border_points(points, faces, normals=normals, segments=shown)
+        self._parc_lines.points = np.asarray(ends, dtype=np.float32)
+        self._parc_lines.Modified()
+        for actor in self._roi_actors:
+            self._plotter.remove_actor(actor)
+        self._roi_actors = []
+        self._draw_outlines(geometry)
 
     def _add_lines(self, ends, color, width=1.5, opacity=1.0, join=False):
         """Line segments from row ``2 i`` to ``2 i + 1`` of ``ends``, drawn over the cortex.
@@ -973,7 +1203,7 @@ class BrainPlot:
         mapper = actor.GetMapper()
         mapper.SetResolveCoincidentTopologyToPolygonOffset()
         mapper.SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -4.0)
-        return actor
+        return actor, lines
 
     def _pixel_ratio(self) -> float:
         """Device pixels per logical one: VTK's line widths are in device pixels,
@@ -988,6 +1218,7 @@ class BrainPlot:
         if self._parc_actor is not None:
             self._plotter.remove_actor(self._parc_actor)
             self._parc_actor = None
+            self._parc_lines = None
         for actor in self._roi_actors:
             self._plotter.remove_actor(actor)
         self._roi_actors = []
@@ -1173,34 +1404,90 @@ class BrainPlot:
 
     # Public interface
 
-    def set_surface(self, surf: str) -> None:
+    @verbose
+    def set_surface(self, surf: str, verbose=None) -> None:
         """Switch the cortical surface geometry.
 
         Parameters
         ----------
-        surf : {"inflated", "pial", "white", "sphere"}
-            Target surface geometry.
+        surf : {"inflated", "pial", "white", "sphere", "flat"}
+            Target surface geometry. ``"pial"`` and ``"white"`` also become the
+            folded end of :meth:`set_unfold`. ``"flat"`` turns the view to face
+            the flat map; another surface turns it back.
+
+            .. versionchanged:: 1.4.0
+               ``"flat"`` added.
+        verbose : bool | str | None
+            Verbosity level.
+
+            .. versionadded:: 1.4.0
         """
         if surf not in _SURFACES:
             raise ValueError(f"surf {surf!r} not recognised.  Choose from {_SURFACES}.")
-        combo = getattr(self, "_surf_combo", None)
-        if combo is not None and combo.currentText() != surf:  # set by a key or from code
-            combo.blockSignals(True)
-            combo.setCurrentText(surf)
-            combo.blockSignals(False)
+        if surf == "flat" and not self._flat_ok:
+            raise FileNotFoundError(f"fsaverage in {self._fs_dir} has no flat patches.")
+        if surf in ("pial", "white"):
+            self._folded = surf
         if surf == self._surf:
+            self._sync_surface_controls()
             return
+        logger.info("Switching surface: %s → %s", self._surf or "a blend", surf)
+        if surf != "sphere":
+            self._apply_unfold(_UNFOLD[surf])
+            return
+        self._show_points(self._points("sphere"))
+        self._turn_camera(0.0)
+        self._surf, self._unfold = "sphere", None
+        self._sync_surface_controls()
+        self._plotter.render()
 
-        logger.info("Switching surface: %s → %s", self._surf, surf)
-        saved_scalars = self._scalars_full.copy()
-        self._surf = surf
-        self._load_surface(surf)
+    @verbose
+    def set_unfold(self, unfold: float, verbose=None) -> None:
+        """Unfold the cortex: from folded, to inflated, to flat.
 
-        if len(saved_scalars) == len(self._scalars_full):
-            self._scalars_full[:] = saved_scalars
+        Parameters
+        ----------
+        unfold : float
+            ``0`` shows the folded surface (``"pial"``, or ``"white"`` once
+            chosen with :meth:`set_surface`), ``1`` the inflated one and ``2``
+            the flat map; a value between moves each vertex that far from one
+            to the next, so that ``0.5`` is half inflated. Past ``1``, the view
+            turns to face the flat map, which leaves out the medial wall; below
+            it again, the view comes back. The View panel's Unfold slider sets
+            it.
+        verbose : bool | str | None
+            Verbosity level.
 
-        self._rebuild_actors()
-        logger.info("Surface changed to %r.", surf)
+        Notes
+        -----
+        Values past ``1`` need fsaverage's flat patches,
+        ``?h.cortex.patch.flat``, which MNE's fsaverage and the sample
+        dataset's have.
+
+        .. versionadded:: 1.4.0
+        """
+        unfold = float(unfold)
+        top = 2.0 if self._flat_ok else 1.0
+        if not 0.0 <= unfold <= 2.0:
+            raise ValueError(f"unfold must be between 0 and 2, got {unfold}")
+        if unfold > top:
+            raise FileNotFoundError(
+                f"fsaverage in {self._fs_dir} has no flat patches: unfold goes to 1."
+            )
+        if abs(unfold - round(unfold)) < 1e-4:
+            unfold = float(round(unfold))
+        if self._unfold is not None and abs(unfold - self._unfold) < 1e-4:
+            return
+        self._apply_unfold(unfold)
+
+    @property
+    def unfold(self) -> Optional[float]:
+        """How far the cortex is unfolded (see :meth:`set_unfold`); ``None`` on
+        the sphere.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._unfold
 
     def update_from_arrays(
         self,
@@ -1398,6 +1685,10 @@ class BrainPlot:
         return self._plotter
 
     @property
-    def surf(self) -> str:
-        """Currently displayed surface geometry name."""
+    def surf(self) -> Optional[str]:
+        """Currently displayed surface geometry name.
+
+        .. versionchanged:: 1.4.0
+           ``None`` while the cortex is part unfolded (see :meth:`set_unfold`).
+        """
         return self._surf
