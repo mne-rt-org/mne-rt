@@ -97,7 +97,7 @@ Options:
        or ``SUBJECTS_DIR`` if not given)
    * - ``--surf``
      - inflated
-     - Brain surface geometry (``inflated``, ``pial``, or ``white``)
+     - Brain surface geometry (``inflated``, ``pial``, ``white``, ``sphere`` or ``flat``)
    * - ``--smoothing``
      - 0.25
      - EMA smoothing factor applied to each feature value (``1.0`` = no smoothing,
@@ -430,7 +430,7 @@ Options (inherits all ``baseline`` flags above, plus):
        ``--event-id left=1 right=2``
    * - ``--surf``
      - inflated
-     - Brain surface geometry
+     - Brain surface geometry (``inflated``, ``pial``, ``white``, ``sphere`` or ``flat``)
    * - ``--osc-host``
      - —
      - Enable OSC output; target hostname (e.g. ``127.0.0.1``)

@@ -1194,6 +1194,76 @@ def _fsaverage_dir(subjects_dir=None) -> Path:
     return Path(fetch_fsaverage(verbose=False))
 
 
+def _centre_hemi(verts: np.ndarray, hemi: str, hemi_distance: float) -> np.ndarray:
+    """Move a hemisphere, in place, so its medial wall sits at ±hemi_distance/2."""
+    if hemi == "lh":
+        verts[:, 0] -= verts[:, 0].max() + hemi_distance / 2
+    else:
+        verts[:, 0] -= verts[:, 0].min() - hemi_distance / 2
+    return verts
+
+
+def _surface_points(subjects_dir, surf: str, hemi_distance=20.0, grade=None) -> np.ndarray:
+    """Both hemispheres' vertices only, placed as :func:`setup_surface` places them."""
+    if surf == "flat":
+        return _flat_points(subjects_dir, hemi_distance, grade)[0]
+    fs_dir = _fsaverage_dir(subjects_dir)
+    points = []
+    for hemi in ("lh", "rh"):
+        verts, _ = read_surface(fs_dir / "surf" / f"{hemi}.{surf}")
+        if grade is not None:
+            from mne.surface import _get_ico_surface
+
+            verts = verts[: _get_ico_surface(grade)["tris"].max() + 1]
+        points.append(_centre_hemi(verts, hemi, hemi_distance))
+    return np.vstack(points)
+
+
+def _has_flat_patch(subjects_dir=None) -> bool:
+    """Whether fsaverage has the flat patches, ``?h.cortex.patch.flat``."""
+    fs_dir = _fsaverage_dir(subjects_dir)
+    return all((fs_dir / "surf" / f"{h}.cortex.patch.flat").is_file() for h in ("lh", "rh"))
+
+
+def _flat_points(subjects_dir, hemi_distance=20.0, grade=None):
+    """fsaverage's flat patches, placed as :func:`setup_surface` places a surface.
+
+    Returns
+    -------
+    points : ndarray, shape (n_vertices, 3)
+        Both hemispheres' vertices, in the plane ``z = 0``, seen from ``+z``. A
+        vertex the patch leaves out (the medial wall) is put on its nearest
+        neighbour in the patch, so that it stays inside the map.
+    in_patch : ndarray of bool, shape (n_vertices,)
+        Whether the patch has the vertex.
+    """
+    from mne.surface import _read_patch
+    from scipy.spatial import cKDTree
+
+    fs_dir = _fsaverage_dir(subjects_dir)
+    points, in_patch = [], []
+    for hemi in ("lh", "rh"):
+        coords, tris, _ = _read_patch(str(fs_dir / "surf" / f"{hemi}.cortex.patch.flat"))
+        inside = np.zeros(len(coords), bool)
+        inside[np.unique(tris)] = True
+        # As MNE's Brain turns it: hemispheres side by side along x, front up.
+        coords = coords[:, [1, 0, 2]]
+        coords[:, 1] *= -1
+        if grade is not None:
+            from mne.surface import _get_ico_surface
+
+            n = _get_ico_surface(grade)["tris"].max() + 1
+            coords, inside = coords[:n], inside[:n]
+        if not inside.all():
+            infl, _ = read_surface(fs_dir / "surf" / f"{hemi}.inflated")
+            infl = infl[: len(coords)]
+            near = cKDTree(infl[inside]).query(infl[~inside])[1]
+            coords[~inside] = coords[inside][near]
+        points.append(_centre_hemi(coords, hemi, hemi_distance))
+        in_patch.append(inside)
+    return np.vstack(points), np.concatenate(in_patch)
+
+
 def setup_surface(subjects_dir=None, hemi_distance=20.0, surf="inflated", grade=None):
     """Prepare a PyVista mesh of the fsaverage brain for both hemispheres.
 
@@ -1280,13 +1350,7 @@ def setup_surface(subjects_dir=None, hemi_distance=20.0, surf="inflated", grade=
         _, nn = cKDTree(verts_surf[:n_src_verts]).query(verts_surf)
         nn_map[hemi] = nn  # shape (n_hemi_verts,), values in [0, n_src_verts)
 
-        # Centre each hemisphere so medial wall sits at ±hemi_distance/2.
-        # This keeps the gap consistent across surfaces (inflated/pial/white).
-        if hemi == "lh":
-            verts_surf[:, 0] -= verts_surf[:, 0].max() + hemi_distance / 2
-        else:
-            verts_surf[:, 0] -= verts_surf[:, 0].min() - hemi_distance / 2
-
+        _centre_hemi(verts_surf, hemi, hemi_distance)
         hemi_offsets[hemi] = offset
         verts_all.append(verts_surf)
 

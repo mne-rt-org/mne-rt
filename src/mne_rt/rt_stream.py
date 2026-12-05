@@ -1877,7 +1877,7 @@ class RTStream(ModalityMixin):
 
             .. versionchanged:: 1.4.0
                ``subjects_fs_dir`` is no longer required.
-        brain_surf : {"inflated", "pial", "white", "sphere"}, default "pial"
+        brain_surf : {"inflated", "pial", "white", "sphere", "flat"}, default "inflated"
             Cortical surface geometry for the brain display.
             ``"pial"`` shows the true cortical folding; ``"inflated"``
             unfolds gyri/sulci for easier label inspection.

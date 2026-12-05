@@ -105,7 +105,7 @@ class EvokedBrainPlot(BrainPlot):
 
     _TITLE = "MNE-RT — Evoked Brain"
     _GEOMETRY_KEY = "EvokedBrainPlot"
-    _KEYS_HINT = "Keys: 1-5 views · i/p/w/h surface · s screenshot · space play"
+    _KEYS_HINT = "Keys: 1-5 views · i/p/w/h/f surface · s screenshot · space play"
 
     def __init__(
         self,
