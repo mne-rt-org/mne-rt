@@ -1,0 +1,6 @@
+﻿mne\_rt.viz.forget\_window\_positions
+=====================================
+
+.. currentmodule:: mne_rt.viz
+
+.. autofunction:: forget_window_positions
