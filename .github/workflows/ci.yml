@@ -98,6 +98,14 @@ jobs:
       # download. Not fatal: the tests that need it skip without it.
       - run: python -c "import mne; mne.datasets.fetch_fsaverage(verbose=True)"
         continue-on-error: true
+      # A crash in Qt or another C extension shows Python's stack only: the test
+      # processes keep their cores (conftest.py), and a failed run prints the
+      # native stack of each, below.
+      - if: runner.os == 'Linux'
+        continue-on-error: true  # diagnostics: never the reason the tests do not run
+        run: |
+          mkdir -p "$RUNNER_TEMP/cores"
+          sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p"
       # On every core, then the tests that time the real clock on their own, so
       # the other workers' load cannot skew them; the coverage of both is kept.
       - run: >-
@@ -107,12 +115,31 @@ jobs:
           # The legacy C tracer: sys.monitoring, the 3.12+ default, interacts
           # badly with numba jitclass code.
           COVERAGE_CORE: ctrace
+          MNE_RT_CORE_DUMPS: "1"
       - run: >-
           pytest -m real_time
           ${{ matrix.coverage && '--cov=mne_rt --cov-append --cov-report=xml' || '' }}
         if: success() || failure()
         env:
           COVERAGE_CORE: ctrace
+          MNE_RT_CORE_DUMPS: "1"
+      - name: Native stacks of the crashed test processes
+        # Also on a cancelled run (the job's timeout): a crash before a hang
+        # still left its core.
+        if: (failure() || cancelled()) && runner.os == 'Linux'
+        run: |
+          shopt -s nullglob
+          cores=("$RUNNER_TEMP"/cores/core.*)
+          if [ ${#cores[@]} -eq 0 ]; then echo "No test process dumped a core."; exit 0; fi
+          { sudo apt-get update -qq && sudo apt-get install -y -qq gdb > /dev/null; } \
+            || { echo "gdb could not be installed."; exit 0; }
+          python_bin="$(readlink -f "$(command -v python)")"
+          for core in "${cores[@]:0:3}"; do  # the first few: one crash is usually enough
+            echo "::group::$core"
+            gdb -batch -nx -ex "info threads" -ex "thread apply all bt 40" \
+              "$python_bin" "$core" || echo "gdb could not read $core"
+            echo "::endgroup::"
+          done
       # Not for Dependabot: its runs get no OIDC token or secret, Codecov refuses
       # a tokenless upload from a branch of this repo, and its pull requests
       # change only the workflows, which coverage does not measure.
