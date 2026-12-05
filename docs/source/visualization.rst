@@ -703,6 +703,11 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                  <span class="viz-fi-text">BrainPlot's surfaces, views, atlases, colour and video controls</span>
                </div>
              </div>
+             <div class="viz-media-wrap">
+               <video autoplay muted loop playsinline>
+                 <source src="https://mne-rt-org.github.io/mne-rt/_media/EvokedBrainPlot-1.4.mp4" type="video/mp4">
+               </video>
+             </div>
            </div>
          </div>
 
