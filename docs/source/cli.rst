@@ -157,6 +157,7 @@ Downloads the MNE sample dataset on first run (~1.5 GB).
     $ mne-rt demo-erp --n-trials 50            # stop after 50 trials
     $ mne-rt demo-erp --no-tfr                 # skip the TFR heatmap
     $ mne-rt demo-erp --no-compare --no-tfr    # TopoPlot + ButterflyPlot only
+    $ mne-rt demo-erp --brain                  # and each condition on the cortex
 
 Options:
 
@@ -182,6 +183,12 @@ Options:
    * - ``--no-tfr``
      - —
      - Disable the :class:`~mne_rt.viz.TFRPlot` (Morlet wavelet heatmaps)
+   * - ``--brain``
+     - off
+     - Also open :class:`~mne_rt.viz.EvokedBrainPlot`: each condition's
+       evoked response on the cortex, through the sample subject's EEG inverse
+       operator, morphed to fsaverage (fetched on first use, about 700 MB).
+       Needs the ``viz`` extra (PyVista)
 
 ``mne-rt demo-decode``
 -----------------------

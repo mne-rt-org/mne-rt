@@ -359,3 +359,25 @@ def test_the_wiring_redraws_on_one_timer_in_the_gui_thread(qt_app):
         time.sleep(0.02)
     assert erp.updates == [[0, 1, 2]]
     epoch_w.close()
+
+
+def test_feeder_with_the_brain_view_alone(qt_app):
+    """EvokedBrainPlot is no widget: the redraw timer is its window's, and
+    parented to the viewer itself it raised before the first trial."""
+    from qtpy.QtCore import QTimer
+    from qtpy.QtWidgets import QMainWindow
+
+    from mne_rt.cli import _epoch_feeder
+
+    class _BrainLike:
+        def __init__(self):
+            self.plotter = type("P", (), {"app_window": QMainWindow()})()
+
+        def update(self, data, conditions, keep=None):
+            pass
+
+    brain = _BrainLike()
+    _epoch_feeder(object(), None, (None, brain), n_pre=5)
+    window = brain.plotter.app_window
+    assert window.findChildren(QTimer)  # it stops with the window
+    window.close()

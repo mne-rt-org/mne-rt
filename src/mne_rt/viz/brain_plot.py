@@ -159,6 +159,10 @@ class BrainPlot:
         render, in ``(0, 1]``.  ``1.0`` disables smoothing; lower values blend
         consecutive frames so the cortical map transitions smoothly instead of
         jumping between analysis windows.
+    threshold : float, default 0.0
+        Activity below it is not drawn, in the units of ``clim`` (0–1).
+
+        .. versionadded:: 1.4.0
     verbose : bool | str | None, default None
         Verbosity level.
 
@@ -178,6 +182,11 @@ class BrainPlot:
     .. versionadded:: 1.0.0
     """
 
+    # The window's title, and the name its position is remembered under.
+    _TITLE = "MNE-RT — Brain Activation"
+    _GEOMETRY_KEY = "BrainPlot"
+    _KEYS_HINT = "Keys: 1-5 views · i/p/w/h surface · s screenshot · r reset"
+
     def __init__(
         self,
         subjects_fs_dir: Union[str, Path],
@@ -188,6 +197,7 @@ class BrainPlot:
         opacity: float = 0.6,
         window_size: tuple[int, int] = (1600, 1000),
         display_smoothing: float = 0.3,
+        threshold: float = 0.0,
         verbose: Union[bool, str, None] = None,
     ) -> None:
         if not _pyvista_available or not _pyvistaqt_available:
@@ -210,7 +220,7 @@ class BrainPlot:
         self._hemi_distance = hemi_distance
         self._surf = surf
         self._opacity = opacity
-        self._threshold = 0.0
+        self._threshold = float(threshold)
         self._cmap_idx = _CMAPS.index(cmap)
         self._hemi_visible = {"lh": True, "rh": True}
         self._bg_name = _DEFAULT_BG
@@ -284,7 +294,7 @@ class BrainPlot:
             # a laptop screen holds, and shrunk once shown it stayed off-screen.
             window_size=fit_size(*window_size),
             lighting="three lights",
-            title="MNE-RT — Brain Activation",
+            title=self._TITLE,
             toolbar=False,
             menu_bar=False,
             editor=False,
@@ -297,7 +307,7 @@ class BrainPlot:
         )
 
         if remember and not _headless():  # where it was last closed, as the other viewers
-            restore_geometry(p.app_window, keep_geometry(p.app_window, "BrainPlot"))
+            restore_geometry(p.app_window, keep_geometry(p.app_window, self._GEOMETRY_KEY))
         if not p.off_screen:
             p.app_window.show()
 
@@ -408,6 +418,8 @@ class BrainPlot:
             lay.addWidget(sl)
             return sl
 
+        self._add_panel_groups(root, panel)
+
         # View
         lay = _panel.group(root, "View")
         self._surf_combo = QComboBox(panel)
@@ -447,6 +459,13 @@ class BrainPlot:
 
         # Activity
         lay = _panel.group(root, "Activity")
+        # What the live display computes: a band, or activation. In a box of its
+        # own, which a view of other data (EvokedBrainPlot) leaves out.
+        self._band_box = QWidget(panel)
+        outer, lay = lay, QVBoxLayout(self._band_box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        outer.addWidget(self._band_box)
         self._mode_combo = QComboBox(panel)
         self._mode_combo.addItems(_DISPLAY_MODES)
         self._mode_combo.setCurrentText(self._display_mode)
@@ -485,6 +504,7 @@ class BrainPlot:
         self._custom_band_lbl = hint("")
         lay.addWidget(self._custom_band_lbl)
         lay.addWidget(hint("Activation, or source power in a band; from the next window."))
+        lay = outer
 
         cmap_combo = QComboBox(panel)
         cmap_combo.addItems(_CMAPS)
@@ -562,7 +582,7 @@ class BrainPlot:
 
         # Actions
         lay = _panel.group(root, "Actions")
-        reset_btn = QPushButton("Reset activity  (r)", panel)
+        reset_btn = self._reset_btn = QPushButton("Reset activity  (r)", panel)
         reset_btn.clicked.connect(self.reset_activity)
         shot_btn = QPushButton("Screenshot  (s)", panel)
         shot_btn.clicked.connect(lambda: self.screenshot())
@@ -575,7 +595,7 @@ class BrainPlot:
             box.setMinimumWidth(60)
 
         root.addStretch()
-        root.addWidget(hint("Keys: 1-5 views · i/p/w/h surface · s screenshot · r reset"))
+        root.addWidget(hint(self._KEYS_HINT))
         self._show_band_status()
 
         scroll = QScrollArea()
@@ -605,6 +625,13 @@ class BrainPlot:
             f" {{ background: {_panel.DIM}; border-radius: 3px; }}"
         )
 
+    def _add_panel_groups(self, root, panel) -> None:
+        """Groups a subclass puts at the top of the panel; none here."""
+
+    def _trace_x_range(self) -> tuple[float, float]:
+        """The time courses' time axis: the last seconds, up to now."""
+        return -_TRACE_SECONDS, 0.0
+
     def _add_trace_dock(self, p: "_BackgroundPlotter") -> None:
         """The selected parcels' time courses, docked below the brain."""
         import pyqtgraph as pg
@@ -618,7 +645,7 @@ class BrainPlot:
         plot.showGrid(x=True, y=True, alpha=0.15)
         plot.setMenuEnabled(False)
         plot.setMouseEnabled(x=False, y=False)
-        plot.setXRange(-_TRACE_SECONDS, 0.0, padding=0.0)
+        plot.setXRange(*self._trace_x_range(), padding=0.0)
         plot.enableAutoRange(axis="y")
         _theme.axis_label(plot, "bottom", "Time (s)")
         self._trace_legend = _theme.add_legend(plot)

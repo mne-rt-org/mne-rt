@@ -110,6 +110,7 @@ class RTEpochs:
     --------
     mne_rt.viz.TopoPlot : Live scalp-layout ERP display driven by this class.
     mne_rt.viz.EpochPlot : Scrolling raw viewer with trigger/epoch overlays.
+    mne_rt.viz.EvokedBrainPlot : Each condition's evoked response on the cortex.
     mne_rt.RTStream : Continuous sliding-window stream processor.
 
     Examples

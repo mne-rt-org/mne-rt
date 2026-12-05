@@ -11,6 +11,9 @@ EpochPlot
     markers, shaded epoch regions).
 BrainPlot
     Interactive 3D cortical surface with activity overlay (PyVista).
+EvokedBrainPlot
+    Each condition's evoked response on the cortex, as epochs arrive, through
+    an inverse operator; the time of the epoch on a slider.
 TopomapPlot
     Real-time scalp topomap showing per-band power distribution (matplotlib).
 TopoPlot
@@ -44,6 +47,7 @@ _VIEWERS = {
     "CompareEvoked": "compare_evoked",
     "ConnectivityPlot": "connectivity_plot",
     "EpochPlot": "epoch_plot",
+    "EvokedBrainPlot": "evoked_brain_plot",
     "NFPlot": "nf_plot",
     "RawPlot": "raw_plot",
     "TFRPlot": "tfr_plot",
@@ -113,6 +117,7 @@ __all__ = [
     "RawPlot",
     "EpochPlot",
     "BrainPlot",
+    "EvokedBrainPlot",
     "TopomapPlot",
     "TopoPlot",
     "TFRPlot",
