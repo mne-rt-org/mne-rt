@@ -93,6 +93,13 @@ def test_demo_decode_custom(parser):
     assert args.no_save is True
 
 
+@pytest.mark.parametrize("argv, brain", [([], False), (["--brain"], True)])
+def test_demo_erp_brain_is_opt_in(parser, argv, brain):
+    """EvokedBrainPlot needs pyvista, which the other epoch viewers do not."""
+    args = parser.parse_args(["demo-erp", *argv])
+    assert args.brain is brain
+
+
 @pytest.mark.parametrize("command", list(_SESSION))
 def test_protocol_defaults(parser, command):
     args = parser.parse_args(_SESSION[command])

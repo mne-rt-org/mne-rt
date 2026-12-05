@@ -72,6 +72,8 @@ def _epoch_feeder(rt, epoch_w, erp_windows, n_pre: int):
             w.update(data, conds, keep=keep)
 
     owner = epoch_w if epoch_w is not None else (erp_windows[0] if erp_windows else None)
+    # EvokedBrainPlot is no widget: its window is its plotter's.
+    owner = getattr(getattr(owner, "plotter", None), "app_window", owner)
     if owner is not None and erp_windows:
         timer = QTimer(owner)  # stops with the window
         timer.setInterval(100)
@@ -351,6 +353,15 @@ def _add_demo_erp_parser(sub):
         "--no-tfr",
         action="store_true",
         help="Disable the TFRPlot (Morlet wavelet time-frequency heatmaps).",
+    )
+    p.add_argument(
+        "--brain",
+        action="store_true",
+        help=(
+            "Also open EvokedBrainPlot: each condition's evoked response on the "
+            "cortex, through the sample subject's EEG inverse operator "
+            "(needs the viz extra)."
+        ),
     )
     return p
 
@@ -1013,10 +1024,25 @@ def _cmd_demo_erp(args) -> None:
     show_butterfly = not args.no_butterfly
     show_compare = not args.no_compare
     show_tfr = not args.no_tfr
+    show_brain = getattr(args, "brain", False)
 
-    if not any([show_epoch_plot, show_topo, show_butterfly, show_compare, show_tfr]):
+    if not any([show_epoch_plot, show_topo, show_butterfly, show_compare, show_tfr, show_brain]):
         print("All plots disabled - nothing to show.  Remove --no-* flags to enable plots.")
         return
+
+    brain_inputs = None
+    if show_brain:  # before the stream starts: a few seconds, and a fetch the first time
+        from mne_rt.viz import brain_plot
+
+        if not (brain_plot._pyvista_available and brain_plot._pyvistaqt_available):
+            print("--brain needs PyVista:  pip install 'mne-rt[viz]'")
+            return
+        print("  Brain view: fsaverage (fetched on first use, ~700 MB) and the EEG inverse ...")
+        fs_dir = Path(mne.datasets.fetch_fsaverage(verbose=False))
+        inv = mne.minimum_norm.read_inverse_operator(
+            data_path / "MEG" / "sample" / "sample_audvis-eeg-oct-6-eeg-inv.fif", verbose=False
+        )
+        brain_inputs = (inv, fs_dir.parent)
 
     print("\n-- Connecting RTEpochs ----------------------------------------------")
     from mne_rt import RTEpochs
@@ -1074,13 +1100,28 @@ def _cmd_demo_erp(args) -> None:
     tfr_w = TFRPlot(**common_kw) if show_tfr else None
 
     _show_epoch_windows(epoch_w, topo_w, butt_w, comp_w, tfr_w)
+    brain_w = None
+    if brain_inputs is not None:
+        from mne_rt.viz.evoked_brain_plot import EvokedBrainPlot
+
+        inv, fs_subjects = brain_inputs
+        try:  # the inverse for the stream's channels, morphed from the sample subject
+            brain_w = EvokedBrainPlot(
+                inv,
+                subjects_fs_dir=fs_subjects,
+                subjects_dir=data_path / "subjects",  # sample, and an fsaverage to morph to
+                **common_kw,
+            )
+        except Exception:
+            rt.disconnect()
+            raise
     app.processEvents()
 
     # Number of samples before the trigger within each epoch
     n_pre = int(round(abs(tmin) * sfreq))
 
     update_times: list[float] = []
-    feed = _epoch_feeder(rt, epoch_w, (topo_w, butt_w, comp_w, tfr_w), n_pre)
+    feed = _epoch_feeder(rt, epoch_w, (topo_w, butt_w, comp_w, tfr_w, brain_w), n_pre)
 
     def on_trial(n_accepted: int, data, event_code: int, condition: str) -> None:
         t0 = time.perf_counter()
@@ -1103,6 +1144,8 @@ def _cmd_demo_erp(args) -> None:
     threading.Thread(target=_collect, daemon=True).start()
 
     all_windows = [w for w in (epoch_w, topo_w, butt_w, comp_w, tfr_w) if w is not None]
+    if brain_w is not None:
+        all_windows.append(brain_w.plotter.app_window)
     sentinel = all_windows[0] if all_windows else None
     while not done.is_set():
         app.processEvents()

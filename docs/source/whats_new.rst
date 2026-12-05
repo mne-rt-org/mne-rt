@@ -61,6 +61,17 @@ Enhancements
   linear :class:`~mne_rt.combiners.LearnedCombiner` (with its intercept, in
   grey); none for :class:`~mne_rt.combiners.GeometricMeanCombiner`, whose
   output is a product, not a sum.
+- **Each condition's evoked response on the brain.**
+  :class:`~mne_rt.viz.EvokedBrainPlot` is :class:`~mne_rt.viz.BrainPlot` for
+  :class:`~mne_rt.RTEpochs`: each condition's average, through an inverse
+  operator, exactly as :func:`mne.minimum_norm.apply_inverse` would take it,
+  drawn on fsaverage at the time of the epoch chosen with a slider, played
+  through, or at the condition's peak. A parcel clicked shows its course over
+  the epoch, for the condition shown or for all of them; epochs marked bad are
+  left out, as in the other epoch viewers. The inverse becomes one matrix when
+  the window opens, morphed to fsaverage from another subject, so a new epoch
+  costs milliseconds. ``mne-rt demo-erp --brain`` opens it on the sample
+  subject. BrainPlot takes a ``threshold``.
 - **Parcels and their time courses on the brain.**
   :class:`~mne_rt.viz.BrainPlot` draws an atlas's borders (Desikan-Killiany or
   Destrieux) as MNE's :meth:`Brain.add_annotation <mne.viz.Brain.add_annotation>`

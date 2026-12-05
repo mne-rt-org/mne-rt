@@ -53,6 +53,7 @@ Visualisation
    mne_rt.viz.RawPlot
    mne_rt.viz.EpochPlot
    mne_rt.viz.BrainPlot
+   mne_rt.viz.EvokedBrainPlot
    mne_rt.viz.TopomapPlot
    mne_rt.viz.ConnectivityPlot
    mne_rt.viz.TopoPlot
