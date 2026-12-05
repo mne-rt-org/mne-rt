@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/mne_rt_logo.svg" alt="MNE-RT Logo" width="440"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/mne_rt_logo_dark.png">
+    <img src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/mne_rt_logo.png" alt="MNE-RT Logo" width="440"/>
+  </picture>
 </p>
 
 <p align="center">
@@ -156,21 +159,10 @@ If you use MNE-RT in your research, please cite
 
 ## Acknowledgements
 
-MNE-RT is supported by the [Swiss National Science Foundation](https://www.snf.ch/en)
-(grant 208164, *Advancing Neurofeedback in Tinnitus*) and the
-[Fondation Campus Biotech Geneva](https://www.fcbg.ch).
-
 <p align="center">
-  <a href="https://www.snf.ch/en">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/SNF_dark.png">
-      <img alt="Swiss National Science Foundation" src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/SNF.png" height="56">
-    </picture>
-  </a>
-  &emsp;&emsp;
-  <a href="https://www.fcbg.ch">
-    <img alt="Fondation Campus Biotech Geneva" src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/FCBG.svg" height="72">
-  </a>
+  MNE-RT is supported by the <a href="https://www.snf.ch/en">Swiss National Science Foundation</a>
+  (grant 208164, <em>Advancing Neurofeedback in Tinnitus</em>) and the
+  <a href="https://www.fcbg.ch">Fondation Campus Biotech Geneva</a>.
 </p>
 
 ## License
@@ -191,3 +183,24 @@ by MNE-RT's license** and may need a separate agreement with the `gedai`
 licensor. `mne_rt.tools.GEDAIDenoiser` does not use `gedai`.
 
 </details>
+
+---
+
+<p align="center">
+  <a href="https://www.snf.ch/en">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/SNF_dark.png">
+      <img alt="Swiss National Science Foundation" src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/SNF.png" height="60">
+    </picture>
+  </a>
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/fcbg-logo-dark.png">
+    <img src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/fcbg-logo.png" alt="Fondation Campus Biotech Geneva" height="96">
+  </picture>
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/neuro-logo.png" alt="Neuro" height="96">
+</p>
+<p align="center">
+  <sub>Developed by <strong>Payam S. Shabestari</strong></sub>
+</p>
