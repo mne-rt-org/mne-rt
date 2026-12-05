@@ -72,16 +72,46 @@ def test_sensor_pairs_are_drawn_on_mne_s_head(qt_app):
     np.testing.assert_allclose([xs[1], ys[1]], dots[names.index("C4")])
 
 
-def test_source_pairs_are_drawn_on_mne_connectivity_s_circle(qt_app):
+def _simulate_mne_connectivity_1_0(monkeypatch):
+    """1.0's plot_circle_connectivity, which takes a Connectivity, drawn by 0.9's
+    plot_connectivity_circle; the Connectivity objects it is given."""
+    import mne_connectivity.viz
+
+    old = getattr(mne_connectivity.viz, "plot_connectivity_circle", None)
+    if old is None:
+        pytest.skip("mne-connectivity 1.0 installed: the installed case runs it")
+    given = []
+
+    def plot_circle_connectivity(con, **kwargs):
+        given.append(con)
+        indices = tuple(np.asarray(i) for i in con.indices)  # 0.9 keeps lists
+        return old(con.get_data("raveled"), con.names, indices=indices, **kwargs)
+
+    monkeypatch.setattr(
+        mne_connectivity.viz, "plot_circle_connectivity", plot_circle_connectivity, raising=False
+    )
+    return given
+
+
+@pytest.mark.parametrize("version", ["installed", "1.0"])
+def test_source_pairs_are_drawn_on_mne_connectivity_s_circle(version, qt_app, monkeypatch):
+    """1.0 renamed the circle plot_circle_connectivity, which takes a
+    Connectivity with a connection at least: that one is not left drawn."""
+    from matplotlib.patches import PathPatch
+
+    given = _simulate_mne_connectivity_1_0(monkeypatch) if version == "1.0" else None
     w = _plot()
     labels = [("insula-lh", "insula-rh")]
     w.push({"source_connectivity": _snap([0.4], labels, "plv", "source", ROIS)})
     qt_app.processEvents()
     ax = w._fig.axes[0]
-    assert ax.name == "polar"  # plot_connectivity_circle's
+    assert ax.name == "polar"  # MNE-Connectivity's circle
     assert {t.get_text() for t in ax.texts} >= set(ROIS)  # every ROI, paired or not
     (edge,) = w._circle_edges
-    assert edge in ax.patches
+    assert [p for p in ax.patches if isinstance(p, PathPatch)] == [edge]  # only ours
+    if given is not None:
+        (con,) = given
+        assert con.names == ROIS
 
 
 def test_circle_edges_change_with_their_values(qt_app):

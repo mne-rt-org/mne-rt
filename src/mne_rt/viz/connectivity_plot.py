@@ -105,6 +105,34 @@ def _short(name: str, n: int = 12) -> str:
     return name if len(name) <= n else name[: n - 1] + "…"
 
 
+def _circle_nodes(nodes: list[str], **kwargs) -> None:
+    """MNE-Connectivity's circle of ``nodes``, without its edges: those are
+    drawn on it, to restyle them every window.
+
+    MNE-Connectivity 1.0 renamed it ``plot_circle_connectivity``, which takes a
+    :class:`~mne_connectivity.Connectivity` and refuses one without
+    connections: it gets one connection, removed once drawn.
+    """
+    import mne_connectivity.viz
+
+    # By name, not by a failed import: one failing inside 1.0 would be taken
+    # for an older version, and reported as the old name missing.
+    if not hasattr(mne_connectivity.viz, "plot_circle_connectivity"):  # before 1.0
+        mne_connectivity.viz.plot_connectivity_circle(
+            np.zeros(0), nodes, indices=(np.zeros(0, int), np.zeros(0, int)), **kwargs
+        )
+        return
+    from matplotlib.patches import PathPatch
+    from mne_connectivity import Connectivity
+
+    one = np.array([0]), np.array([1])
+    con = Connectivity(np.zeros(1), n_nodes=len(nodes), names=nodes, indices=one)
+    before = set(kwargs["ax"].patches) if kwargs.get("ax") is not None else set()
+    _, ax = mne_connectivity.viz.plot_circle_connectivity(con, **kwargs)
+    for patch in [p for p in ax.patches if isinstance(p, PathPatch) and p not in before]:
+        patch.remove()  # its one connection; the nodes are bars
+
+
 class _Series:
     """One modality's pairs and their values over time."""
 
@@ -176,8 +204,8 @@ class ConnectivityPlot(QMainWindow):
 
     A sensor-space modality's pairs are drawn as edges on MNE's head outline,
     as in :func:`mne.viz.plot_sensors`; a source-space one's on
-    MNE-Connectivity's circle (:func:`mne_connectivity.viz.plot_connectivity_circle`),
-    left hemisphere on the left. Colour and width show each pair's current
+    MNE-Connectivity's circle (``plot_circle_connectivity``, or
+    ``plot_connectivity_circle`` before its 1.0), left hemisphere on the left. Colour and width show each pair's current
     value, read on the colour bar. Beside them, each pair's value over time,
     and the modality's own value, which the feedback is computed from. The
     side panel picks the modality, the time window and the pairs shown, and
@@ -725,7 +753,6 @@ class ConnectivityPlot(QMainWindow):
             ax.text(0.5, 0.5, "no ROIs to draw", color=_TICKS, ha="center", transform=ax.transAxes)
             return
         import mne
-        from mne_connectivity.viz import plot_connectivity_circle
 
         sides = series.sides
         order = circle_order(nodes, sides)
@@ -740,10 +767,8 @@ class ConnectivityPlot(QMainWindow):
             for n in nodes
         ]
         n = len(nodes)
-        plot_connectivity_circle(
-            np.zeros(0),  # the edges are drawn below, to restyle them every window
+        _circle_nodes(
             nodes,
-            indices=(np.zeros(0, int), np.zeros(0, int)),
             node_angles=angles,
             node_colors=colors,
             facecolor=_BG,
