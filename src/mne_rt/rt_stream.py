@@ -1872,8 +1872,11 @@ class RTStream(ModalityMixin):
             δ/θ/α/β/γ bands.
         show_brain_activation : bool, default False
             Show the :class:`~mne_rt.viz.BrainPlot` 3D brain activation
-            display (requires ``subjects_fs_dir`` and a fitted inverse
-            operator).
+            display (requires a fitted inverse operator). It draws the
+            ``fsaverage`` of ``subjects_fs_dir``, or MNE's without one.
+
+            .. versionchanged:: 1.4.0
+               ``subjects_fs_dir`` is no longer required.
         brain_surf : {"inflated", "pial", "white", "sphere"}, default "pial"
             Cortical surface geometry for the brain display.
             ``"pial"`` shows the true cortical folding; ``"inflated"``
@@ -2068,8 +2071,7 @@ class RTStream(ModalityMixin):
             If a source-space modality is requested together with non-``None``
             ``picks``.
         RuntimeError
-            If ``show_brain_activation=True`` but ``subjects_fs_dir`` is
-            not set, or if ``artifact_correction="gedai"`` but
+            If ``artifact_correction="gedai"`` but
             :meth:`fit_gedai` has not been called.
         Exception
             Whatever ended the acquisition loop early — a stream that stopped
@@ -2510,8 +2512,6 @@ class RTStream(ModalityMixin):
             topo_plot.show()
 
         if show_brain_activation:
-            if self.subjects_fs_dir is None:
-                raise ValueError("subjects_fs_dir must be set to use brain activation display.")
             brain_plot = viz.BrainPlot(
                 subjects_fs_dir=self.subjects_fs_dir,
                 clim=[0, 0.6],

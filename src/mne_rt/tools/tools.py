@@ -1167,18 +1167,47 @@ def create_blink_template(
     return template_blink_comp
 
 
-def setup_surface(subjects_dir=None, hemi_distance=20.0, surf="inflated", grade=None):
-    """Prepare a PyVista mesh of the fsaverage brain for both hemispheres.
+def _fsaverage_dir(subjects_dir=None) -> Path:
+    """The ``fsaverage`` directory to draw: the one in ``subjects_dir``, if any.
 
-    Uses the MNE-bundled ``fsaverage`` subject (auto-downloaded on first
-    call via :func:`mne.datasets.fetch_fsaverage`).  The ``subjects_dir``
-    parameter is accepted for API compatibility but is no longer required.
+    Otherwise MNE's copy, which :func:`mne.datasets.fetch_fsaverage` downloads
+    on first use (about 700 MB).
 
     Parameters
     ----------
     subjects_dir : str | Path | None
-            Ignored — kept for backwards compatibility.
-    hemi_distance : float, default 100.0
+        A FreeSurfer subjects directory, such as ``$FREESURFER_HOME/subjects``
+        or MNE's sample dataset's ``subjects``; or its ``fsaverage``.
+
+    Returns
+    -------
+    fs_dir : Path
+        The ``fsaverage`` subject's directory.
+    """
+    if subjects_dir is not None:
+        subjects_dir = Path(subjects_dir).expanduser()
+        for fs_dir in (subjects_dir / "fsaverage", subjects_dir):  # or fsaverage itself
+            if fs_dir.name == "fsaverage" and (fs_dir / "surf").is_dir():
+                return fs_dir
+        # Loud: a mistyped directory would otherwise cost a silent 700 MB download.
+        logger.warning("No fsaverage in %s: drawing MNE's, downloaded on first use.", subjects_dir)
+    return Path(fetch_fsaverage(verbose=False))
+
+
+def setup_surface(subjects_dir=None, hemi_distance=20.0, surf="inflated", grade=None):
+    """Prepare a PyVista mesh of the fsaverage brain for both hemispheres.
+
+    Draws the ``fsaverage`` of ``subjects_dir`` if it has one, else MNE's,
+    which :func:`mne.datasets.fetch_fsaverage` downloads on first use.
+
+    Parameters
+    ----------
+    subjects_dir : str | Path | None
+            A FreeSurfer subjects directory holding ``fsaverage``.
+
+            .. versionchanged:: 1.4.0
+               Used: MNE's fsaverage was fetched and drawn whatever it was.
+    hemi_distance : float, default 20.0
             Gap in mm between the medial walls of the two hemispheres.
             Each hemisphere is centred so that its medial face sits at
             ±hemi_distance/2, giving a consistent gap across all surfaces.
@@ -1221,7 +1250,7 @@ def setup_surface(subjects_dir=None, hemi_distance=20.0, surf="inflated", grade=
         ) from exc
     from scipy.spatial import cKDTree
 
-    fs_dir = Path(fetch_fsaverage(verbose=False))
+    fs_dir = _fsaverage_dir(subjects_dir)
     set_3d_backend("pyvistaqt")
 
     # Load sulcal depth

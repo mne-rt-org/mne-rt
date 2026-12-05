@@ -37,6 +37,7 @@ except ImportError:
 
 from mne_rt._logging import logger, verbose
 from mne_rt.tools import setup_surface
+from mne_rt.tools.tools import _fsaverage_dir
 from mne_rt.viz import _brain_parcels, _panel, _theme
 from mne_rt.viz._brain_data import N_ICO5, to_display  # noqa: F401
 from mne_rt.viz._layout import _headless, fit_size, keep_geometry, restore_geometry
@@ -135,10 +136,13 @@ class BrainPlot:
 
     Parameters
     ----------
-    subjects_fs_dir : str | Path
-        FreeSurfer subjects directory.  The MNE-bundled ``fsaverage``
-        template is used automatically (auto-downloaded on first use);
-        this path is accepted for API compatibility.
+    subjects_fs_dir : str | Path | None
+        A FreeSurfer subjects directory: its ``fsaverage`` is drawn, with its
+        atlases. Without one there, or with ``None``, MNE's fsaverage is,
+        downloaded on first use (about 700 MB).
+
+        .. versionchanged:: 1.4.0
+           Used: MNE's fsaverage was fetched and drawn whatever it was.
     clim : tuple of float, default (0.0, 0.6)
         Initial ``(min, max)`` colour-map range for the activity overlay.
     hemi_distance : float, default 20.0
@@ -189,7 +193,7 @@ class BrainPlot:
 
     def __init__(
         self,
-        subjects_fs_dir: Union[str, Path],
+        subjects_fs_dir: Union[str, Path, None] = None,
         clim: tuple[float, float] = (0.0, 0.6),
         hemi_distance: float = 20.0,
         surf: str = "inflated",
@@ -215,7 +219,8 @@ class BrainPlot:
             raise ValueError(f"surf {surf!r} not recognised.  Choose from {_SURFACES}.")
         display_smoothing = check_smoothing(display_smoothing)
 
-        self._subjects_fs_dir = Path(subjects_fs_dir)
+        # Found once: a surface switch or an atlas reads from it again.
+        self._fs_dir = _fsaverage_dir(subjects_fs_dir)
         self._clim = list(clim)
         self._hemi_distance = hemi_distance
         self._surf = surf
@@ -268,7 +273,7 @@ class BrainPlot:
             self._verts_stc,
             self._nn_map,
         ) = setup_surface(
-            str(self._subjects_fs_dir),
+            self._fs_dir.parent,
             hemi_distance=self._hemi_distance,
             surf=surf,
             grade=5,
@@ -777,7 +782,7 @@ class BrainPlot:
             if parc is not None:
                 logger.info("Loading parcellation %r …", parc)
                 if parc not in self._parc_cache:
-                    self._parc_cache[parc] = _brain_parcels.load_parcellation(parc)
+                    self._parc_cache[parc] = _brain_parcels.load_parcellation(parc, self._fs_dir)
                 self._parc = self._parc_cache[parc]
                 self._draw_parcels()
         finally:

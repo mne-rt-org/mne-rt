@@ -212,7 +212,7 @@ def _add_demo_parser(sub):
         "--subjects-fs-dir",
         metavar="DIR",
         help=(
-            "FreeSurfer subjects directory (must contain fsaverage5).  "
+            "FreeSurfer subjects directory; its fsaverage is drawn.  "
             "Auto-detected from FREESURFER_HOME/subjects if not given."
         ),
     )
@@ -926,7 +926,7 @@ def _cmd_demo(args) -> None:
             if _root.is_dir():
                 _candidates += sorted(_root.glob("*/subjects"), key=_version, reverse=True)
         for _d in _candidates:
-            if _d.is_dir() and (_d / "fsaverage5").is_dir():
+            if (_d / "fsaverage" / "surf").is_dir():  # what BrainPlot draws
                 subjects_fs_dir = str(_d)
                 break
 
@@ -1030,19 +1030,17 @@ def _cmd_demo_erp(args) -> None:
         print("All plots disabled - nothing to show.  Remove --no-* flags to enable plots.")
         return
 
-    brain_inputs = None
-    if show_brain:  # before the stream starts: a few seconds, and a fetch the first time
+    inv = None
+    if show_brain:  # before the stream starts
         from mne_rt.viz import brain_plot
 
         if not (brain_plot._pyvista_available and brain_plot._pyvistaqt_available):
             print("--brain needs PyVista:  pip install 'mne-rt[viz]'")
             return
-        print("  Brain view: fsaverage (fetched on first use, ~700 MB) and the EEG inverse ...")
-        fs_dir = Path(mne.datasets.fetch_fsaverage(verbose=False))
+        print("  Brain view: the sample subject's EEG inverse ...")
         inv = mne.minimum_norm.read_inverse_operator(
             data_path / "MEG" / "sample" / "sample_audvis-eeg-oct-6-eeg-inv.fif", verbose=False
         )
-        brain_inputs = (inv, fs_dir.parent)
 
     print("\n-- Connecting RTEpochs ----------------------------------------------")
     from mne_rt import RTEpochs
@@ -1101,17 +1099,13 @@ def _cmd_demo_erp(args) -> None:
 
     _show_epoch_windows(epoch_w, topo_w, butt_w, comp_w, tfr_w)
     brain_w = None
-    if brain_inputs is not None:
+    if inv is not None:
         from mne_rt.viz.evoked_brain_plot import EvokedBrainPlot
 
-        inv, fs_subjects = brain_inputs
         try:  # the inverse for the stream's channels, morphed from the sample subject
-            brain_w = EvokedBrainPlot(
-                inv,
-                subjects_fs_dir=fs_subjects,
-                subjects_dir=data_path / "subjects",  # sample, and an fsaverage to morph to
-                **common_kw,
-            )
+            # The sample dataset's subjects hold fsaverage too: drawn from there,
+            # nothing more is downloaded.
+            brain_w = EvokedBrainPlot(inv, subjects_fs_dir=data_path / "subjects", **common_kw)
         except Exception:
             rt.disconnect()
             raise

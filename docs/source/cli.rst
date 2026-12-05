@@ -49,7 +49,7 @@ Print the installed MNE-RT version and all key dependency versions.
 
 Launch a full demo real-time session from simulated EEG (no amplifier needed).
 The real-time scalp topomap (δ/θ/α/β/γ) is shown by default.  The 3-D brain
-display is enabled automatically when a FreeSurfer ``fsaverage5`` directory
+display is enabled automatically when a FreeSurfer ``fsaverage`` directory
 is found (via ``FREESURFER_HOME`` or ``--subjects-fs-dir``).
 
 .. code-block:: console
@@ -187,8 +187,8 @@ Options:
      - off
      - Also open :class:`~mne_rt.viz.EvokedBrainPlot`: each condition's
        evoked response on the cortex, through the sample subject's EEG inverse
-       operator, morphed to fsaverage (fetched on first use, about 700 MB).
-       Needs the ``viz`` extra (PyVista)
+       operator, morphed to the sample dataset's fsaverage: nothing more to
+       download. Needs the ``viz`` extra (PyVista)
 
 ``mne-rt demo-decode``
 -----------------------
