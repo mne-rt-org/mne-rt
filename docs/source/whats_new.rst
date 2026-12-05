@@ -94,6 +94,10 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :class:`~mne_rt.viz.ConnectivityPlot` draws its circle of ROIs with
+  MNE-Connectivity 1.0, which renamed ``plot_connectivity_circle`` to
+  ``plot_circle_connectivity`` and made it take a
+  :class:`~mne_connectivity.Connectivity`; with an earlier version, as before.
 - A viewer opened before any ``QApplication`` existed, such as
   :class:`~mne_rt.viz.BrainPlot` on its own, raised ``AttributeError`` while
   sizing its window, as there was no screen to measure yet. It now keeps its
