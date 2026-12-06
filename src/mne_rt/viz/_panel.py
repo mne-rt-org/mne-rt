@@ -146,3 +146,68 @@ def slider(parent, lo: int, hi: int, val: int):
     sl.setRange(lo, hi)
     sl.setValue(val)
     return sl
+
+
+_ELIDED_LABEL = None
+
+
+def elided_label(text: str, parent=None):
+    """A name cut with "…" to the width its row leaves it, whole in its tooltip.
+
+    For names of any length, such as combined modalities, in a fixed-width
+    panel: a plain label widened the panel past its width, and was cut there.
+
+    Parameters
+    ----------
+    text : str
+        The whole name. ``text()`` returns it, and so do its tooltip and its
+        accessible name; only what is drawn is cut.
+    parent : QWidget | None
+        Its parent widget.
+
+    Returns
+    -------
+    label : QLabel
+        The label.
+    """
+    global _ELIDED_LABEL
+    if _ELIDED_LABEL is None:
+        from qtpy.QtCore import QEvent, QSize, Qt
+        from qtpy.QtWidgets import QLabel, QSizePolicy
+
+        class ElidedLabel(QLabel):
+            def __init__(self, text, parent=None):
+                super().__init__(parent)
+                self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+                self.setText(text)
+
+            def setText(self, text):  # noqa: N802 (Qt's name)
+                self._full = text
+                self.setToolTip(text)
+                self.setAccessibleName(text)
+                self._elide()
+
+            def text(self):
+                return self._full
+
+            def minimumSizeHint(self):  # noqa: N802 (Qt's name)
+                return QSize(0, super().minimumSizeHint().height())
+
+            def resizeEvent(self, event):  # noqa: N802 (Qt's name)
+                super().resizeEvent(event)
+                self._elide()
+
+            def changeEvent(self, event):  # noqa: N802 (Qt's name)
+                super().changeEvent(event)
+                # A stylesheet set after the text changes the font it was cut for.
+                if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+                    self._elide()
+
+            def _elide(self):
+                shown = self.fontMetrics().elidedText(
+                    self._full, Qt.TextElideMode.ElideRight, max(self.contentsRect().width(), 0)
+                )
+                QLabel.setText(self, shown)
+
+        _ELIDED_LABEL = ElidedLabel
+    return _ELIDED_LABEL(text, parent)
