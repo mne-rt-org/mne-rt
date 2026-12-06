@@ -13,93 +13,33 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
-- :class:`~mne_rt.viz.BrainPlot` and :class:`~mne_rt.viz.EvokedBrainPlot` have
-  an Unfold slider, under Surface: from the folded cortex (pial, or white once
-  chosen) to the inflated one and on to a flat map, through every stage
-  between, so that what is seen inflated or flat can be found in the folds.
-  Towards the flat map the view turns to face it, and turns back below
-  inflated. ``"flat"`` is also a surface of its own, in the menu, on the ``f``
-  key, and for ``--surf`` and ``brain_surf``; it needs fsaverage's flat patches,
-  which MNE's fsaverage and the sample dataset's have.
-  :meth:`~mne_rt.viz.BrainPlot.set_unfold` sets the slider from code. A surface
-  switch moves the cortex rather than drawing it again.
-- **The live viewers share one look.** :class:`~mne_rt.viz.RawPlot`,
-  :class:`~mne_rt.viz.EpochPlot` and :class:`~mne_rt.viz.NFPlot` take the
-  connectivity viewer's: left and bottom spines, brighter tick labels and axis
-  titles in the system font, and NF traces that keep their weight on a HiDPI
-  screen. NFPlot's axes read in the modality's units (``0.8``) rather than
-  with an SI factor (``800 (x0.001)``).
-  :class:`~mne_rt.viz.ButterflyPlot`, :class:`~mne_rt.viz.CompareEvoked` and
-  :class:`~mne_rt.viz.TFRPlot` take its axes too, in a row or column of
-  their own, so that every condition, channel or map is drawn the same size:
-  the last, carrying the axis, had come out smaller and its signal with it.
-  The butterfly plot gains a time axis, in ms as its controls, and
-  :class:`~mne_rt.viz.TopomapPlot` draws the head outline in a light colour,
-  black having vanished on the dark background.
-- The side panels of :class:`~mne_rt.viz.ButterflyPlot`,
-  :class:`~mne_rt.viz.CompareEvoked`, :class:`~mne_rt.viz.TFRPlot` and
-  :class:`~mne_rt.viz.TopoPlot` look like :class:`~mne_rt.viz.RawPlot`'s:
-  titled groups, the same buttons, lists and colours, from one shared
-  stylesheet, instead of each viewer's own. The README is shorter, with the
-  details in collapsible sections, and acknowledges the Fondation Campus
-  Biotech Geneva beside the SNSF.
-- The viewers reopen where they were last closed, at the size they had then,
-  on the same screen if it is still attached. A session's windows come back
-  as you left them when the same combination opens again; a new combination
-  is tiled afresh. A viewer given its own ``window_size`` opens at that size
-  every time. :func:`mne_rt.viz.forget_window_positions` forgets them all.
-- **Bad epochs are left out.** An epoch marked bad in
-  :class:`~mne_rt.viz.EpochPlot` (a click on its span) used to stay in the
-  data: now :meth:`mne_rt.RTEpochs.set_bad_epochs` takes the marks, and they
-  are left out of :meth:`~mne_rt.RTEpochs.get_evoked`, the ERP viewers'
-  averages and the new :meth:`~mne_rt.RTEpochs.get_trials`, and dropped from
-  :meth:`~mne_rt.RTEpochs.get_epochs` with the reason ``"USER"``, as
-  :meth:`mne.Epochs.plot` drops them. EpochPlot announces each change
-  (:attr:`~mne_rt.viz.EpochPlot.bad_epochs_changed`), can undo it (a button,
-  or Ctrl+Z / ⌘Z), and keeps the marks when its display is cleared. In
-  ``mne-rt demo-erp`` and ``mne-rt run``'s epoch windows, a click redraws the
-  butterfly, comparison, TFR and sensor-grid averages without the epoch
-  within a tenth of a second. Their ``update()`` takes a ``keep`` mask of
-  the epochs to average.
-- **What drives the combined feedback.** With a ``combiner``,
-  :class:`~mne_rt.viz.NFPlot`'s combined row shows, behind its trace, each
-  modality's part of it, in that modality's colour: positive parts stacked up
-  from zero and negative ones down, so that the trace is their net. The new
-  :meth:`FeatureCombiner.contributions() <mne_rt.combiners.FeatureCombiner.contributions>`
-  gives them: exact for :class:`~mne_rt.combiners.WeightedSumCombiner`,
-  :class:`~mne_rt.combiners.ZScoredNormCombiner` (by squared z-score) and a
-  linear :class:`~mne_rt.combiners.LearnedCombiner` (with its intercept, in
-  grey); none for :class:`~mne_rt.combiners.GeometricMeanCombiner`, whose
-  output is a product, not a sum.
 - **Each condition's evoked response on the brain.**
-  :class:`~mne_rt.viz.EvokedBrainPlot` is :class:`~mne_rt.viz.BrainPlot` for
-  :class:`~mne_rt.RTEpochs`: each condition's average, through an inverse
-  operator, exactly as :func:`mne.minimum_norm.apply_inverse` would take it,
-  drawn on fsaverage at the time of the epoch chosen with a slider, played
-  through, or at the condition's peak. A parcel clicked shows its course over
-  the epoch, for the condition shown or for all of them; epochs marked bad are
-  left out, as in the other epoch viewers. The inverse becomes one matrix when
-  the window opens, morphed to fsaverage from another subject, so a new epoch
-  costs milliseconds. ``mne-rt demo-erp --brain`` opens it on the sample
-  subject. BrainPlot takes a ``threshold``.
-- **Parcels and their time courses on the brain.**
-  :class:`~mne_rt.viz.BrainPlot` draws an atlas's borders (Desikan-Killiany or
-  Destrieux) as MNE's :meth:`Brain.add_annotation <mne.viz.Brain.add_annotation>`
-  does: traced on fsaverage's full surface and lying on whichever one is shown.
-  They had zig-zagged along the display's 4 mm triangles and flickered through
-  the cortex. A click on a parcel follows it: outlined in its atlas colour, its
-  value drawn over the last 30 seconds in a strip below the brain, its past
-  included, the mean or the largest of its vertices', as
-  :func:`mne.extract_label_time_course` takes them. The time courses follow the
-  source values themselves (dSPM, in :meth:`~mne_rt.RTStream.record_main`), not
-  their contrast in each frame. In code:
-  :meth:`~mne_rt.viz.BrainPlot.set_parcellation`,
-  :meth:`~mne_rt.viz.BrainPlot.select_parcel`,
-  :meth:`~mne_rt.viz.BrainPlot.parcel_time_courses` and
-  :meth:`~mne_rt.viz.BrainPlot.set_extract_mode`. BrainPlot's side panel
-  takes the other viewers' look, in fewer groups (View, Activity, Parcels,
-  Actions), its surface menu follows the ``i``/``p``/``w``/``h`` keys, and its
-  colour bar stands level with the brain rather than below it.
+  :class:`~mne_rt.viz.EvokedBrainPlot` draws each condition's average from
+  :class:`~mne_rt.RTEpochs` through an inverse operator, exactly as
+  :func:`mne.minimum_norm.apply_inverse` would, at a time of the epoch chosen
+  with a slider, played through, or at its peak. ``mne-rt demo-erp --brain``
+  opens it on the sample subject.
+- **Parcels on the brain.** :class:`~mne_rt.viz.BrainPlot` draws Desikan-Killiany
+  or Destrieux borders smoothly on any surface, and a click on a parcel follows
+  its value over time in a strip below the brain
+  (:meth:`~mne_rt.viz.BrainPlot.set_parcellation`,
+  :meth:`~mne_rt.viz.BrainPlot.select_parcel`).
+- :class:`~mne_rt.viz.BrainPlot` and :class:`~mne_rt.viz.EvokedBrainPlot` have
+  an Unfold slider, from the folded cortex to the inflated one and on to a flat
+  map, also ``"flat"`` in the surface menu, on the ``f`` key and for ``--surf``.
+  :meth:`~mne_rt.viz.BrainPlot.set_unfold` sets it from code.
+- **Bad epochs are left out.** An epoch marked bad in
+  :class:`~mne_rt.viz.EpochPlot` is left out of
+  :meth:`~mne_rt.RTEpochs.get_evoked`, the ERP viewers' averages and
+  :meth:`~mne_rt.RTEpochs.get_trials`, and dropped from
+  :meth:`~mne_rt.RTEpochs.get_epochs` as ``"USER"``; Ctrl+Z or ⌘Z undoes a mark.
+- With a ``combiner``, :class:`~mne_rt.viz.NFPlot`'s combined row shows each
+  modality's part of the feedback, given by the new
+  :meth:`FeatureCombiner.contributions() <mne_rt.combiners.FeatureCombiner.contributions>`.
+- The live viewers share one look: the same axes, fonts and side panels, from
+  one theme and one stylesheet.
+- The viewers reopen where they were last closed, at the same size;
+  :func:`mne_rt.viz.forget_window_positions` forgets those places.
 
 Bug fixes
 ^^^^^^^^^
@@ -111,78 +51,54 @@ Bug fixes
 - ``mne-rt run --surf`` was ignored: the brain view always opened on the
   inflated surface. ``--surf flat`` without flat patches is refused before the
   session starts, not once the brain view opens after the baseline.
+- :class:`~mne_rt.viz.BrainPlot` and :class:`~mne_rt.viz.EvokedBrainPlot` draw
+  the fsaverage of ``subjects_fs_dir``, atlases included, rather than always
+  downloading MNE's (about 700 MB).
 - :class:`~mne_rt.viz.ConnectivityPlot` draws its circle of ROIs with
   MNE-Connectivity 1.0, which renamed ``plot_connectivity_circle`` to
-  ``plot_circle_connectivity`` and made it take a
-  :class:`~mne_connectivity.Connectivity`; with an earlier version, as before.
+  ``plot_circle_connectivity``.
 - A viewer opened before any ``QApplication`` existed, such as
-  :class:`~mne_rt.viz.BrainPlot` on its own, raised ``AttributeError`` while
-  sizing its window, as there was no screen to measure yet. It now keeps its
-  requested size.
-- :meth:`~mne_rt.RTStream.connect_to_lsl` with ``mock_lsl=True`` (and so
-  ``mne-rt demo``) connects about 2 s sooner: it waits until the mock stream
-  can be found, about a second, rather than a fixed 3 s.
-- Two mock sessions at once (``mock_lsl=True`` in
-  :meth:`RTStream.connect_to_lsl <mne_rt.RTStream.connect_to_lsl>` or
-  :meth:`RTEpochs.connect_to_lsl <mne_rt.RTEpochs.connect_to_lsl>`, e.g. a demo
-  while another runs) could connect to each other's stream, or time out finding
-  their own: every mock stream had the same name. Each now has its own, and
-  ``RTEpochs`` waits until its mock stream can be found rather than a fixed
-  1.5 s. ``mne-rt demo-erp`` writes its recording to a file of its own, not one
-  fixed path.
-- :class:`~mne_rt.viz.TopomapPlot` draws its sensors as light dots ringed in the
-  background colour: MNE's black rings vanished on the dark end of a colour map.
-- A viewer axis without units, styled while it showed values below 1, kept a
-  ×1000 SI scale with no prefix shown: :class:`~mne_rt.viz.ConnectivityPlot`'s
-  trend read coherences of 0.1–0.9 as 100–900 once another modality was
-  picked. The shared theme no longer lets the prefix apply.
-- :class:`~mne_rt.viz.BrainPlot`'s window and its panel's title bar take the
-  panel's dark colour, rather than framing it in the system's light grey.
+  :class:`~mne_rt.viz.BrainPlot` on its own, no longer raises
+  ``AttributeError`` while sizing its window.
+- :meth:`~mne_rt.RTStream.connect_to_lsl` with ``mock_lsl=True``, and so
+  ``mne-rt demo``, connects about 2 s sooner.
+- Two mock sessions at once no longer connect to each other's stream: each mock
+  stream now has a name of its own.
+- :class:`~mne_rt.viz.TopomapPlot`'s sensors and head outline stay visible on
+  the dark background.
+- :class:`~mne_rt.viz.ConnectivityPlot`'s trend read coherences of 0.1–0.9 as
+  100–900, through a hidden ×1000 axis scale; they now read in their own units.
+- :class:`~mne_rt.viz.BrainPlot`'s window and panel title bar take the panel's
+  dark colour, not the system's light grey.
 - :meth:`BrainPlot.record_video() <mne_rt.viz.BrainPlot.record_video>` raised
-  ``TypeError`` and wrote nothing: imageio's ffmpeg writer takes ``format``,
-  not ``plugin``, and the REC label is set per corner.
-- :class:`~mne_rt.OSCSender`'s docs and error said ``python-osc`` comes with
-  MNE-RT; it is the ``osc`` extra, ``pip install "mne-rt[osc]"``.
+  ``TypeError`` and wrote nothing; it records again.
+- :class:`~mne_rt.OSCSender`'s docs said ``python-osc`` comes with MNE-RT; it is
+  the ``osc`` extra, ``pip install "mne-rt[osc]"``.
 
 API changes
 ^^^^^^^^^^^
 
 - :attr:`BrainPlot.surf <mne_rt.viz.BrainPlot.surf>` is ``None`` while the
-  cortex is part unfolded (see :meth:`~mne_rt.viz.BrainPlot.set_unfold`).
-- MNE-RT logs through the ``"mne_rt"`` logger, with the prefix ``[mne-rt]``:
-  ``"ant"`` and ``[ANT]`` were left from the package's former name. Code that
-  configured ``logging.getLogger("ant")`` should use ``"mne_rt"``. The BIDS
-  export (:func:`~mne_rt.tools.save_as_bids`) logs through it too, as the rest
-  of the package does, rather than through the root logger.
-- ``mock_lsl=True`` together with ``stream_name`` or ``stream_source_id`` (in
-  either ``connect_to_lsl``) raises a ``ValueError``: the mock player's stream
-  has a name of its own, and the given one could reach another stream.
+  cortex is part unfolded.
+- MNE-RT logs through the ``"mne_rt"`` logger, prefixed ``[mne-rt]``, rather
+  than ``"ant"``, the package's former name; the BIDS export logs through it too.
+- ``mock_lsl=True`` together with ``stream_name`` or ``stream_source_id``
+  raises a ``ValueError``, since the mock stream has a name of its own.
 - :class:`~mne_rt.LSLSender`'s stream is named ``"MNE-RT_NF"`` by default,
-  rather than ``"ANT_NF"``, the package's former name. A receiver that finds
-  it by name (PsychoPy, OpenViBE, BCI2000, a LabRecorder setup) should look for
-  ``"MNE-RT_NF"``, or the sender be given ``stream_name="ANT_NF"``.
+  rather than ``"ANT_NF"``; pass ``stream_name="ANT_NF"`` to keep the old name.
 
 Documentation
 ^^^^^^^^^^^^^
 
-- The ten viewer videos are recorded again, with the look the viewers have
-  now, as tours of what each one does: clicks, choices and slider drags in its
-  panel, drawn with a pointer and a caption (and the 3-D brain turned and
-  shown on its other surfaces). Forty seconds each, 48 MB in all rather than
-  205, from MNE's sample data.
-- In the dark theme, the Cite section's APA and BibTeX tabs and the tables of
-  the front page, the tutorial and the protocols page take its colours, rather
-  than staying white or pale, with light-grey text barely readable on them.
-
-- **A version switcher.** The documentation is published for each version,
-  as MNE's is: ``stable/`` (the latest release), ``dev/`` (``main``) and one
-  folder per release (``1.3/``), picked from the menu at the top of every
-  page. The development version says it is one, with a link to the stable
-  documentation. Links made before keep working: each page at the site's
-  root sends to the stable version of it.
-- The front page and the README present what 1.3 added: the connectivity
-  viewer, EEG microstates, learned graphs with MNE-Connectivity, the multiband
-  GEDAI denoiser and DSI headsets.
+- **A version switcher.** The documentation is published for each version, as
+  MNE's is: ``stable/``, ``dev/`` and one folder per release.
+- A new front page: short, with a card per area over a loop of its viewer, and
+  logos that suit both light and dark mode.
+- The viewer videos are recorded again as 40-second tours of each viewer, 48 MB
+  in all rather than 205, with a new one for
+  :class:`~mne_rt.viz.EvokedBrainPlot`.
+- In the dark theme, tabs and tables take the theme's colours rather than
+  staying white.
 
 .. _changes_1_3_1:
 
