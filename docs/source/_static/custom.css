@@ -438,55 +438,125 @@ html[data-theme="dark"] .doc-table td {
   border-color: var(--pst-color-border) !important;
 }
 
-/* The front page: a tagline, quick links and one card per area. */
+/* The front page. The logo's colours, from lavender to teal, are its accents. */
+:root {
+  --home-c1: #9d86c9;
+  --home-c2: #7a58b0;
+  --home-c3: #5b3d93;
+  --home-c4: #5b8fd0;
+  --home-c5: #2fb3c4;
+  --home-c6: #1f7f8e;
+  --home-brand: linear-gradient(90deg, #7a58b0, #2fb3c4);
+}
+.home-logo { text-align: center; margin: 0.5rem 0 1.2rem; }
+.home-logo img { width: 360px; max-width: 80%; height: auto; }
 .home-tagline {
   text-align: center;
-  font-size: 1.1rem;
-  max-width: 46rem;
-  margin: 0 auto 1rem;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  max-width: 42rem;
+  margin: 0 auto 1.2rem;
+  color: var(--pst-color-text-muted);
 }
+.home-tagline strong { color: var(--pst-color-text-base); }
 .home-tagline a { white-space: nowrap; }
 .home-links {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-bottom: 2rem;
+  gap: 0.5rem;
+  margin-bottom: 2.2rem;
 }
 .home-links a {
-  padding: 0.35rem 1rem;
+  padding: 0.3rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 500;
   border: 1px solid var(--pst-color-border);
   border-radius: 999px;
   text-decoration: none;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.home-links a:hover { border-color: var(--home-c2); }
+.home-links a.home-primary {
+  background: var(--home-brand);
+  border-color: transparent;
+  color: #fff;
 }
 .home-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
+  gap: 0.9rem;
   margin-bottom: 2.5rem;
 }
+/* As on mne.tools: a faded, zoomed clip behind each card, shown on hover. */
 .home-card {
+  position: relative;
   display: block;
-  padding: 1rem 1.2rem;
+  height: 150px;
+  overflow: hidden;
   border: 1px solid var(--pst-color-border);
+  border-top: 3px solid var(--home-accent, var(--home-c2));
   border-radius: 10px;
   background: var(--pst-color-surface);
   color: var(--pst-color-text-base) !important;
   text-decoration: none !important;
-  transition: border-color 0.2s, transform 0.15s;
 }
-.home-card:hover {
-  border-color: var(--pst-color-primary);
-  transform: translateY(-2px);
+.home-card:nth-child(1) { --home-accent: var(--home-c1); }
+.home-card:nth-child(2) { --home-accent: var(--home-c2); }
+.home-card:nth-child(3) { --home-accent: var(--home-c3); }
+.home-card:nth-child(4) { --home-accent: var(--home-c4); }
+.home-card:nth-child(5) { --home-accent: var(--home-c5); }
+.home-card:nth-child(6) { --home-accent: var(--home-c6); }
+.home-card-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.13;
+  transform: scale(1.5);
+  transform-origin: 40% 30%;
+  transition: opacity 400ms ease-out, transform 400ms ease-out;
 }
+.home-card-body {
+  position: relative;
+  display: block;
+  padding: 0.9rem 1.1rem;
+  transition: opacity 200ms linear;
+}
+/* The clips are dark: faded on a light card, show them as light. */
+html[data-theme="light"] .home-card-media {
+  filter: invert(1) hue-rotate(180deg);
+  opacity: 0.2;
+}
+.home-card:hover .home-card-media { opacity: 1 !important; transform: scale(1); filter: none; }
+.home-card:hover .home-card-body { opacity: 0; }
 .home-card-title {
   display: block;
-  font-weight: 700;
-  margin-bottom: 0.3rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+  margin-bottom: 0.35rem;
 }
 .home-card-text {
   display: block;
-  font-size: 0.9rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--pst-color-text-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-card-media { display: none; }
+  .home-card:hover .home-card-body { opacity: 1; }
+}
+section.home-section > h1,
+section.home-section > h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 1.8rem 0 0.6rem;
+}
+.home-rule { margin: 2.5rem 0 1.2rem; opacity: 0.5; }
+.home-credit {
+  text-align: center;
+  font-size: 0.85rem;
   color: var(--pst-color-text-muted);
 }
 .home-logos {
@@ -494,12 +564,11 @@ html[data-theme="dark"] .doc-table td {
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
-  gap: 3rem;
-  margin: 2rem 0 0.5rem;
+  gap: 2.5rem;
+  margin: 1.2rem 0 0.5rem;
 }
-.home-logos img { height: 96px; width: auto; max-width: 100%; }
-.home-logos img.snf { height: 60px; }
-.home-credit { text-align: center; }
+.home-logos img { height: 80px; width: auto; max-width: 100%; }
+.home-logos img.snf { height: 50px; }
 @media (max-width: 800px) {
   .home-grid { grid-template-columns: 1fr 1fr; }
 }
