@@ -24,6 +24,8 @@ RTStream
 from __future__ import annotations
 
 import datetime
+import functools
+import gc
 import json
 import math
 import queue as _queue
@@ -133,6 +135,54 @@ def _clock() -> float:
 def _sleep(seconds: float) -> None:
     """Sleep ``seconds`` on the in-memory streams' clock."""
     time.sleep(seconds / _SPEED)
+
+
+def _frees_its_windows(func):
+    """Free the windows a session opened as soon as it returns.
+
+    Closed, they stay alive in reference cycles until the cyclic garbage
+    collector runs, at a moment of its choosing: inside a later session's
+    event loop, or on the stream's own thread, where freeing a Qt widget
+    crashes (segfaults in ``app.exec()`` on CI). Collected here, they are
+    freed on the main thread, outside any event loop.
+    """
+
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        self._opened_windows = False
+        try:
+            return func(self, *args, **kwargs)
+        except BaseException as exc:
+            if self._opened_windows:
+                # Its traceback holds record_main's frame, and so the windows:
+                # cleared, they can be collected below.
+                tb = exc.__traceback__
+                while tb is not None:
+                    if tb.tb_frame.f_code is func.__code__:
+                        tb.tb_frame.clear()
+                        break
+                    tb = tb.tb_next
+            raise
+        finally:
+            if self._opened_windows and threading.current_thread() is threading.main_thread():
+                _free_closed_windows()
+            self._opened_windows = False
+
+    return wrapper
+
+
+def _free_closed_windows() -> None:
+    """Collect closed windows, and run the deletions Qt deferred."""
+    from qtpy.QtCore import QCoreApplication, QEvent
+
+    t0 = time.perf_counter()
+    gc.collect()
+    if QCoreApplication.instance() is not None:
+        # Outside an event loop, processEvents() leaves deferred deletions queued
+        # for the next one: a later session's.
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QCoreApplication.processEvents()
+    logger.debug("Freed the session's windows in %.0f ms.", (time.perf_counter() - t0) * 1e3)
 
 
 def _wait_until_visible(name: str, source_id: str, timeout: float) -> None:
@@ -1752,6 +1802,7 @@ class RTStream(ModalityMixin):
         self.decoder = decoder
 
     @verbose
+    @_frees_its_windows
     def record_main(
         self,
         duration: float,
@@ -2486,6 +2537,7 @@ class RTStream(ModalityMixin):
             from mne_rt import viz
 
             viz.require_qt("record_main's windows")
+            self._opened_windows = True
             from pyqtgraph.Qt import QtWidgets
 
             app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -3481,6 +3533,13 @@ class RTStream(ModalityMixin):
                 brain_plot.plotter.close()
             except Exception:
                 logger.debug("Closing the brain plotter failed.", exc_info=True)
+        # Let go of them, so they are freed on this thread when record_main
+        # returns: the acquisition thread's closures read these variables (and
+        # take None as no viewer), and one that outlived the join, or a failed
+        # save's traceback, would otherwise keep them alive.
+        nf_plot = raw_plot = topo_plot = brain_plot = conn_plot = None
+        signal_timer = conn_timer = topo_timer = brain_timer = raw_timer = None
+        _paced = shedder = None
 
         try:
             saved_files = self.save(
