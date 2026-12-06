@@ -390,14 +390,14 @@ def test_connect_to_array_decode_modality_end_to_end(tmp_path, array_info):
         nf.save()
 
 
-def _run_with_combiner(tmp_path, array_info, combiner, **kwargs):
+def _run_with_combiner(tmp_path, array_info, combiner, duration=2.0, **kwargs):
     """Run a short two-modality session and return the session object."""
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     data = _make_array_data(array_info, duration=20.0)
     nf.connect_to_array(data, array_info, n_repeat=np.inf)
     try:
         nf.record_main(
-            duration=2.0,
+            duration=duration,
             winsize=1.0,
             modality=["sensor_power", "hjorth"],
             combiner=combiner,
@@ -435,7 +435,9 @@ def test_nfplot_gets_each_modality_s_part_of_the_combined_value(tmp_path, array_
         real_push(self, vals, *a, parts=parts, **k)
 
     monkeypatch.setattr(viz.NFPlot, "push", _push)
-    _run_with_combiner(tmp_path, array_info, combiner, show_nf_signal=True)
+    # Long enough for windows past the z-score warm-up on a slow runner, where
+    # two seconds sometimes gave none.
+    _run_with_combiner(tmp_path, array_info, combiner, duration=5.0, show_nf_signal=True)
 
     assert computed  # once warmed up, every window
     for mixed, parts in computed:
