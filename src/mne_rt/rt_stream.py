@@ -2238,6 +2238,7 @@ class RTStream(ModalityMixin):
         # Snapshot the marker high-water mark here, before the slow setup below,
         # not when the thread starts: markers arriving during setup are this run's.
         _marker_start_hwm = 0.0
+        _marker_start_n = 0  # markers at that timestamp, so the first poll skips them
         _marker_start_condition: Optional[str] = None
         if getattr(self, "marker_stream", None) is not None:
             try:
@@ -2249,6 +2250,7 @@ class RTStream(ModalityMixin):
                     if _t_m <= 0.0:
                         continue
                     if _t_m >= _marker_start_hwm:
+                        _marker_start_n = _marker_start_n + 1 if _t_m == _marker_start_hwm else 1
                         _marker_start_hwm = _t_m
                         _code = int(round(float(_m_data[_m_ch, _i])))
                         # Carried forward as the starting condition, so a
@@ -2621,7 +2623,7 @@ class RTStream(ModalityMixin):
         _marker_hwm = [0.0]  # timestamp high-water mark; 0.0 also skips zero-fill
         _marker_hwm_n = [0]  # samples already consumed *at* the mark
         _marker_warned = [False, False, False]  # poll failed, overflow, >1 per window
-        _prev_win_end = [0.0]  # so each marker is attributed to exactly one window
+        _n_counted = [0]  # markers in `_markers` already counted, each in one window
         _n_gated = [0]
         _win_conditions: list[Optional[str]] = []
         _win_marker_counts: list[int] = []
@@ -2684,6 +2686,7 @@ class RTStream(ModalityMixin):
         # Seeded with the mark taken before setup, not drained: a marker arriving
         # during setup belongs to this run.
         _marker_hwm[0] = float(_marker_start_hwm)
+        _marker_hwm_n[0] = _marker_start_n
         _marker_latch[0] = _marker_start_condition
 
         _win_onsets: list[float] = []  # absolute, LSL clock
@@ -2976,21 +2979,26 @@ class RTStream(ModalityMixin):
                                 break
                     else:
                         _condition = _marker_latch[0]
-                    # Over (previous end, this end]: windows overlap, so each marker counts once.
-                    # `_t_end`, as `_onset + _win_dur` overshoots by a sample.
+                    # Each marker counts once, in the first window ending at or after it: one
+                    # read after its own window ended counts in this one, where it also
+                    # sets the condition. `_markers` is in time order.
+                    _n_win_markers = _n_in_span = 0
                     if _t_end > 0.0:
-                        _lo = _prev_win_end[0] if _prev_win_end[0] > 0.0 else _onset
-                        _n_win_markers = sum(1 for _t_m, _ in _markers if _lo < _t_m <= _t_end)
-                        _prev_win_end[0] = _t_end
-                    else:
-                        _n_win_markers = 0
-                    if _n_win_markers > 1 and not _marker_warned[2]:
+                        while (
+                            _n_counted[0] < len(_markers) and _markers[_n_counted[0]][0] <= _t_end
+                        ):
+                            # Those from setup or a dropped window are counted, but are no
+                            # sign of a fast trial rate.
+                            _n_in_span += _markers[_n_counted[0]][0] >= _onset
+                            _n_counted[0] += 1
+                            _n_win_markers += 1
+                    if _n_in_span > 1 and not _marker_warned[2]:
                         _marker_warned[2] = True
                         logger.warning(
                             "%d markers arrived within one analysis window. The trial "
                             "rate is outrunning the neurofeedback cadence, so only the "
                             "last one labels the window.",
-                            _n_win_markers,
+                            _n_in_span,
                         )
                     _in_gate = gate_conditions is None or _condition in gate_conditions
                     if not _in_gate:

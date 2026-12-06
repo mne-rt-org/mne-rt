@@ -27,7 +27,7 @@ class _RecordingSender:
         self.sends.append((list(names), list(values)))
 
 
-def _gated_session(tmp_path, array_info, *, codes, onsets, duration=12.0, **kwargs):
+def _gated_session(tmp_path, array_info, *, codes, onsets, duration=12.0, wait=0.0, **kwargs):
     """Run a short gated session against an array stream and a marker schedule.
 
     Its tests are ``real_time``: the schedule starts at connect, before
@@ -36,6 +36,7 @@ def _gated_session(tmp_path, array_info, *, codes, onsets, duration=12.0, **kwar
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info, duration=40.0), array_info, n_repeat=np.inf)
     nf.connect_marker_array(codes=codes, onsets=onsets, marker_id={"speech": 1, "rest": 2})
+    time.sleep(wait)
     nf.record_main(
         duration=duration,
         winsize=1.0,
@@ -200,23 +201,76 @@ def test_condition_latches_and_switches_with_the_markers(tmp_path, array_info):
     markers newer than the window's last sample, and letting one of those
     label the window would open the gate early.
     """
-    nf = _gated_session(tmp_path, array_info, codes=[1, 2], onsets=[1.0, 5.0], duration=10.0)
+    nf = _gated_session(tmp_path, array_info, codes=[1, 2], onsets=[2.0, 6.0], duration=10.0)
 
-    conditions = nf.window_conditions
-    assert set(conditions) <= {None, "speech", "rest"}
+    counts = nf.window_marker_counts
+    assert counts
+    assert sum(counts) == len(nf.markers)  # each of the run's markers, once
+    # The schedule starts at connect, so on a slow runner "speech" can come
+    # before the run: then it is the starting condition, not the run's marker.
+    labels = [{1: "speech", 2: "rest"}[code] for _, code in nf.markers]
+    assert labels in (["speech", "rest"], ["rest"])
     # No condition until the first marker: "nothing has been announced yet" is
     # not the same as a condition, and a gated session must not treat it as one.
-    assert conditions[0] is None
-    assert conditions[-1] == "rest"
-    # Each state entered once, in order -- the latch never flaps back.
-    switches = [(a, b) for a, b in zip(conditions, conditions[1:]) if a != b]
-    assert switches == [(None, "speech"), ("speech", "rest")]
+    condition = None if len(labels) == 2 else "speech"
+    expected = []
+    for n in counts:
+        for _ in range(n):
+            condition = labels.pop(0)
+        expected.append(condition)
+    assert nf.window_conditions == expected
+    assert expected[-1] == "rest"
 
-    # The switch cannot precede the window the marker was attributed to.
-    first_rest = next(i for i, c in enumerate(conditions) if c == "rest")
-    marker_windows = [i for i, n in enumerate(nf.window_marker_counts) if n]
-    assert marker_windows
-    assert first_rest >= marker_windows[-1]
+
+@pytest.mark.real_time
+def test_a_marker_before_the_run_is_only_its_starting_condition(tmp_path, array_info):
+    """It labels the first windows, but is not one of the run's markers."""
+    nf = _gated_session(
+        tmp_path, array_info, codes=[1, 2], onsets=[0.0, 8.0], duration=12.0, wait=1.0
+    )
+
+    assert [code for _, code in nf.markers] == [2]
+    assert sum(nf.window_marker_counts) == 1
+    assert nf.window_conditions[0] == "speech"
+
+
+class _LateMarkers:
+    """A marker stream whose markers are read only ``delay`` s after their stamp."""
+
+    def __init__(self, stream, delay):
+        self._stream, self._delay = stream, delay
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+    def get_data(self, *args, **kwargs):
+        from mne_lsl.lsl import local_clock
+
+        data, ts = self._stream.get_data(*args, **kwargs)
+        ts = ts.copy()
+        ts[ts > local_clock() - self._delay] = 0.0  # 0.0: not written yet
+        return data, ts
+
+
+@pytest.mark.real_time
+def test_a_marker_read_after_its_window_is_counted_in_the_next(tmp_path, array_info):
+    """Its own window is done when it is read, so the next one counts it, as it
+    is also where the condition switches."""
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=40.0), array_info, n_repeat=np.inf)
+    nf.connect_marker_array(codes=[1], onsets=[3.0], marker_id={"speech": 1})
+    nf.marker_stream = _LateMarkers(nf.marker_stream, delay=1.5)
+    nf.record_main(
+        duration=8.0,
+        winsize=1.0,
+        modality="sensor_power",
+        show_raw_signal=False,
+        show_nf_signal=False,
+    )
+
+    counts = nf.window_marker_counts
+    assert sum(counts) == len(nf.markers) == 1
+    assert counts[nf.window_conditions.index("speech")] == 1
 
 
 @pytest.mark.real_time

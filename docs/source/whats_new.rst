@@ -104,6 +104,10 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- Each marker up to the run's last window is now counted once in ``n_markers``,
+  in the first window kept that ends after it (the first window also takes those
+  sent during setup). One read just after its window ended was lost, and one
+  sent before :meth:`~mne_rt.RTStream.record_main` was counted as the run's own.
 - ``mne-rt run --surf`` was ignored: the brain view always opened on the
   inflated surface. ``--surf flat`` without flat patches is refused before the
   session starts, not once the brain view opens after the baseline.
