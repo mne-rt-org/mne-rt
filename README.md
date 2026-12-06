@@ -201,6 +201,3 @@ licensor. `mne_rt.tools.GEDAIDenoiser` does not use `gedai`.
   &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
   <img src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/neuro-logo.png" alt="Neuro" height="96">
 </p>
-<p align="center">
-  <sub>Developed by <strong>Payam S. Shabestari</strong></sub>
-</p>
