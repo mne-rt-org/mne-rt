@@ -1095,6 +1095,58 @@ def test_record_main_can_leave_the_windows_where_they_open(tmp_path, monkeypatch
     assert _tiled_session(tmp_path, monkeypatch, arrange_windows=False) == []
 
 
+def _track_viewers(monkeypatch):
+    """Weak references to every NFPlot and RawPlot a session makes."""
+    import weakref
+
+    made = []
+    for cls in (viz.NFPlot, viz.RawPlot):
+
+        def _init(self, *a, _real=cls.__init__, **k):
+            made.append(weakref.ref(self))
+            _real(self, *a, **k)
+
+        monkeypatch.setattr(cls, "__init__", _init)
+    return made
+
+
+def test_a_session_s_windows_are_freed_when_it_returns(tmp_path, monkeypatch):
+    # Left to the cyclic collector, they were freed whenever it ran: inside a
+    # later session's event loop, or on another thread (segfaults on CI).
+    made = _track_viewers(monkeypatch)
+    assert _tiled_session(tmp_path, monkeypatch, arrange_windows=False) == []
+    assert len(made) == 2 and [ref() for ref in made] == [None, None]
+
+
+def test_a_session_s_windows_are_freed_when_saving_it_fails(tmp_path, monkeypatch):
+    # The exception's traceback holds record_main's frame, and so its windows.
+    from mne_rt import RTStream
+
+    made = _track_viewers(monkeypatch)
+
+    def _save(self, *a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(RTStream, "save", _save)
+    with pytest.raises(OSError, match="disk full"):
+        _tiled_session(tmp_path, monkeypatch, arrange_windows=False)
+    assert len(made) == 2 and [ref() for ref in made] == [None, None]
+
+
+def test_without_qt_a_session_keeps_its_own_error(tmp_path, monkeypatch):
+    from mne_rt import rt_stream
+
+    def _no_qt(what):
+        raise ImportError("install a Qt binding")
+
+    freed = []
+    monkeypatch.setattr(viz, "require_qt", _no_qt)
+    monkeypatch.setattr(rt_stream, "_free_closed_windows", lambda: freed.append(True))
+    with pytest.raises(ImportError, match="install a Qt binding"):
+        _tiled_session(tmp_path, monkeypatch, arrange_windows=False)
+    assert freed == []  # no window was opened: nothing to free, and no Qt to import
+
+
 def _conn_session(tmp_path, monkeypatch, modality):
     import mne
 

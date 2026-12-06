@@ -44,6 +44,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.record_main` frees its windows when it returns. They
+  were freed whenever Python's garbage collector next ran, which could be inside
+  a later session or on another thread, and crash it.
 - Each marker up to the run's last window is now counted once in ``n_markers``,
   in the first window kept that ends after it (the first window also takes those
   sent during setup). One read just after its window ended was lost, and one
