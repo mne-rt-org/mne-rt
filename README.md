@@ -130,33 +130,6 @@ bugs to [GitHub Issues](https://github.com/mne-rt-org/mne-rt/issues) (see
 [SUPPORT.md](https://github.com/mne-rt-org/mne-rt/blob/main/SUPPORT.md) for what to include). Contributions are welcome: see
 [CONTRIBUTING.md](https://github.com/mne-rt-org/mne-rt/blob/main/CONTRIBUTING.md) and our [Code of Conduct](https://github.com/mne-rt-org/mne-rt/blob/main/CODE_OF_CONDUCT.md).
 
-## Citing
-
-If you use MNE-RT in your research, please cite
-[Shabestari et al., IEEE CBMS 2025](https://doi.org/10.1109/CBMS65348.2025.00074).
-
-<details>
-<summary>BibTeX</summary>
-
-```bibtex
-@inproceedings{shabestari2025advances,
-  title        = {Advances on Real Time {M/EEG} Neural Feature Extraction},
-  author       = {Shabestari, Payam S. and Ribes, Delphine and D{\'e}fayes, Lara
-                  and Cai, Danpeng and Groves, Emily and Behjat, Harry H.
-                  and Van de Ville, Dimitri and Kleinjung, Tobias
-                  and Naas, Adrian and Henchoz, Nicolas
-                  and Sonderegger, Andreas and Neff, Patrick},
-  booktitle    = {2025 IEEE 38th International Symposium on Computer-Based
-                  Medical Systems (CBMS)},
-  publisher    = {IEEE},
-  year         = {2025},
-  pages        = {337--338},
-  doi          = {10.1109/CBMS65348.2025.00074}
-}
-```
-
-</details>
-
 ## Acknowledgements
 
 <p align="center">
@@ -187,17 +160,8 @@ licensor. `mne_rt.tools.GEDAIDenoiser` does not use `gedai`.
 ---
 
 <p align="center">
-  <a href="https://www.snf.ch/en">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/SNF_dark.png">
-      <img alt="Swiss National Science Foundation" src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/SNF.png" height="60">
-    </picture>
-  </a>
-  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/fcbg-logo-dark.png">
-    <img src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/fcbg-logo.png" alt="Fondation Campus Biotech Geneva" height="96">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/funders_dark.png">
+    <img alt="Swiss National Science Foundation, Campus Biotech, Fondation Campus Biotech Geneva and Neuro" src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/funders.png" width="720">
   </picture>
-  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/mne-rt-org/mne-rt/main/docs/source/_static/neuro-logo.png" alt="Neuro" height="96">
 </p>
