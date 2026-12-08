@@ -82,6 +82,7 @@ docs/*.js
 docs/*.inv
 docs/auto_examples/
 docs/source/auto_examples/
+docs/source/auto_tutorials/
 docs/source/generated/
 docs/source/sg_execution_times.rst
 .doctrees/
