@@ -1,6 +1,7 @@
 """Unit tests for NF modality computations with synthetic data."""
 
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -170,6 +171,72 @@ def test_instantaneous_phase_tracks_a_known_oscillation(nf_obj):
 
     assert val_a == pytest.approx(val_b)  # deterministic
     assert val_a != pytest.approx(val_c)  # sensitive to the input phase
+
+
+def _pink_eeg(n_ch, n_samp, sfreq, freq, rng, amplitude=8e-6):
+    """1/f noise plus a sinusoid at ``freq``, at EEG scale (V)."""
+    freqs = np.fft.rfftfreq(n_samp, 1 / sfreq)
+    white = rng.standard_normal((n_ch, n_samp))
+    pink = np.fft.irfft(np.fft.rfft(white) / np.sqrt(np.maximum(freqs, 1)), n=n_samp)
+    t = np.arange(n_samp) / sfreq
+    return 20e-6 * pink / pink.std() + amplitude * np.sin(2 * np.pi * freq * t)
+
+
+@pytest.mark.parametrize("freq", [9.0, 10.3, 11.8])  # on a 0.5 Hz bin, and between
+def test_argmax_freq_finds_the_peak(freq):
+    """Regression: each window's spectrum was |FFT/N|², in V² per bin, and the 1/f
+    background subtracted from it was fitted on the baseline's Welch PSD, in
+    V²/Hz. What was left was mostly negative, the Gaussian fit failed, and every
+    window read 0 Hz."""
+    import mne
+
+    from mne_rt.tools import get_params
+
+    sfreq, rng = 256.0, np.random.default_rng(0)
+    obj = _make_dummy_modality_mixin(sfreq=sfreq)
+    config = Path(mne_rt.__file__).parent / "config_methods.yml"
+    obj.params = get_params(str(config), "argmax_freq", {"frange": [7, 13]})
+    baseline = _pink_eeg(4, int(20 * sfreq), sfreq, 10.0, rng)
+    obj.raw_baseline = mne.io.RawArray(baseline, obj.rec_info, verbose=False)
+    precomp = obj._argmax_freq_prep()
+
+    window = _pink_eeg(4, int(obj.winsize * sfreq), sfreq, freq, rng)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # a failed fit warns and returns 0 Hz
+        val, _ = obj._argmax_freq(window, **precomp)
+    assert val == pytest.approx(freq, abs=0.15)
+
+    # Below the baseline's background, with no rhythm: no peak, and no value
+    # outside the band (the unbounded fit could return a dip's or any centre).
+    quiet = 0.3 * _pink_eeg(4, int(obj.winsize * sfreq), sfreq, freq, rng, amplitude=0)
+    with pytest.warns(RuntimeWarning, match="no peak"):
+        val, _ = obj._argmax_freq(quiet, **precomp)
+    assert val == 0.0
+
+
+@pytest.mark.parametrize(
+    "modality, frange, match",
+    [
+        ("argmax_freq", [0, 13], "strictly between"),
+        ("argmax_freq", [10, 10.5], "at least 3"),
+        ("argmax_freq", [8, 13], "Baseline recording"),
+        ("individual_peak_power", [8, 13], "baseline"),
+    ],
+)
+def test_peak_modalities_refuse_what_they_cannot_compute(modality, frange, match):
+    from mne_rt.tools import get_params
+
+    obj = _make_dummy_modality_mixin()
+    config = Path(mne_rt.__file__).parent / "config_methods.yml"
+    obj.params = get_params(str(config), modality, {"frange": frange})
+    if match != "Baseline recording" and match != "baseline":
+        import mne
+
+        rng = np.random.default_rng(0)
+        data = _pink_eeg(4, int(10 * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, rng)
+        obj.raw_baseline = mne.io.RawArray(data, obj.rec_info, verbose=False)
+    with pytest.raises((ValueError, RuntimeError), match=match):
+        getattr(obj, f"_{modality}_prep")()
 
 
 def test_erd_ers_needs_baseline(nf_obj):

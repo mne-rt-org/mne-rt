@@ -63,7 +63,8 @@ NF_modality:
     frange: [8, 13]          # Hz — search window
 
   argmax_freq:
-    # Frequency at which PSD power is maximum within frange (Hz).
+    # Centre of the spectral peak within frange, above the 1/f background
+    # fitted on the baseline (Hz); a Gaussian fit, so not limited to FFT bins.
     frange: [8, 13]          # Hz — search window
     method: "welch"          # "welch" | "multitaper"
 
