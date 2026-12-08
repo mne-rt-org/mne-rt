@@ -300,6 +300,7 @@ def test_a_scale_click_visibly_scales_the_trace(qt_app):
     assert w._plots[0].viewRange()[1][1] >= 2.0
 
 
+@pytest.mark.parametrize("wide_font", [False, True])
 @pytest.mark.parametrize(
     "mods",
     [
@@ -308,15 +309,18 @@ def test_a_scale_click_visibly_scales_the_trace(qt_app):
         ["sensor_power", "sensor_power+band_ratio+entropy+erd_ers"],
     ],
 )
-def test_the_side_panel_fits_its_names(qt_app, mods):
+def test_the_side_panel_fits_its_names(qt_app, monkeypatch, mods, wide_font):
     """A long modality name widened the panel's content past its fixed width,
-    which cut its right edge: the scale buttons and the groups' borders."""
+    which cut its right edge: the scale buttons and the groups' borders. So did
+    a wider font: on Windows, Segoe UI's rows needed 260 px of a 230 px panel."""
     from qtpy.QtWidgets import QPushButton, QScrollArea
 
+    from mne_rt.viz import nf_plot
     from mne_rt.viz._labels import _label_for
-    from mne_rt.viz.nf_plot import NFPlot
 
-    w = NFPlot(mods, {m: 1.0 for m in mods}, sfreq=30.0)
+    if wide_font:
+        monkeypatch.setattr(nf_plot, "_QSS", nf_plot._QSS + "QWidget { font-size: 20px; }")
+    w = nf_plot.NFPlot(mods, {m: 1.0 for m in mods}, sfreq=30.0)
     w.resize(900, 600)
     w.show()
     qt_app.processEvents()

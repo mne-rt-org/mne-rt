@@ -424,10 +424,28 @@ class NFPlot(QMainWindow):
                 curve.setData(self._time_axis, y)
                 curve.blockSignals(False)
 
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        # Measured once shown: before, the stylesheet's fonts are not applied
+        # to the panel yet, and its rows measure narrower than they are.
+        self._fit_panel()
+        super().showEvent(event)
+
+    def _fit_panel(self) -> None:
+        """Wide enough for the panel's widest row in this platform's fonts and
+        style: on Windows it needs 260 px where macOS needs 230."""
+        scroll = self._panel_scroll
+        need = (
+            scroll.widget().minimumSizeHint().width()
+            + scroll.verticalScrollBar().sizeHint().width()  # shown on a short window
+            + 2 * scroll.frameWidth()
+        )
+        scroll.setFixedWidth(max(230, need))  # 230 as RawPlot's, at least
+
     def _build_control_panel(self) -> QScrollArea:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setFixedWidth(230)  # as RawPlot's
+        scroll.setFixedWidth(230)  # widened when shown, if its rows need more
+        self._panel_scroll = scroll
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         panel = QWidget()
