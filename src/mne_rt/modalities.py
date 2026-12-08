@@ -499,6 +499,11 @@ class ModalityMixin:
         }
 
     def _individual_peak_power_prep(self) -> dict:
+        if getattr(self, "raw_baseline", None) is None:
+            raise RuntimeError(
+                "individual_peak_power requires a completed baseline recording. "
+                "Call record_baseline() first."
+            )
         _, peak_params_ = estimate_aperiodic_component(
             raw_baseline=self.raw_baseline,
             picks=self.picks,
@@ -533,29 +538,52 @@ class ModalityMixin:
         }
 
     def _argmax_freq_prep(self) -> dict:
-        if not hasattr(self, "raw_baseline"):
+        if getattr(self, "raw_baseline", None) is None:
             raise RuntimeError("Baseline recording must be completed before using 'argmax_freq'.")
+        f1, f2 = self.params["frange"]
+        # 0 Hz and Nyquist are not doubled in a one-sided spectrum, and 1/f is
+        # infinite at 0 Hz.
+        if not 0 < f1 < f2 < self._sfreq / 2:
+            raise ValueError(
+                f"argmax_freq: frange must lie strictly between 0 and {self._sfreq / 2:g} Hz "
+                f"(half the sampling rate), got {self.params['frange']}."
+            )
+        n_samples = int(self.winsize * self._sfreq)
+        fft_window = np.hanning(n_samples)
+        freqs = np.fft.rfftfreq(n_samples, d=1.0 / self._sfreq)
+        mask = (freqs >= f1) & (freqs <= f2)
+        freqs_band = freqs[mask]
+        if freqs_band.size < 3:  # a Gaussian has three parameters
+            raise ValueError(
+                f"argmax_freq: frange {self.params['frange']} holds {freqs_band.size} "
+                f"frequency bins at winsize={self.winsize:g} s; it needs at least 3. "
+                "Widen the band or lengthen the window."
+            )
+        # The background must cover the band it is subtracted from.
         ap_params, _ = estimate_aperiodic_component(
             raw_baseline=self.raw_baseline,
             picks=self.picks,
             method=self.params["method"],
+            freq_range=(min(1.0, f1), max(20.0, f2 + 5.0)),
         )
-        n_samples = int(self.winsize * self._sfreq)
-        fft_window = np.hanning(n_samples)
-        freqs = np.fft.rfftfreq(n_samples, d=1.0 / self._sfreq)
-        mask = (freqs >= self.params["frange"][0]) & (freqs <= self.params["frange"][1])
-        freqs_band = freqs[mask]
         ap_model = (10 ** ap_params[0]) / (freqs_band ** ap_params[1])
+        # The background is fitted on the baseline's spectrum, in V²/Hz; this puts
+        # each window's spectrum in the same units (one-sided, Hann-windowed).
+        psd_scale = 2.0 / (self._sfreq * np.sum(fft_window**2))
+        # A peak (not a dip) centred inside the band, no wider than the band.
+        bounds = ([0.0, f1, 1e-3], [np.inf, f2, f2 - f1])
 
         def _gaussian(x: np.ndarray, a: float, mu: float, sigma: float) -> np.ndarray:
             return a * np.exp(-((x - mu) ** 2) / (2 * sigma**2))
 
         return {
             "fft_window": fft_window,
+            "psd_scale": psd_scale,
             "ap_model": ap_model,
             "gaussian": _gaussian,
             "mask": mask,
             "freqs_band": freqs_band,
+            "bounds": bounds,
         }
 
     def _source_power_prep(self) -> dict:
@@ -845,27 +873,36 @@ class ModalityMixin:
         self,
         data: np.ndarray,
         fft_window: np.ndarray,
+        psd_scale: float,
         ap_model: np.ndarray,
         gaussian,
         mask: np.ndarray,
         freqs_band: np.ndarray,
+        bounds: tuple,
     ) -> float:
         """Individual peak frequency via aperiodic subtraction + Gaussian fit."""
-        data_win = data * fft_window
-        fftval = np.abs(np.fft.rfft(data_win, axis=1) / data.shape[-1])
-        periodic_power = np.mean(np.square(fftval[:, mask]), axis=0) - ap_model
+        psd = np.square(np.abs(np.fft.rfft(data * fft_window, axis=1))) * psd_scale
+        periodic_power = np.mean(psd[:, mask], axis=0) - ap_model
 
-        p0 = [periodic_power.max(), freqs_band[np.argmax(periodic_power)], 1.0]
-        try:
-            popt, _ = curve_fit(gaussian, freqs_band, periodic_power, p0=p0)
-            return float(popt[1])
-        except RuntimeError:
-            warn(
-                "argmax_freq: Gaussian fit failed; returning 0 Hz.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            return 0.0
+        peak = periodic_power.max()
+        if np.isfinite(peak) and peak > 0:
+            sigma0 = min(1.0, bounds[1][2] / 2)
+            p0 = [1.0, freqs_band[np.argmax(periodic_power)], sigma0]
+            try:
+                # In units of the peak: at ~1e-11 V²/Hz the solver's tolerances
+                # stop it at its starting point.
+                popt, _ = curve_fit(
+                    gaussian, freqs_band, periodic_power / peak, p0=p0, bounds=bounds
+                )
+                return float(popt[1])
+            except (RuntimeError, ValueError):
+                pass
+        warn(
+            "argmax_freq: no peak above the 1/f background; returning 0 Hz.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return 0.0
 
     @timed
     def _source_power(

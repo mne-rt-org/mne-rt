@@ -44,6 +44,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- The ``argmax_freq`` modality read 0 Hz on every window: it subtracted a 1/f
+  background in V²/Hz from a spectrum in other units, and its peak fit failed.
+  It now finds the peak to within a fraction of a hertz, inside the band.
 - :class:`~mne_rt.viz.NFPlot`'s side panel no longer cuts off its right edge:
   it widens to fit its rows in each platform's fonts, and long modality names
   shorten with "…" and show in full on hover. Its "+" and "−" scale buttons

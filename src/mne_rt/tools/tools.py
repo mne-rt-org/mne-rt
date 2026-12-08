@@ -551,7 +551,7 @@ def estimate_aperiodic_component(raw_baseline, picks, method, freq_range=(1, 20)
     peak_params : ndarray
             Parameters of oscillatory peaks identified in the spectrum.
     """
-    spectrum = raw_baseline.compute_psd(picks=picks, method=method, fmax=80)
+    spectrum = raw_baseline.compute_psd(picks=picks, method=method, fmax=max(80, freq_range[1]))
     fm = _spectral_model()(verbose=verbose)
 
     fm.fit(spectrum.freqs, spectrum.get_data().mean(axis=0), freq_range=freq_range)

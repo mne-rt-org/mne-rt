@@ -440,16 +440,28 @@ Argmax Frequency
 
 **Config key:** ``argmax_freq``
 
-The dominant frequency is the frequency bin with maximum power within the
-target band.
-Given the Welch PSD :math:`S(f)` averaged across channels, the feature value is:
+The frequency of the spectral peak within the target band, above the 1/f
+background. The aperiodic component :math:`L(f) = 10^{b} / f^{\chi}` is fitted
+once on the baseline's spectrum (``method``) with FOOOF
+:footcite:p:`donoghue2020parameterizing`, over a range covering the band. In
+each window, the Hann-windowed spectrum :math:`S(f)`, in the same units and
+averaged across channels, has it removed, and a Gaussian with
+:math:`a \geq 0` and :math:`f_1 \leq \mu \leq f_2` is fitted to what is left:
 
 .. math::
 
-   f^* = \operatorname*{argmax}_{f \,\in\, [f_1,\, f_2]}\; S(f)
+   S(f) - L(f) \approx a \exp\!\left(-\frac{(f - \mu)^2}{2\sigma^2}\right),
+   \qquad f \in [f_1, f_2]
 
-This feature tracks slow shifts in the dominant oscillatory peak, for example
-the individual alpha frequency (IAF) during rest or task conditions.
+The feature value is the centre :math:`\mu`, so it is not limited to the
+spectrum's frequency bins. A window with nothing above the background reads
+0 Hz, with a warning. The band needs at least three frequency bins at the
+window length. Requires :meth:`~mne_rt.RTStream.record_baseline`; the
+background comes from the uncorrected baseline, so with artifact correction
+that changes the spectrum's level, the peak is found less reliably.
+
+This feature tracks shifts in the dominant oscillatory peak, for example the
+individual alpha frequency (IAF) during rest or task conditions.
 
 ----
 
@@ -460,24 +472,21 @@ Individual Peak Power
 
 **Config key:** ``individual_peak_power``
 
-Power at the subject's individual spectral peak, estimated using the
-`FOOOF / specparam <https://fooof-tools.github.io/fooof>`_ parametric spectral model :footcite:p:`donoghue2020parameterizing`.
-The model decomposes the PSD into an aperiodic (1/f) component and a
-superimposed set of Gaussian peaks:
+Power around the participant's own spectral peak. Once, on the baseline, the
+`FOOOF / specparam <https://fooof-tools.github.io/fooof>`_ model
+:footcite:p:`donoghue2020parameterizing` separates the spectrum into an
+aperiodic (1/f) component and Gaussian peaks:
 
 .. math::
 
    \log S(f) = L(f) + \sum_{k} G_k(f)
 
-where :math:`L(f) = b - \log(k + f^{\chi})` is the aperiodic component
-(offset :math:`b`, knee :math:`k`, exponent :math:`\chi`) and
-:math:`G_k(f) = a_k \exp\!\left(-\tfrac{(f - \mu_k)^2}{2\sigma_k^2}\right)`
-are Gaussian peaks with centre :math:`\mu_k`, height :math:`a_k`, and width
-:math:`\sigma_k`.
-
-The individual alpha frequency (IAF) is identified as the peak centre
-:math:`\mu_k` closest to the canonical alpha band, and the feature value is the
-aperiodic-corrected power :math:`a_k` at that peak.
+The centre :math:`\mu` of the one peak inside the target band is the
+individual peak frequency. If there is none, or more than one, the middle of
+the band is used, with a warning. In each window, the feature value is then
+the band power, as in :ref:`modality-sensor_power`, over
+:math:`[\mu - 2, \mu + 2]` Hz. Requires
+:meth:`~mne_rt.RTStream.record_baseline`.
 
 ----
 
