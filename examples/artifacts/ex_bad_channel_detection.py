@@ -198,3 +198,5 @@ ax_flag.set_xlabel("Time (s)", fontsize=11)
 ax_flag.spines[["top", "right"]].set_visible(False)
 
 fig1.tight_layout()
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_bad_channel_detection.png'

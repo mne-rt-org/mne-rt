@@ -196,9 +196,16 @@ _examples_root = os.path.abspath(os.path.join(_here, '..', '..', 'examples'))
 # requests do); a bool here, as `-D plot_gallery=0` arrives as a string.
 plot_gallery = os.environ.get("MNE_RT_PLOT_GALLERY", "1").lower() not in ("0", "false", "no", "off")
 
+# One folder per category, in this order; a new category is added here too.
+_gallery_categories = ['getting_started', 'neurofeedback', 'artifacts', 'epochs', 'decoding']
+
 sphinx_gallery_conf = {
     'examples_dirs':        _examples_root,
     'gallery_dirs':         'auto_examples',
+    'subsection_order':     [f'../../examples/{c}' for c in _gallery_categories],
+    'within_subsection_order': 'FileNameSortKey',
+    'remove_config_comments': True,
+    'thumbnail_size':       (640, 400),  # sharp at the cards' width
     'filename_pattern':     r'ex_.*\.py',
     'run_stale_examples':   False,   # only re-run when source md5 changes
     'plot_gallery':         plot_gallery,
@@ -209,3 +216,33 @@ sphinx_gallery_conf = {
     'abort_on_example_error': False,
     'parallel':             True,
 }
+
+
+# The examples sat at the top of auto_examples until 1.4; their old pages
+# send visitors on to where each one is now.
+def _redirect_old_example_pages(app, exception):
+    # dirhtml and singlehtml lay their pages out differently.
+    if exception is not None or app.builder.name != 'html':
+        return
+    moved = {
+        'neurofeedback': ['ex_alpha_laterality_nf', 'ex_complete_nf_session', 'ex_motor_imagery_nf'],
+        'artifacts': ['ex_artifact_comparison', 'ex_bad_channel_detection', 'ex_maxwell_realtime'],
+        'epochs': ['ex_erp_plots'],
+        'decoding': ['ex_motor_imagery_decode'],
+    }
+    out = os.path.join(app.outdir, 'auto_examples')
+    for category, names in moved.items():
+        for name in names:
+            page = name + '.html'
+            target = f'{category}/{page}'
+            with open(os.path.join(out, page), 'w') as fh:
+                fh.write(
+                    '<!DOCTYPE html><html><head><meta charset="utf-8">'
+                    f'<meta http-equiv="refresh" content="0; url={target}">'
+                    f'<link rel="canonical" href="{target}"></head>'
+                    f'<body><a href="{target}">Moved here.</a></body></html>\n'
+                )
+
+
+def setup(app):
+    app.connect('build-finished', _redirect_old_example_pages)

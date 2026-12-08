@@ -301,3 +301,5 @@ ax_lat.legend(fontsize=12, frameon=False)
 ax_lat.spines[["top", "right"]].set_visible(False)
 
 fig3.tight_layout()
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_maxwell_realtime.png'

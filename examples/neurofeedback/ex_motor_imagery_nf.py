@@ -318,3 +318,5 @@ ax_hist.legend(fontsize=10, frameon=False)
 ax_hist.spines[["top", "right"]].set_visible(False)
 
 fig2.tight_layout()
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_motor_imagery_nf.png'

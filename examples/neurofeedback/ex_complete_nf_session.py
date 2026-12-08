@@ -298,3 +298,5 @@ fig.suptitle(
     fontsize=11,
 )
 plt.tight_layout()
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_complete_nf_session.png'
