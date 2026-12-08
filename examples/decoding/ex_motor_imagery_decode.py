@@ -219,3 +219,5 @@ ax.set_ylim(0, 1)
 ax.legend(fontsize=9, frameon=False, loc="upper right")
 ax.spines[["top", "right"]].set_visible(False)
 fig2.tight_layout()
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_motor_imagery_decode.png'

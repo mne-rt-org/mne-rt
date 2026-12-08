@@ -237,3 +237,5 @@ ax_psd.legend(fontsize=10, frameon=False)
 ax_psd.spines[["top", "right"]].set_visible(False)
 
 fig2.tight_layout()
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_artifact_comparison.png'

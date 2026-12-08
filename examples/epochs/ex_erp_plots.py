@@ -194,3 +194,5 @@ fig_img = mne.viz.plot_epochs_image(
 )[0]
 fig_img.set_size_inches(8, 6)
 plt.show()
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_erp_plots.png'

@@ -184,3 +184,5 @@ if getattr(nf, "_mock_player", None) is not None:
         nf._mock_player.stop()
     except Exception:
         pass
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_alpha_laterality_nf.png'

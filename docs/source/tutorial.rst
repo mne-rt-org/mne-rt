@@ -296,6 +296,9 @@ at the cost of update frequency.
 Step-by-Step: First Session
 ----------------------------
 
+The :ref:`first-session example <sphx_glr_auto_examples_getting_started_ex_first_session.py>`
+runs these steps in Python on a simulated stream.
+
 **Step 1 — Install MNE-RT**
 
 .. code-block:: bash

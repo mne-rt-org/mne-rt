@@ -122,7 +122,7 @@ as in MNE's own decoding tutorials:
     csp = decoder.pipeline.named_steps["csp"]
     csp.plot_patterns(epochs_info, components=range(csp.n_components))
 
-See :ref:`sphx_glr_auto_examples_ex_motor_imagery_decode.py` for a complete
+See :ref:`sphx_glr_auto_examples_decoding_ex_motor_imagery_decode.py` for a complete
 worked example (PhysioNet motor imagery, CSP, cross-validation, and a live
 :meth:`~mne_rt.RTStream.connect_to_array` streaming demo).
 
