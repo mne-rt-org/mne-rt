@@ -1,3 +1,5 @@
+:html_theme.sidebar_secondary.remove: true
+
 .. raw:: html
 
     <div class="home-logo">
