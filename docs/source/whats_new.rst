@@ -101,9 +101,9 @@ Documentation
   MNE's is: ``stable/``, ``dev/`` and one folder per release.
 - A new front page: short, with a card per area over a loop of its viewer, and
   logos that suit both light and dark mode.
-- The examples are grouped by topic, each card showing its figure, starting
-  with a new :ref:`first session <sphx_glr_auto_examples_getting_started_ex_first_session.py>`
-  from stream to saved results; their old links still work.
+- **Tutorials**, as MNE's: short lessons that run on simulated data, starting
+  with an :ref:`introduction <tut-overview>` that replaces the User Guide. The
+  examples are grouped by topic, each card showing its figure; old links still work.
 - The viewer videos are recorded again as 40-second tours of each viewer, 48 MB
   in all rather than 205, with a new one for
   :class:`~mne_rt.viz.EvokedBrainPlot`.

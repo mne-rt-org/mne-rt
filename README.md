@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="https://mne-rt-org.github.io/mne-rt/stable/install.html">Install</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/stable/tutorial.html">Tutorial</a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/stable/tutorial.html">Tutorials</a> ·
   <a href="https://mne-rt-org.github.io/mne-rt/stable/auto_examples/index.html">Examples</a> ·
   <a href="https://mne-rt-org.github.io/mne-rt/stable/visualization.html">Live viewers</a> ·
   <a href="https://mne-rt-org.github.io/mne-rt/stable/api.html">API</a> ·

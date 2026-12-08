@@ -1,4 +1,6 @@
 """
+.. _tut-first-session:
+
 Your first session
 ==================
 
@@ -133,7 +135,7 @@ print(f"{int((reward > 0).sum())} of {reward.size} windows rewarded")
 #     $ mne-rt run --subject 01 --subjects-dir ~/nf_data --stream-name MyAmp \
 #           --montage easycap-M1 --duration 300 --modality sensor_power --protocol zscore
 #
-# Next, the :ref:`neurofeedback examples <sphx_glr_auto_examples_neurofeedback>`
-# combine modalities and adapt the protocol as the session goes.
+# Next, :ref:`tut-after-session` looks at what a session saves, how to judge
+# it, and how to run a study over several blocks and sessions.
 
-# sphinx_gallery_thumbnail_path = '_static/thumbs/ex_first_session.png'
+# sphinx_gallery_thumbnail_path = '_static/thumbs/20_first_session.png'

@@ -16,7 +16,7 @@
     in one API made for neurofeedback, BCI, and clinical or basic-science monitoring.</p>
     <p class="home-links">
       <a class="home-primary" href="install.html">Install</a>
-      <a href="tutorial.html">Tutorial</a>
+      <a href="auto_tutorials/index.html">Tutorials</a>
       <a href="auto_examples/index.html">Examples</a>
       <a href="api.html">API</a>
     </p>
@@ -71,7 +71,8 @@
    :caption: Getting started
 
    install
-   tutorial
+   auto_tutorials/index
+   auto_examples/index
 
 .. toctree::
    :hidden:
@@ -85,12 +86,6 @@
    decoding
    protocols
    whats_new
-
-.. toctree::
-   :hidden:
-   :caption: Examples
-
-   auto_examples/index
 
 .. rst-class:: home-section
 
