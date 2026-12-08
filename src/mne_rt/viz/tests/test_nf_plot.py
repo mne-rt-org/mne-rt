@@ -300,6 +300,65 @@ def test_a_scale_click_visibly_scales_the_trace(qt_app):
     assert w._plots[0].viewRange()[1][1] >= 2.0
 
 
+@pytest.mark.parametrize("wide_font", [False, True])
+@pytest.mark.parametrize(
+    "mods",
+    [
+        ["sensor_power"],
+        ["sensor_power", "sensor_connectivity"],  # 244 px of panel needed in 210
+        ["sensor_power", "sensor_power+band_ratio+entropy+erd_ers"],
+    ],
+)
+def test_the_side_panel_fits_its_names(qt_app, monkeypatch, mods, wide_font):
+    """A long modality name widened the panel's content past its fixed width,
+    which cut its right edge: the scale buttons and the groups' borders. So did
+    a wider font: on Windows, Segoe UI's rows needed 260 px of a 230 px panel."""
+    from qtpy.QtWidgets import QPushButton, QScrollArea
+
+    from mne_rt.viz import nf_plot
+    from mne_rt.viz._labels import _label_for
+
+    if wide_font:
+        monkeypatch.setattr(nf_plot, "_QSS", nf_plot._QSS + "QWidget { font-size: 20px; }")
+    w = nf_plot.NFPlot(mods, {m: 1.0 for m in mods}, sfreq=30.0)
+    w.resize(900, 600)
+    w.show()
+    qt_app.processEvents()
+    (scroll,) = [s for s in w.findChildren(QScrollArea) if s.widget().findChildren(QPushButton)]
+    assert scroll.widget().width() <= scroll.viewport().width()
+    names = [lbl for lbl in scroll.widget().findChildren(type(_panel_label())) if lbl.toolTip()]
+    assert [lbl.text() for lbl in names] == [_label_for(m) for m in mods]  # whole in the tooltip
+    for lbl in names:
+        shown = super(type(lbl), lbl).text()
+        assert lbl.fontMetrics().horizontalAdvance(shown) <= lbl.width()
+    # The 22 px scale buttons draw their glyph: no padding takes its room.
+    for btn in [b for b in scroll.widget().findChildren(QPushButton) if b.text() in ("+", "−")]:
+        assert btn.fontMetrics().horizontalAdvance(btn.text()) <= btn.contentsRect().width()
+        assert "padding: 0px" in btn.styleSheet()
+    w.close()
+
+
+def test_a_shortened_name_is_cut_again_for_a_new_font(qt_app):
+    from mne_rt.viz._panel import elided_label
+
+    lbl = elided_label("Sensor Connectivity")
+    lbl.resize(70, 20)
+    lbl.setStyleSheet("font-weight: bold; font-size: 20px;")  # after the text, as NFPlot does
+    lbl.show()
+    qt_app.processEvents()
+    shown = super(type(lbl), lbl).text()
+    assert shown.endswith("…")
+    assert lbl.fontMetrics().horizontalAdvance(shown) <= lbl.contentsRect().width()
+    assert lbl.text() == lbl.toolTip() == lbl.accessibleName() == "Sensor Connectivity"
+    lbl.close()
+
+
+def _panel_label():
+    from mne_rt.viz._panel import elided_label
+
+    return elided_label("")
+
+
 # The combiner's parts under the combined trace
 
 _PARTS_MODS = ["sensor_power", "erd_ers", "combined"]

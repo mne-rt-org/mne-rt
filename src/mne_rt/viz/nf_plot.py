@@ -27,14 +27,13 @@ from qtpy.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from mne_rt._logging import logger
 from mne_rt._naming import split_modality
-from mne_rt.viz import _theme
+from mne_rt.viz import _panel, _theme
 from mne_rt.viz._labels import _LABELS, _UNITS, _label_for, _unit_for  # noqa: F401
 from mne_rt.viz._layout import fit_to_screen
 
@@ -425,10 +424,28 @@ class NFPlot(QMainWindow):
                 curve.setData(self._time_axis, y)
                 curve.blockSignals(False)
 
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        # Measured once shown: before, the stylesheet's fonts are not applied
+        # to the panel yet, and its rows measure narrower than they are.
+        self._fit_panel()
+        super().showEvent(event)
+
+    def _fit_panel(self) -> None:
+        """Wide enough for the panel's widest row in this platform's fonts and
+        style: on Windows it needs 260 px where macOS needs 230."""
+        scroll = self._panel_scroll
+        need = (
+            scroll.widget().minimumSizeHint().width()
+            + scroll.verticalScrollBar().sizeHint().width()  # shown on a short window
+            + 2 * scroll.frameWidth()
+        )
+        scroll.setFixedWidth(max(230, need))  # 230 as RawPlot's, at least
+
     def _build_control_panel(self) -> QScrollArea:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setFixedWidth(210)
+        scroll.setFixedWidth(230)  # widened when shown, if its rows need more
+        self._panel_scroll = scroll
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         panel = QWidget()
@@ -543,9 +560,8 @@ class NFPlot(QMainWindow):
             row = QHBoxLayout()
             row.setSpacing(3)
 
-            lbl = QLabel(_label_for(mod))
+            lbl = _panel.elided_label(_label_for(mod))
             lbl.setStyleSheet(f"color: {color}; font-weight: bold;")
-            lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
             scale_lbl = QLabel("×1.0")
             scale_lbl.setFixedWidth(38)
@@ -557,6 +573,8 @@ class NFPlot(QMainWindow):
             btn_dn = QPushButton("−")
             for btn in (btn_up, btn_dn):
                 btn.setFixedSize(22, 22)
+                # The panel's 10 px padding left no room for the glyph.
+                btn.setStyleSheet("padding: 0px;")
 
             btn_up.clicked.connect(lambda _, idx=i: self._scale_up(idx))
             btn_dn.clicked.connect(lambda _, idx=i: self._scale_down(idx))

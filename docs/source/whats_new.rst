@@ -44,6 +44,10 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :class:`~mne_rt.viz.NFPlot`'s side panel no longer cuts off its right edge:
+  it widens to fit its rows in each platform's fonts, and long modality names
+  shorten with "…" and show in full on hover. Its "+" and "−" scale buttons
+  show their signs again.
 - :meth:`~mne_rt.RTStream.record_main` frees its windows when it returns. They
   were freed whenever Python's garbage collector next ran, which could be inside
   a later session or on another thread, and crash it.
