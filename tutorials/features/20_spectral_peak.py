@@ -12,9 +12,10 @@ alertness. The individual alpha frequency is the usual target.
 # %%
 # A peak that moves
 # -----------------
-# The alpha rhythm here glides between 9 and 12 Hz and back every 20 s, over
-# a background of 1/f noise, as EEG has. We note the stream's clock as it
-# starts, to compare each window with the frequency it was given.
+# The alpha rhythm here holds at 10 Hz for 20 s, for the baseline, then
+# glides between 8.5 and 11.5 Hz and back every 20 s, over a background of 1/f
+# noise, as EEG has. We note the stream's clock as it starts, to compare each
+# window with the frequency it was given.
 
 import tempfile
 
@@ -31,12 +32,13 @@ info = mne.create_info(ch_names, sfreq, ch_types="eeg")
 info.set_montage("easycap-M1")
 
 rng = np.random.default_rng(3)
-duration = 60.0
+steady, duration = 20.0, 60.0
 t = np.arange(int(duration * sfreq)) / sfreq
 
 
 def true_freq(time):
-    return 10.5 - 1.5 * np.cos(2 * np.pi * time / 20)
+    glide = 10 + 1.5 * np.sin(2 * np.pi * (time - steady) / 20)
+    return np.where(time < steady, 10.0, glide)
 
 
 phase = 2 * np.pi * np.cumsum(true_freq(t)) / sfreq
@@ -55,15 +57,14 @@ nf = RTStream(
 )
 t_start = local_clock()
 nf.connect_to_array(data, info, n_repeat=np.inf, verbose=False)
-nf.record_baseline(baseline_duration=20, verbose=False)
+nf.record_baseline(baseline_duration=15, verbose=False)
 
 # %%
 # The session
 # -----------
 # Two of them learn from the baseline: ``argmax_freq`` the 1/f background to
-# remove, and ``individual_peak_power`` where the peak is. The baseline
-# covers one full glide, 20 s. All four search the 7 to 13 Hz band here, set
-# through ``modality_params``.
+# remove, and ``individual_peak_power`` where the peak is, here 10 Hz. All
+# four search the 7 to 13 Hz band, set through ``modality_params``.
 # ``signal_smoothing=1`` keeps each window's own estimate, so the difference
 # between the modalities shows; ``peak_alpha_freq`` smooths its own (below).
 
@@ -95,12 +96,13 @@ nf.record_main(
 #   estimate kept). It is steady, and lags behind fast changes.
 # * :ref:`individual_peak_power <modality-individual_peak_power>` is not a
 #   frequency but a power: within 2 Hz of the peak that a spectral model
-#   (FOOOF) finds in the baseline. The peak is fixed for the session, so the
-#   power falls as the rhythm glides away from it and rises as it returns.
+#   (FOOOF) finds in the baseline. That peak is fixed for the session; the
+#   glide stays within 2 Hz of it here, so the power stays about level. If
+#   the model finds more than one peak in the band, as with this noise, the
+#   middle of the band is used instead, with a warning.
 
 onsets = np.asarray(nf.window_onsets)
 stream_time = (onsets + 1.0 - t_start) % duration  # each window's centre
-order = np.argsort(onsets)
 session_time = onsets - onsets[0]
 
 fig, (ax1, ax2) = plt.subplots(
@@ -124,5 +126,7 @@ for ax in (ax1, ax2):
 # value to reward; lower its ``smoothing`` to follow faster changes. To
 # train the power of each person's own alpha, wherever it sits,
 # ``individual_peak_power`` finds it in their baseline, so the band need not
-# be set per person. Longer windows resolve frequency more finely: a 1 s
-# window gives 1 Hz bins.
+# be set per person. For ``argmax_freq`` and ``spectral_centroid``, longer
+# windows resolve frequency more finely: a 1 s window gives 1 Hz bins.
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/20_spectral_peak.png'
