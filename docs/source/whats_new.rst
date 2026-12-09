@@ -105,8 +105,10 @@ Documentation
 - A new front page: short, with a card per area over a loop of its viewer, and
   logos that suit both light and dark mode.
 - **Tutorials**, as MNE's: short lessons that run on simulated data, starting
-  with an :ref:`introduction <tut-overview>` that replaces the User Guide. The
-  examples are grouped by topic, each card showing its figure; old links still work.
+  with an :ref:`introduction <tut-overview>` that replaces the User Guide, and
+  :ref:`real-time features <sphx_glr_auto_tutorials_features>`, each modality
+  shown on a signal made to move it. The examples are grouped by topic, each
+  card showing its figure; old links still work.
 - The viewer videos are recorded again as 40-second tours of each viewer, 48 MB
   in all rather than 205, with a new one for
   :class:`~mne_rt.viz.EvokedBrainPlot`.

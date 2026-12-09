@@ -3,12 +3,11 @@
 Real-time Feature Modalities
 ============================
 
-MNE-RT implements 22 real-time feature modalities spanning sensor-space and
-source-space features, from simple band-power estimates to graph-theoretic
-functional connectivity measures.  Each modality can be used as a feedback
-signal, a monitoring metric, or an input to an offline analysis pipeline.
-Select a modality via the ``--modality`` flag of :doc:`cli` or programmatically
-via :class:`~mne_rt.RTStream`; each is identified by the config key listed below.
+The reference for MNE-RT's 22 modalities: what each computes, its formula and
+its parameters. The :ref:`real-time features tutorials
+<sphx_glr_auto_tutorials_features>` show them running. Select a modality by its
+config key, with ``modality=`` in :meth:`~mne_rt.RTStream.record_main` or
+``--modality`` in the :doc:`command line <cli>`.
 
 .. contents::
    :local:
@@ -215,31 +214,9 @@ warning. Band-pass the window as the templates were fitted (``frange``, default
 EEG only.
 
 **Individual maps from the baseline.** Maps can also be fitted on the
-participant's own baseline, between :meth:`~mne_rt.RTStream.record_baseline`
-and :meth:`~mne_rt.RTStream.record_main` — where :meth:`~mne_rt.RTStream.fit_asr`
-and :meth:`~mne_rt.RTStream.fit_gedai` run too. Prepare the baseline as the
-modality prepares each window (same band, average reference). Fitted clusters
-come in arbitrary order, so inspect them and name the state to train::
-
-    from pycrostates.cluster import ModKMeans
-
-    nf.record_baseline(baseline_duration=120)
-    baseline = nf.raw_baseline.copy().filter(2, 20).set_eeg_reference("average")
-    modk = ModKMeans(n_clusters=4)
-    modk.fit(baseline)
-    modk.plot()                                          # inspect the maps
-    modk.rename_clusters(new_names=["A", "B", "C", "D"])
-    nf.record_main(
-        modality="microstates",
-        modality_params={"microstates": {"templates": modk, "target_state": "C"}},
-    )
-
-To skip the manual step, align the fitted maps to a fitted group model instead.
-pycrostates matches them to the group's states, polarity included, so the target
-keeps its name::
-
-    modk.reorder_clusters(template=group)               # a fitted group ModKMeans
-    modk.rename_clusters(new_names=group.cluster_names)
+participant's own baseline with pycrostates, between
+:meth:`~mne_rt.RTStream.record_baseline` and
+:meth:`~mne_rt.RTStream.record_main`; :ref:`tut-microstates` shows how.
 
 **Edges.** pycrostates excludes each recording's first and last segment,
 which are truncated. ``reject_edges: true`` does the same per window, but over
@@ -623,8 +600,9 @@ The inverse operator :math:`\mathbf{M}` projects sensor data
 where :math:`S_s(f)` is the Welch PSD of source :math:`s` and
 :math:`N_\mathrm{src}` is the number of source vertices in the region of
 interest.
-Baseline recording (``mne-rt baseline``) is required to compute the inverse
-operator before running this modality.
+The inverse operator is computed from the baseline, so
+:meth:`~mne_rt.RTStream.record_baseline` (or ``mne-rt baseline``) must run
+first; :ref:`tut-source-space` shows a session.
 
 ----
 
