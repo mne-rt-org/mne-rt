@@ -131,3 +131,5 @@ axes[-1].set_xlabel("Time (s)")
 #
 # ``laterality`` finds its left and right channels from their 10-20 names:
 # odd numbers on the left, even on the right.
+
+# sphinx_gallery_thumbnail_path = '_static/thumbs/10_band_power.png'
