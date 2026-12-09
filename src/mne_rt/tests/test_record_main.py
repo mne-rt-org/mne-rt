@@ -1198,3 +1198,38 @@ def test_show_connectivity_without_a_connectivity_modality_only_warns(tmp_path, 
     nf, made, pushes = _conn_session(tmp_path, monkeypatch, "sensor_power")
     assert made == [] and pushes == []
     assert len(nf.nf_data["sensor_power"]) > 0
+
+
+def test_lms_correction_removes_blinks_in_a_session(tmp_path, array_info):
+    """Regression: ``artifact_correction="lms"`` restarted its weights at zero
+    every window, with an unnormalised step on data in volts, and corrected
+    nothing. With blinks on every channel, delta power falls once LMS learns
+    them from Fp1 (passed through unchanged)."""
+    sfreq = array_info["sfreq"]
+    rng = np.random.default_rng(0)
+    t = np.arange(int(20 * sfreq)) / sfreq
+    blink = np.zeros(t.size)
+    for onset in np.arange(0.5, 20, 1.5):
+        blink += 150e-6 * np.exp(-0.5 * ((t - onset) / 0.08) ** 2)
+    data = 5e-6 * rng.standard_normal((len(array_info["ch_names"]), t.size)) + 0.5 * blink
+    data[0] = blink + 2e-6 * rng.standard_normal(t.size)  # Fp1, the reference
+
+    delta = {}
+    for correction in (False, "lms"):
+        nf = _make_rt_stream(tmp_path / str(correction), artifact_correction=correction)
+        try:
+            nf.connect_to_array(data, array_info, n_repeat=np.inf)
+            nf.record_main(
+                duration=12.0,
+                modality="sensor_power",
+                modality_params={"sensor_power": {"frange": [1, 4]}},
+                signal_smoothing=1.0,
+                show_raw_signal=False,
+                show_nf_signal=False,
+                save_tsv=False,
+            )
+            # After the first seconds, in which the filter learns.
+            delta[correction] = np.median(np.asarray(nf.nf_data["sensor_power"])[8:])
+        finally:
+            nf.disconnect()
+    assert delta["lms"] < 0.5 * delta[False], delta

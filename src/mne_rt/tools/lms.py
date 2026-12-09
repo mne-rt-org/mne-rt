@@ -3,12 +3,13 @@
 Classes
 -------
 AdaptiveLMSFilter
-    Widrow-Hoff LMS adaptive filter with persistent weight state.
+    Normalised Widrow-Hoff LMS adaptive filter with persistent weight state.
 """
 
 from __future__ import annotations
 
 from typing import Optional
+from warnings import warn
 
 import numpy as np
 
@@ -22,6 +23,12 @@ class AdaptiveLMSFilter:
     channels.  Filter weights are updated online — no calibration baseline
     is required.
 
+    The step is normalised by the reference's power, its running average plus
+    its current value, so ``mu`` does not depend on the data's units and the
+    filter stays stable when an artifact is much larger than usual. The running
+    average keeps steps small between artifacts, where the reference holds only
+    noise, so the weights learned on one blink are kept for the next.
+
     Parameters
     ----------
     ref_ch_idx : int, default 0
@@ -30,11 +37,15 @@ class AdaptiveLMSFilter:
         Number of tapped-delay filter coefficients (filter order).
         Larger values capture longer temporal autocorrelation in the
         artifact but increase computation.
-    mu : float, default 0.01
-        LMS step size (learning rate).  Must satisfy
-        :math:`0 < \\mu < 2 / (n_{\\mathrm{taps}} \\cdot P_{\\mathrm{ref}})`,
-        where :math:`P_{\\mathrm{ref}}` is the reference-channel power.
-        Values between 0.001 and 0.05 are typically stable.
+    mu : float, default 0.05
+        Normalised step size, in ``(0, 1]``. Larger values adapt faster and add
+        more noise between artifacts.
+    power_window : float, default 5.0
+        Time constant of the reference's running power, in seconds (in samples
+        when ``sfreq`` is unknown).
+    sfreq : float | None, default None
+        Sampling frequency, to convert ``power_window`` to samples. Set by
+        :meth:`fit` from ``raw_info`` too.
 
     Attributes
     ----------
@@ -46,7 +57,7 @@ class AdaptiveLMSFilter:
     Raises
     ------
     ValueError
-        If ``mu <= 0`` or ``n_taps < 1``.
+        If ``mu`` is not in ``(0, 1]``, ``n_taps < 1`` or ``power_window <= 0``.
 
     Notes
     -----
@@ -62,42 +73,67 @@ class AdaptiveLMSFilter:
 
     Examples
     --------
-    Apply to a single data chunk:
-
-    >>> filt = AdaptiveLMSFilter(ref_ch_idx=0, mu=0.01)
-    >>> clean = filt.transform(data)   # data: (n_channels, n_times)
-
     Maintain weight state across consecutive real-time chunks:
 
-    >>> filt = AdaptiveLMSFilter()
+    >>> filt = AdaptiveLMSFilter(ref_ch_idx=0, sfreq=256.0)
     >>> for chunk in stream:
     ...     clean_chunk = filt.transform(chunk)
+
+    For overlapping windows, adapt only on the samples not seen before:
+
+    >>> clean = filt.transform(window, n_new=hop)
     """
 
     def __init__(
         self,
         ref_ch_idx: int = 0,
         n_taps: int = 5,
-        mu: float = 0.01,
+        mu: float = 0.05,
+        power_window: float = 5.0,
+        sfreq: Optional[float] = None,
     ) -> None:
-        if mu <= 0:
-            raise ValueError(f"mu must be positive, got {mu}")
+        if not 0 < mu <= 1:
+            raise ValueError(f"mu is a normalised step and must be in (0, 1], got {mu}")
         if n_taps < 1:
             raise ValueError(f"n_taps must be >= 1, got {n_taps}")
+        if power_window <= 0:
+            raise ValueError(f"power_window must be positive, got {power_window}")
+        if sfreq is not None and power_window * sfreq < 1:
+            raise ValueError(
+                f"power_window ({power_window} s) must span at least one sample at {sfreq} Hz."
+            )
         self.ref_ch_idx = int(ref_ch_idx)
         self.n_taps = int(n_taps)
         self.mu = float(mu)
+        self.power_window = float(power_window)
+        self.sfreq = None if sfreq is None else float(sfreq)
         self.weights_: Optional[np.ndarray] = None
+        self._power = 0.0
+        self._tail: Optional[np.ndarray] = None
+        self._warned_sfreq = False
 
     def fit(self, raw_info=None, **kwargs) -> "AdaptiveLMSFilter":
-        """No-op: LMS requires no calibration baseline.
+        """Take the sampling frequency from ``raw_info``; no calibration is needed.
 
-        Provided for API consistency with other artifact correctors.
         Returns ``self``.
         """
+        if raw_info is not None:
+            self.sfreq = float(raw_info["sfreq"])
         return self
 
-    def transform(self, data: np.ndarray) -> np.ndarray:
+    def _alpha(self) -> float:
+        """The running power's update weight per sample, at most 1."""
+        if self.sfreq is None and not self._warned_sfreq:
+            self._warned_sfreq = True
+            warn(
+                "AdaptiveLMSFilter has no sfreq, so power_window is read in samples "
+                f"({self.power_window:g}), not seconds. Pass sfreq, or call fit(raw_info).",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+        return min(1.0, 1.0 / (self.power_window * (self.sfreq or 1.0)))
+
+    def transform(self, data: np.ndarray, n_new: Optional[int] = None) -> np.ndarray:
         """Apply the adaptive LMS filter to a data chunk.
 
         The reference channel (``ref_ch_idx``) drives artifact cancellation
@@ -108,6 +144,11 @@ class AdaptiveLMSFilter:
         ----------
         data : ndarray, shape (n_channels, n_times)
             Raw M/EEG data chunk.
+        n_new : int | None, default None
+            Number of samples at the end of ``data`` not passed before. The
+            others, already seen in an overlapping window, are filtered with
+            the current weights without adapting to them again. ``None``: all
+            are new, and the chunk continues the previous one.
 
         Returns
         -------
@@ -116,27 +157,34 @@ class AdaptiveLMSFilter:
             unchanged).
         """
         n_channels, n_times = data.shape
-
         if self.weights_ is None:
             self.weights_ = np.zeros((n_channels, self.n_taps))
-
+        continuous = n_new is None or n_new >= n_times
+        n_new = n_times if n_new is None else int(np.clip(n_new, 0, n_times))
         ref = data[self.ref_ch_idx]
-
-        # Tapped-delay matrix: column k = ref delayed by k samples
-        X = np.zeros((n_times, self.n_taps))
-        for k in range(self.n_taps):
-            X[k:, k] = ref[: n_times - k]
+        # Tapped-delay matrix: column k = ref delayed by k samples, continued
+        # from the previous chunk's last samples when the chunks follow on.
+        lead = self._tail if continuous and self._tail is not None else np.zeros(self.n_taps - 1)
+        padded = np.concatenate([lead, ref])
+        X = np.stack([padded[self.n_taps - 1 - k : len(padded) - k] for k in range(self.n_taps)], 1)
+        alpha = self._alpha()
 
         cleaned = data.copy()
         W = self.weights_
-
-        for t in range(n_times):
+        start = n_times - n_new
+        cleaned[:, :start] = data[:, :start] - W @ X[:start].T
+        for t in range(start, n_times):
             x = X[t]
-            y = W @ x
-            e = data[:, t] - y
+            e = data[:, t] - W @ x
             cleaned[:, t] = e
-            W += self.mu * np.outer(e, x)
-
+            # A non-finite sample would stay in the weights for good: learn nothing from it.
+            if not (np.all(np.isfinite(x)) and np.all(np.isfinite(e))):
+                continue
+            power = x @ x
+            self._power += alpha * (power - self._power)
+            W += (self.mu / (self._power + power + 1e-300)) * np.outer(e, x)
+        if self.n_taps > 1:
+            self._tail = padded[-(self.n_taps - 1) :].copy()
         # Reference channel passes through unchanged
         cleaned[self.ref_ch_idx] = data[self.ref_ch_idx]
         self.weights_ = W
@@ -145,10 +193,13 @@ class AdaptiveLMSFilter:
     def reset(self) -> None:
         """Reset filter weights to zero (restart adaptation)."""
         self.weights_ = None
+        self._power = 0.0
+        self._tail = None
 
     def __repr__(self) -> str:
         adapted = self.weights_ is not None
         return (
             f"AdaptiveLMSFilter(ref_ch_idx={self.ref_ch_idx}, "
-            f"n_taps={self.n_taps}, mu={self.mu}, adapted={adapted})"
+            f"n_taps={self.n_taps}, mu={self.mu}, power_window={self.power_window}, "
+            f"sfreq={self.sfreq}, adapted={adapted})"
         )
