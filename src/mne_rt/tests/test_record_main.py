@@ -1248,3 +1248,84 @@ def test_lms_correction_removes_blinks_in_a_session(tmp_path, array_info, monkey
     detail = f"left {np.round(left, 2)}, n_new {[n for *_, n in windows]}"
     assert len(left) >= 3, detail
     assert np.median(left) < 0.5, detail
+
+
+def test_orica_correction_refuses_what_it_cannot_do(tmp_path, array_info):
+    """No blink template, a template without a value for an analysed channel,
+    and a baseline too short to fit ORICA are refused before the session."""
+    nf = _make_rt_stream(tmp_path, artifact_correction="orica")
+    data = _make_array_data(array_info, duration=10.0)
+    kwargs = dict(
+        duration=2.0,
+        modality="sensor_power",
+        show_raw_signal=False,
+        show_nf_signal=False,
+        save_tsv=False,
+    )
+    names = array_info["ch_names"]
+    try:
+        nf.connect_to_array(data, array_info, n_repeat=np.inf)
+        nf.record_baseline(baseline_duration=1.0, winsize=0.5)
+        with pytest.raises(RuntimeError, match="get_blink_template"):
+            nf.record_main(**kwargs)
+        nf.blink_template = np.ones(len(names) - 1)
+        nf.blink_template_ch_names = names[1:]
+        with pytest.raises(RuntimeError, match=f"no value for the analysed channels .*{names[0]}"):
+            nf.record_main(**kwargs)
+        nf.blink_template = np.ones(len(names))
+        nf.blink_template_ch_names = names
+        with pytest.raises(RuntimeError, match="record a longer one"):
+            nf.record_main(**kwargs)
+    finally:
+        nf.disconnect()
+
+
+def test_orica_correction_removes_blinks_in_a_session(tmp_path, array_info, monkeypatch):
+    """Regression: ``artifact_correction="orica"`` made a new, never-fitted ORICA
+    and only called ``denoise``, so the components it removed were picked by
+    chance. Fitted on the baseline and adapting, it removes most of each blink."""
+    from mne_rt.tools.orica import ORICA
+
+    sfreq = array_info["sfreq"]
+    n_ch = len(array_info["ch_names"])
+    rng = np.random.default_rng(0)
+    t = np.arange(int(60 * sfreq)) / sfreq
+    src = rng.laplace(size=(n_ch - 1, t.size))
+    # Small brain sources, so a window's range is the blink's.
+    brain = 3e-6 * rng.standard_normal((n_ch, n_ch - 1)) @ src / np.sqrt(n_ch - 1)
+    blink = sum(np.exp(-0.5 * ((t - on) / 0.08) ** 2) for on in np.arange(0.5, 60, 1.7))
+    topo = np.exp(-np.arange(n_ch) / 2.0)
+    data = brain + 150e-6 * np.outer(topo, blink)
+
+    windows = []
+    denoise = ORICA.denoise
+
+    def spy(self, window, artifact_idx):
+        cleaned = denoise(self, window, artifact_idx)
+        windows.append((window.copy(), cleaned.copy()))
+        return cleaned
+
+    monkeypatch.setattr(ORICA, "denoise", spy)
+    nf = _make_rt_stream(tmp_path, artifact_correction="orica")
+    try:
+        nf.connect_to_array(data, array_info, n_repeat=np.inf)
+        nf.record_baseline(baseline_duration=20.0, winsize=0.5)
+        nf.blink_template = topo
+        nf.record_main(
+            duration=20.0,
+            modality="sensor_power",
+            show_raw_signal=False,
+            show_nf_signal=False,
+            save_tsv=False,
+        )
+    finally:
+        nf.disconnect()
+
+    left = [
+        np.ptp(clean, axis=1).max() / np.ptp(raw, axis=1).max()
+        for raw, clean in windows
+        if np.ptp(raw, axis=1).max() > 100e-6
+    ]
+    detail = f"left {np.round(left, 2)}"
+    assert len(left) >= 3, detail
+    assert np.median(left) < 0.4, detail

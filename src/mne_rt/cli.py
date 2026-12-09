@@ -1378,6 +1378,19 @@ def _cmd_run(args) -> None:
         print("Fitting GEDAI denoiser from baseline ...")
         nf.record_baseline(baseline_duration=60, verbose=args.verbose)
         nf.fit_gedai()
+    elif artifact_correction == "orica":
+        print("Finding the blink component of the baseline for ORICA ...")
+        nf.record_baseline(baseline_duration=60, verbose=args.verbose)
+        nf.get_blink_template()
+        if nf.blink_template is None:
+            import sys as _sys
+
+            print(
+                "ERROR: no blink component was found in the baseline, so ORICA has "
+                "nothing to remove. Record again with blinks, or use another method.",
+                file=_sys.stderr,
+            )
+            _sys.exit(1)
     elif artifact_correction == "asr":
         print("Fitting ASR denoiser from baseline ...")
         nf.record_baseline(baseline_duration=60, verbose=args.verbose)

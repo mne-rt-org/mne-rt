@@ -92,35 +92,54 @@ where :math:`\mathbf{A} \in \mathbb{R}^{p \times p}` is the mixing matrix,
 :math:`\mathbf{W} = \mathbf{A}^{-1}` is the unmixing matrix, and
 :math:`\mathbf{s}(t)` are the independent components (ICs).
 
-**Recursive update.** ORICA updates :math:`\mathbf{W}` with each new sample
-using an exponentially weighted natural-gradient rule:
+**Whitening.** The data are first whitened with their exponentially weighted
+covariance :math:`\mathbf{C}`, estimated from the calibration data and then
+updated block by block with the forgetting factor ``forgetfac``. With
+``n_components`` below the channel count, only the strongest principal
+components are kept: ICA needs about :math:`20 n^2` samples to separate
+:math:`n` sources, so with many channels and a short baseline fewer components
+separate better.
+
+**Unmixing update.** On whitened data :math:`\mathbf{y} = \mathbf{W}\mathbf{z}`,
+each block of samples moves :math:`\mathbf{W}` along the extended-infomax
+natural gradient :footcite:p:`bell1995information`:
 
 .. math::
 
-   \mathbf{W}(t) \leftarrow \mathbf{W}(t)
-   + \lambda(t)\,
-   \bigl[\mathbf{I} - \mathbf{f}\!\left(\mathbf{s}(t)\right)\mathbf{s}(t)^\top\bigr]\,
-   \mathbf{W}(t)
+   \mathbf{W} \leftarrow \mathbf{W} + \eta\,
+   \bigl[\mathbf{I} - \mathbf{K}\tanh(\mathbf{y})\mathbf{y}^\top
+   - \mathbf{y}\mathbf{y}^\top\bigr]\,\mathbf{W}
 
-where :math:`\mathbf{f}(\cdot)` is a nonlinear score function (e.g.,
-:math:`f(s) = \tanh(s)` for super-Gaussian sources) and :math:`\lambda(t)` is
-a decreasing forgetting factor that controls how fast old data are discarded.
+where :math:`\mathbf{K}` is diagonal, :math:`+1` for super-Gaussian
+components (blinks, spikes) and :math:`-1` for sub-Gaussian ones (rhythms),
+estimated as it goes. :math:`\mathbf{W}` is then made orthogonal again.
+:meth:`~mne_rt.tools.ORICA.fit` runs this over the baseline in shuffled blocks
+(step 0.1); :meth:`~mne_rt.tools.ORICA.partial_fit` keeps it adapting during
+the session with a small step (0.03), so slow changes are followed without
+losing what was learned.
 
-**Artifact removal.** ICs whose kurtosis, focal power, or spatial map
-match known artifact signatures (blinks, muscle, ECG) are identified and
-zeroed before back-projection:
+**Artifact removal.** The components whose sensor map correlates with the
+blink template (:meth:`~mne_rt.RTStream.get_blink_template`) above a threshold
+are subtracted from the data:
 
 .. math::
 
-   \hat{\mathbf{x}}(t) = \mathbf{A}_{\text{clean}}\,
-   \mathbf{W}_{\text{clean}}\, \mathbf{x}(t)
+   \hat{\mathbf{x}}(t) = \mathbf{x}(t) - \sum_{i \in \text{blink}}
+   \mathbf{a}_i\, s_i(t)
 
-where the subscript "clean" denotes the subsets of columns / rows with
-artifact ICs removed.
+where :math:`\mathbf{a}_i` is component :math:`i`'s map and :math:`s_i(t)` its
+time course.
 
-**When to use.** Suitable for EEG with diverse artifact types.  No reference
-channel is required.  Because :math:`\mathbf{W}` adapts continuously, ORICA
-tracks slow non-stationarities (electrode drift, changing impedances).
+**In a session.** With ``artifact_correction="orica"``,
+:meth:`~mne_rt.RTStream.record_main` fits ORICA on the baseline, keeping as
+many components as the baseline supports, adapts it on each new sample in
+blocks of ``block_size`` (whatever the window step), and removes the
+components matching the blink template (threshold 0.7). It refuses to start
+without a template or with a baseline shorter than four blocks.
+
+**When to use.** Blink removal without a reference channel, when a baseline
+with blinks has been recorded. Because :math:`\mathbf{W}` keeps adapting,
+ORICA follows slow changes such as electrode drift.
 
 ----
 
@@ -528,7 +547,7 @@ majority vote to flag persistently bad channels.
     Flags both excessively noisy and suspiciously quiet channels.
 
 ``"correlation"``
-    Channels whose mean Pearson correlation with their :math:`K` nearest
+    Channels whose median absolute correlation with their :math:`K` nearest
     spatial neighbours falls below ``corr_threshold``.  Requires channel
     positions to be set in ``info`` (montage applied).
 

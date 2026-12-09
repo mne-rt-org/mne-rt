@@ -49,7 +49,7 @@ class BadChannelDetector:
         unusually quiet.
 
     ``"correlation"``
-        Channels whose mean Pearson correlation with their *K* nearest
+        Channels whose median absolute correlation with their *K* nearest
         spatial neighbours drops below ``corr_threshold``.  A channel that
         has lost contact or broken its reference will de-correlate from
         its neighbours while the neighbours remain correlated with each other.
@@ -80,7 +80,7 @@ class BadChannelDetector:
         is flagged.  Default ``5.0`` (conservative; reduce to 3–4 to be more
         aggressive).
     corr_threshold : float, default 0.4
-        Minimum mean Pearson correlation with spatial neighbours.  Channels
+        Minimum median absolute correlation with spatial neighbours.  Channels
         below this value are poorly coupled to their surroundings.
         Default ``0.4``.
     hf_threshold : float, default 5.0
@@ -285,7 +285,7 @@ class BadChannelDetector:
         return z > self.variance_threshold
 
     def _criterion_correlation(self, data: np.ndarray) -> np.ndarray:
-        """Flag channels whose mean correlation with neighbours is low."""
+        """Flag channels whose median correlation with neighbours is low."""
         flagged = np.zeros(self._n_ch, dtype=bool)
         if self._neighbor_idx is None:
             return flagged
@@ -298,9 +298,10 @@ class BadChannelDetector:
         for i, nbrs in self._neighbor_idx.items():
             if not nbrs:
                 continue
-            corrs = dm_norm[i] @ dm_norm[nbrs].T / data.shape[1]
-            mean_corr = float(np.mean(np.abs(corrs)))
-            if mean_corr < self.corr_threshold:
+            # Rows are unit length, so their dot products are the correlations.
+            corrs = dm_norm[i] @ dm_norm[nbrs].T
+            # The median, so that one dead neighbour does not take a healthy channel with it.
+            if float(np.median(np.abs(corrs))) < self.corr_threshold:
                 flagged[i] = True
 
         return flagged

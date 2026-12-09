@@ -93,12 +93,12 @@ class _ORICAWrapper:
 
     def transform(self, data: np.ndarray) -> np.ndarray:
         self._o.partial_fit(data)
+        if not self._o.n_samples_seen_:  # still gathering its first block
+            return data
         S = self._o.transform(data)
-        rms = np.sqrt(np.mean(S**2, axis=1))
-        noise_idx = np.argsort(rms)[-self._n :].tolist()
-        S_clean = S.copy()
-        S_clean[noise_idx] = 0.0
-        return self._o.inverse_transform(S_clean)
+        # Whitened sources all have unit variance: rank by power on the scalp.
+        power = np.linalg.norm(self._o.mixing_, axis=0) * np.sqrt(np.mean(S**2, axis=1))
+        return self._o.denoise(data, np.argsort(power)[-self._n :].tolist())
 
 
 # Event filter: intercepts wheel events on the plot viewport
@@ -1203,7 +1203,9 @@ class RawPlot(QMainWindow):
                 from mne_rt.tools.orica import ORICA
 
                 n_remove = self._orica_n_spin.value()
-                self._corrector = _ORICAWrapper(ORICA(n_channels=self._n_ch), n_remove)
+                self._corrector = _ORICAWrapper(
+                    ORICA(n_channels=self._n_ch, learning_rate=0.1), n_remove
+                )
                 label = f"●  ORICA  (rm {n_remove} IC{'s' if n_remove > 1 else ''})"
 
             elif method == "maxwell":
