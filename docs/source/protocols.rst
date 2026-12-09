@@ -3,15 +3,10 @@
 NF Protocols
 ============
 
-A **neurofeedback protocol** decides *when* and *how much* to reward.
-It sits between the raw NF feature value (e.g. alpha power) and the
-feedback signal delivered to the participant.  MNE-RT ships ten protocols,
-covering the full spectrum from simple fixed-threshold designs to
-adaptive psychophysics staircases, reinforcement-learning thresholds,
-operant conditioning schedules, cross-session transfer, and double-blind
-sham control.
-
-All protocols share the same two-value contract:
+The reference for MNE-RT's ten protocols: how each decides whether a window
+earns a reward, its formula and its parameters. The :ref:`feedback protocols
+tutorials <sphx_glr_auto_tutorials_protocols>` run them on the same feature
+trace and help choose among them.
 
 .. contents::
    :local:
@@ -48,82 +43,54 @@ from the *Display* panel of the NFPlot window.  See :doc:`visualization`.
 Choosing a Protocol
 -------------------
 
-.. raw:: html
+.. list-table::
+   :header-rows: 1
+   :widths: 24 28 32 16
 
-   <div style="overflow-x:auto; margin:16px 0;">
-   <table class="doc-table" style="border-collapse:separate; border-spacing:0; width:100%; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <thead>
-     <tr>
-       <th style="background:#1e40af;color:white;padding:8px 14px;border-radius:8px 0 0 0;">Protocol</th>
-       <th style="background:#1e40af;color:white;padding:8px 14px;">Best for</th>
-       <th style="background:#1e40af;color:white;padding:8px 14px;">Key property</th>
-       <th style="background:#1e40af;color:white;padding:8px 14px;border-radius:0 8px 0 0;">Requires baseline?</th>
-     </tr>
-   </thead>
-   <tbody>
-     <tr style="background:#eff6ff;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;font-weight:600;">ThresholdProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Clinical NF, demos, debugging</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Fixed or slowly-adapting threshold; most interpretable</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">No</td>
-     </tr>
-     <tr style="background:#f0fdf4;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;font-weight:600;">ZScoreProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">Within-session adaptation, variable signals</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">Rewards deviation from running mean — self-calibrating</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">No (warmup windows)</td>
-     </tr>
-     <tr style="background:#eff6ff;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;font-weight:600;">PercentileProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Gamification, progressive training</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Threshold tracks own rolling distribution — difficulty auto-scales</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">No</td>
-     </tr>
-     <tr style="background:#f0fdf4;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;font-weight:600;">LinearTrendProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">Slow-learning paradigms, gradual skill acquisition</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">Rewards slope, not level — sustained change wins</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">No</td>
-     </tr>
-     <tr style="background:#eff6ff;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;font-weight:600;">ShamProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">RCTs, sham control conditions</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Wraps any protocol; shuffles feedback on fraction of windows</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Depends on inner</td>
-     </tr>
-     <tr style="background:#f0fdf4;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;font-weight:600;">UpDownStaircaseProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">Threshold estimation, psychophysics</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">Converges threshold to target success rate via n-up/n-down rule</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">No</td>
-     </tr>
-     <tr style="background:#eff6ff;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;font-weight:600;">MultiBandProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Dual-band NF (alpha↑ + theta↓, SMR↑ + theta↓)</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">AND/OR combination of two independent inner protocols</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Depends on inner protocols</td>
-     </tr>
-     <tr style="background:#f0fdf4;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;font-weight:600;">RLProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">Automated threshold search, fully adaptive training</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">ε-greedy exploration + hit-rate-driven threshold update</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dcfce7;">No (warmup windows)</td>
-     </tr>
-     <tr style="background:#eff6ff;">
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;font-weight:600;">OperantProtocol</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Partial reinforcement, ratio/interval schedules</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Wraps any protocol; gates rewards by FR/VR/FI/VI schedule</td>
-       <td style="padding:7px 14px;border-bottom:1px solid #dbeafe;">Depends on inner</td>
-     </tr>
-     <tr style="background:#f0fdf4;">
-       <td style="padding:7px 14px;font-weight:600;">TransferProtocol</td>
-       <td style="padding:7px 14px;">Cross-session transfer, prior-seeded z-score</td>
-       <td style="padding:7px 14px;">Seeds running statistics from a prior session file — zero warmup</td>
-       <td style="padding:7px 14px;">No (prior file)</td>
-     </tr>
-   </tbody>
-   </table>
-   </div>
+   * - Protocol
+     - Best for
+     - Key property
+     - Requires baseline?
+   * - :class:`~mne_rt.protocols.ThresholdProtocol`
+     - Clinical NF, demos, debugging
+     - Fixed or slowly-adapting threshold; most interpretable
+     - No
+   * - :class:`~mne_rt.protocols.ZScoreProtocol`
+     - Within-session adaptation, variable signals
+     - Rewards deviation from running mean — self-calibrating
+     - No (warmup windows)
+   * - :class:`~mne_rt.protocols.PercentileProtocol`
+     - Gamification, progressive training
+     - Threshold tracks own rolling distribution — difficulty auto-scales
+     - No
+   * - :class:`~mne_rt.protocols.LinearTrendProtocol`
+     - Slow-learning paradigms, gradual skill acquisition
+     - Rewards slope, not level — sustained change wins
+     - No
+   * - :class:`~mne_rt.protocols.ShamProtocol`
+     - RCTs, sham control conditions
+     - Wraps any protocol; shuffles feedback on fraction of windows
+     - Depends on inner
+   * - :class:`~mne_rt.protocols.UpDownStaircaseProtocol`
+     - Threshold estimation, psychophysics
+     - Converges threshold to target success rate via n-up/n-down rule
+     - No
+   * - :class:`~mne_rt.protocols.MultiBandProtocol`
+     - Dual-band NF (alpha↑ + theta↓, SMR↑ + theta↓)
+     - AND/OR combination of two independent inner protocols
+     - Depends on inner protocols
+   * - :class:`~mne_rt.protocols.RLProtocol`
+     - Automated threshold search, fully adaptive training
+     - ε-greedy exploration + hit-rate-driven threshold update
+     - No (warmup windows)
+   * - :class:`~mne_rt.protocols.OperantProtocol`
+     - Partial reinforcement, ratio/interval schedules
+     - Wraps any protocol; gates rewards by FR/VR/FI/VI schedule
+     - Depends on inner
+   * - :class:`~mne_rt.protocols.TransferProtocol`
+     - Cross-session transfer, prior-seeded z-score
+     - Seeds running statistics from a prior session file — zero warmup
+     - No (prior file)
 
 ----
 
