@@ -84,6 +84,23 @@ class _GEDAIWrapper:
         return self._g.denoise(data, idx)
 
 
+class _ASRWrapper:
+    """ASR on chunks of any size: each is cleaned within the last calibration-
+    length stretch of data, as ASR's statistics are for windows that long."""
+
+    def __init__(self, asr, sfreq: float) -> None:
+        self._asr = asr
+        self._len = max(2, int(round(asr.window_len_ * sfreq)))
+        self._buf: np.ndarray | None = None
+
+    def transform(self, data: np.ndarray) -> np.ndarray:
+        buf = data if self._buf is None else np.concatenate([self._buf, data], axis=1)
+        self._buf = buf[:, -self._len :]
+        if buf.shape[1] < self._len:
+            return data
+        return self._asr.transform(buf[:, -self._len :])[:, -data.shape[1] :]
+
+
 class _ORICAWrapper:
     """Online ORICA: adapts W on every chunk, suppresses highest-power ICs."""
 
@@ -662,12 +679,12 @@ class RawPlot(QMainWindow):
         asr_lbl = QLabel("Cutoff σ:")
         asr_lbl.setFixedWidth(52)
         self._asr_cut_spin = QDoubleSpinBox()
-        self._asr_cut_spin.setRange(2.0, 20.0)
-        self._asr_cut_spin.setValue(5.0)
+        self._asr_cut_spin.setRange(3.0, 100.0)
+        self._asr_cut_spin.setValue(20.0)
         self._asr_cut_spin.setDecimals(1)
         self._asr_cut_spin.setToolTip(
-            "ASR rejection threshold in multiples of clean-data RMS.\n"
-            "Lower = more aggressive (3–4); higher = more conservative (8–10)."
+            "ASR threshold in robust SDs of the calibration's window RMS.\n"
+            "Lower removes more; below about 10, clean data change too."
         )
         asr_lay.addWidget(asr_lbl)
         asr_lay.addWidget(self._asr_cut_spin)
@@ -1177,7 +1194,7 @@ class RawPlot(QMainWindow):
                     )
                 asr = ASRDenoiser(cutoff=cutoff)
                 asr.fit(self._buf[:, nonzero_cols], self._sfreq)
-                self._corrector = asr
+                self._corrector = _ASRWrapper(asr, self._sfreq)
                 label = f"●  ASR  (cutoff={cutoff:.1f}σ)"
 
             elif method == "gedai":

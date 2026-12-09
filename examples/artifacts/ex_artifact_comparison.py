@@ -90,7 +90,7 @@ N_WITH_REF    = data_with_ref.shape[0]
 cal_data   = data_sim[:, :N_CAL]
 chunk_size = int(SFREQ)
 
-asr = ASRDenoiser(cutoff=5.0)
+asr = ASRDenoiser()
 asr.fit(cal_data, sfreq=SFREQ, window_len=1.0)
 
 gedai = GEDAIDenoiser(n_channels=N_EEG)

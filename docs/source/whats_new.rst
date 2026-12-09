@@ -44,6 +44,10 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- ASR removed little: it zeroed the calibration's fixed components above a
+  threshold, so an artifact with a new map spread below it on each, and 96 % of a
+  movement artifact stayed. It now finds each window's own artifact directions and
+  reconstructs them from the clean ones, as published.
 - :class:`~mne_rt.tools.BadChannelDetector` declared every channel bad with
   ``method="all"`` and a montage set: its correlation criterion divided each
   correlation by the number of samples once too often. It now flags only
@@ -99,6 +103,9 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :class:`~mne_rt.tools.ASRDenoiser` and :meth:`~mne_rt.RTStream.fit_asr` default
+  to ``cutoff=20`` (was 5, which now changes most clean windows), and
+  :class:`~mne_rt.tools.ASRDenoiser` has ``max_dims`` and ``window_len_``.
 - :class:`~mne_rt.tools.ORICA` has :meth:`~mne_rt.tools.ORICA.fit`,
   ``n_components`` and ``mixing_``; ``learning_rate`` (now 0.03) and
   ``forgetfac`` (now 0.99) changed defaults, and ``find_blink_ic`` compares the

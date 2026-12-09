@@ -370,51 +370,54 @@ ASR — Artifact Subspace Reconstruction
 
 **Class:** :class:`mne_rt.tools.ASRDenoiser`
 
-ASR :footcite:p:`mullen2015real` :footcite:p:`de2018robust` learns the
-covariance statistics of a clean baseline segment, then projects out
-components that deviate beyond a threshold in subsequent data windows.
+ASR :footcite:p:`mullen2015real` learns the statistics of a clean baseline,
+then, in each new window, finds the directions in which the data are far
+stronger than they ever were in it, and replaces the activity in those
+directions by what the clean directions predict.
 
-**Calibration.** The baseline recording is divided into overlapping windows of
-length :math:`T_{\mathrm{win}}`.  The sample covariance per window is:
-
-.. math::
-
-   \mathbf{C}_j = \frac{1}{n_j} \mathbf{X}_j \mathbf{X}_j^\top
-
-Windows with the highest total power (top ``max_dropout_fraction`` fraction
-by :math:`\operatorname{tr}(\mathbf{C}_j)`) are discarded as likely artifactual.
-The mean of the remaining *clean* covariances is eigendecomposed:
-
-.. math::
-
-   \mathbf{C}_0 = \mathbf{U}\,\mathrm{diag}(d_1,\dots,d_p)\,\mathbf{U}^\top
-
-Per-component RMS thresholds are set as:
+**Calibration.** The baseline is cut into overlapping windows of length
+:math:`T_{\mathrm{win}}`, and those with the most power (the top
+``max_dropout_fraction``) are dropped. The mean covariance of the others,
+:math:`\mathbf{C}_0 = \mathbf{V}_0\,\mathrm{diag}(d_k)\,\mathbf{V}_0^\top`,
+gives the mixing matrix :math:`\mathbf{M} = \mathbf{C}_0^{1/2}`. In each
+window, the RMS of each component :math:`\mathbf{V}_0^\top\mathbf{x}` is
+measured; its median :math:`\mu_k` and robust spread :math:`\sigma_k` (from
+the median absolute deviation) set the threshold matrix
 
 .. math::
 
-   T_k = \sigma \cdot \sqrt{d_k}, \qquad k = 1,\dots,p
+   \mathbf{T} = \mathrm{diag}(\mu_k + c\,\sigma_k)\,\mathbf{V}_0^\top
 
-where :math:`\sigma` = ``cutoff`` (default 5).
+where :math:`c` is ``cutoff`` (default 20).
 
-**Cleaning (online).** For each incoming window
-:math:`\mathbf{X} \in \mathbb{R}^{p \times n}`:
+**Cleaning (online).** For each window :math:`\mathbf{X}`, with covariance
+:math:`\mathbf{C} = \mathbf{V}\mathbf{D}\mathbf{V}^\top`:
 
-1. Project to calibration-component space:
-   :math:`\mathbf{Z} = \mathbf{U}^\top(\mathbf{X} - \bar{\mathbf{x}})`.
-2. Compute per-component RMS:
-   :math:`r_k = \sqrt{\operatorname{mean}(Z_k^2)}`.
-3. Zero artifact-dominated components: :math:`Z_k \leftarrow 0` if
-   :math:`r_k > T_k`.
-4. Back-project and restore the mean:
-   :math:`\hat{\mathbf{X}} = \mathbf{U}\mathbf{Z} + \bar{\mathbf{x}}`.
+1. Component :math:`j` of the window is an artifact when its variance
+   :math:`D_j` exceeds :math:`\lVert\mathbf{T}\mathbf{v}_j\rVert^2`, the
+   calibration's threshold in its direction. At most ``max_dims`` of the
+   channels are, the weakest components always being kept.
+2. With :math:`\mathbf{K}` the diagonal of kept components, the window is
+   reconstructed as
 
-Because steps 1–4 reduce to two matrix multiplies, the per-chunk runtime is
-:math:`\mathcal{O}(p^2 n)`.
+   .. math::
 
-**When to use.** General-purpose EEG artifact suppressor.  Robust to
-transient high-amplitude artifacts (muscle bursts, electrode pops).
-Requires a brief clean baseline (``fit_asr()`` records 60 s by default).
+      \hat{\mathbf{X}} = \mathbf{M}\,
+      \bigl(\mathbf{K}\mathbf{V}^\top\mathbf{M}\bigr)^{+}\,
+      \mathbf{V}^\top\mathbf{X}
+
+   so the artifact directions are filled in from the clean ones, as the
+   calibration relates them. A window without artifact components is left
+   unchanged.
+
+The per-window cost is one eigendecomposition of a :math:`p \times p` matrix
+and a few matrix products. The cutoff is high because the strongest direction
+of a short window always looks stronger than the calibration's: below about
+10, clean windows are changed too. The spectral weighting of the original
+method is not applied, and the data should be high-pass filtered.
+
+**When to use.** Short, large artifacts on many channels: movement, electrode
+pops, muscle bursts. Requires a clean baseline (``mne-rt run`` records 60 s).
 
 ----
 

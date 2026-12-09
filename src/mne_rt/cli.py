@@ -1394,7 +1394,7 @@ def _cmd_run(args) -> None:
     elif artifact_correction == "asr":
         print("Fitting ASR denoiser from baseline ...")
         nf.record_baseline(baseline_duration=60, verbose=args.verbose)
-        nf.fit_asr()
+        nf.fit_asr(window_len=args.winsize)
     elif artifact_correction == "maxwell":
         print("Computing SSS/tSSS Maxwell filter from sensor geometry ...")
         nf.fit_maxwell()
