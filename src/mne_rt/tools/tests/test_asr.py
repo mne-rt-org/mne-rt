@@ -109,3 +109,90 @@ def test_transform_removes_artifact(asr):
 
     out = asr.transform(data)
     assert out.max() < data.max()
+
+
+def _eeg(n_ch=16, dur=60.0, seed=0):
+    """Mixed sources, so the channels correlate as real EEG's do."""
+    rng = np.random.default_rng(seed)
+    n = int(dur * SFREQ)
+    return 10e-6 * rng.standard_normal((n_ch, n_ch)) @ rng.standard_normal((n_ch, n)) / 4
+
+
+@pytest.mark.parametrize(("kind", "most_left"), [("movement", 0.3), ("muscle", 0.5)])
+def test_reconstructs_bursts_and_leaves_clean_windows_alone(kind, most_left):
+    """Regression: each window was projected on the calibration's fixed
+    components and those above threshold zeroed, so an artifact with a new map
+    spread over many components, each under it, and stayed (96 % of a movement
+    artifact). The window's own artifact directions are now reconstructed."""
+    from scipy.signal import butter, sosfiltfilt
+
+    from mne_rt.tools import ASRDenoiser
+
+    rng = np.random.default_rng(1)
+    asr = ASRDenoiser().fit(_eeg(), SFREQ, window_len=0.5)
+    clean = _eeg(dur=30.0, seed=2)
+    win = int(SFREQ / 2)
+    changed = []
+    for i in range(0, clean.shape[1], win):
+        window = clean[:, i : i + win]
+        changed.append(not np.allclose(asr.transform(window), window))
+    # Gaussian data have the least spread there is: a few windows still cross.
+    assert sum(changed) <= 0.05 * len(changed), sum(changed)
+
+    window = clean[:, :win]
+    if kind == "movement":
+        artifact = np.outer(rng.uniform(-1, 1, 16), 300e-6 * np.hanning(win))
+    else:
+        burst = rng.standard_normal((16, win))
+        burst = sosfiltfilt(butter(4, [20, 100], "bandpass", fs=SFREQ, output="sos"), burst)
+        artifact = 60e-6 * (np.arange(16) < 5)[:, None] * burst / burst.std()
+    out = asr.transform(window + artifact)
+    left = np.linalg.norm(out - window) / np.linalg.norm(artifact)
+    assert left < most_left, left
+
+
+def test_max_dims_caps_what_is_reconstructed():
+    from mne_rt.tools import ASRDenoiser
+
+    rng = np.random.default_rng(3)
+    asr = ASRDenoiser(max_dims=0.25).fit(_eeg(), SFREQ)
+    noise = 1e-3 * rng.standard_normal((16, 256))  # everything is an artifact
+    out = asr.transform(noise)
+    # At most 4 of 16 directions replaced: the 12 weakest pass unchanged.
+    _, V = np.linalg.eigh(np.cov(noise, bias=True))
+    weakest = V[:, :12].T
+    np.testing.assert_allclose(weakest @ out, weakest @ noise, rtol=1e-6, atol=1e-12)
+
+
+def test_every_direction_an_artifact_still_keeps_one():
+    from mne_rt.tools import ASRDenoiser
+
+    asr = ASRDenoiser(max_dims=1.0).fit(_eeg(), SFREQ)
+    out = asr.transform(1e-3 * np.random.default_rng(4).standard_normal((16, 256)))
+    assert np.abs(out).max() > 0
+
+
+def test_transform_checks_its_input():
+    from mne_rt.tools import ASRDenoiser
+
+    asr = ASRDenoiser().fit(_eeg(), SFREQ)
+    with pytest.raises(ValueError, match="channels"):
+        asr.transform(np.zeros((15, 256)))
+    window = _eeg(dur=1.0)
+    window[0, 3] = np.nan
+    assert asr.transform(window) is window
+    with pytest.raises(ValueError, match="max_dims"):
+        ASRDenoiser(max_dims=0)
+
+
+def test_channel_offsets_are_not_mixed():
+    """Offsets as in the calibration pass through a window that is cleaned."""
+    from mne_rt.tools import ASRDenoiser
+
+    offsets = np.linspace(-5e-3, 5e-3, 16)[:, None]
+    asr = ASRDenoiser().fit(_eeg() + offsets, SFREQ)
+    window = _eeg(dur=0.5, seed=5)
+    artifact = np.outer(np.random.default_rng(6).uniform(-1, 1, 16), 300e-6 * np.hanning(128))
+    out = asr.transform(window + artifact + offsets)
+    left = np.linalg.norm(out - offsets - window) / np.linalg.norm(artifact)
+    assert left < 0.3, left

@@ -282,3 +282,20 @@ def test_raw_is_redrawn_at_a_new_width_even_while_paused(qt_app):
     for _ in range(5):
         qt_app.processEvents()
     assert len(w._curves[0].getData()[0]) > narrow
+
+
+def test_asr_cleans_short_chunks_in_calibration_length_windows():
+    """RawPlot pushes chunks of a few samples: ASR judges each within the last
+    calibration-length stretch, so clean chunks pass unchanged."""
+    from mne_rt.tools import ASRDenoiser
+    from mne_rt.viz.raw_plot import _ASRWrapper
+
+    rng = np.random.default_rng(0)
+    mix = rng.standard_normal((16, 16))
+    asr = ASRDenoiser().fit(1e-5 * mix @ rng.standard_normal((16, 256 * 60)), 256.0)
+    wrapper = _ASRWrapper(asr, 256.0)
+    data = 1e-5 * mix @ rng.standard_normal((16, 256 * 10))
+    out = np.hstack([wrapper.transform(data[:, i : i + 10]) for i in range(0, data.shape[1], 10)])
+    assert out.shape == data.shape
+    changed = ~np.all(np.isclose(out, data), axis=0)
+    assert changed.mean() < 0.1, changed.mean()

@@ -2224,6 +2224,18 @@ class RTStream(ModalityMixin):
                 raise RuntimeError(
                     "Call fit_asr() after baseline recording before starting an ASR session."
                 )
+            asr_len = getattr(self.asr, "window_len_", None)
+            if asr_len is None:
+                raise RuntimeError("Call fit_asr() before starting an ASR session.")
+            if not 0.75 <= winsize / asr_len <= 1.33:
+                logger.warning(
+                    "ASR was calibrated on %.2f s windows but the session's are %.2f s, "
+                    "so it will change clean windows (shorter) or miss artifacts "
+                    "(longer): pass window_len=%.2f to fit_asr().",
+                    asr_len,
+                    winsize,
+                    winsize,
+                )
         elif self.artifact_correction == "maxwell":
             if not hasattr(self, "maxwell_filter") or self.maxwell_filter is None:
                 raise RuntimeError(
@@ -4363,7 +4375,7 @@ class RTStream(ModalityMixin):
     @verbose
     def fit_asr(
         self,
-        cutoff: float = 5.0,
+        cutoff: float = 20.0,
         window_len: float = 1.0,
         max_dropout_fraction: float = 0.1,
         verbose: Union[bool, str, None] = None,
@@ -4375,11 +4387,11 @@ class RTStream(ModalityMixin):
 
         Parameters
         ----------
-        cutoff : float, default 5.0
-            Rejection threshold in standard deviations above the clean-data
-            RMS per component.  Lower values (e.g. 3) are more aggressive;
-            higher values (e.g. 10) are more conservative.
-            The Mullen et al. (2015) default is 5.0.
+        cutoff : float, default 20.0
+            Threshold in robust standard deviations of the baseline's window
+            RMS per component (see :class:`~mne_rt.tools.ASRDenoiser`).
+            Lower values remove more, but below about 10 clean windows are
+            changed too.
         window_len : float, default 1.0
             Calibration window length in seconds.  Shorter windows give more
             estimates but with higher variance.  Recommend 0.5–1.0 s.
@@ -4409,21 +4421,37 @@ class RTStream(ModalityMixin):
         Examples
         --------
         >>> nf.record_baseline(baseline_duration=120)
-        >>> nf.fit_asr(cutoff=5.0)
+        >>> nf.fit_asr(cutoff=20.0)
         >>> nf.record_main(duration=600)  # with nf = RTStream(..., artifact_correction="asr")
         """
         if not hasattr(self, "raw_baseline") or self.raw_baseline is None:
             raise RuntimeError("Run record_baseline() before calling fit_asr().")
 
+        sfreq = float(self.raw_baseline.info["sfreq"])
+        baseline = self._baseline_data()
+        if self.bandpass_freq is not None:
+            # The session's windows are filtered (causally, by the stream):
+            # calibrate on the baseline filtered the same way.
+            baseline = mne.filter.filter_data(
+                baseline,
+                sfreq,
+                self.bandpass_freq[0],
+                self.bandpass_freq[1],
+                method="iir",
+                iir_params=dict(order=4, ftype="butter", output="sos"),
+                phase="forward",
+                verbose=False,
+            )
+        if self.bandpass_freq is None or self.bandpass_freq[0] is None:
+            logger.warning(
+                "ASR expects high-pass filtered data: without bandpass_freq, slow "
+                "drifts count as artifacts."
+            )
         self.asr = ASRDenoiser(
             cutoff=cutoff,
             max_dropout_fraction=max_dropout_fraction,
         )
-        self.asr.fit(
-            self._baseline_data(),
-            sfreq=float(self.raw_baseline.info["sfreq"]),
-            window_len=window_len,
-        )
+        self.asr.fit(baseline, sfreq=sfreq, window_len=window_len)
         logger.info("ASR fitted (cutoff=%.1f) from baseline.", cutoff)
 
     @verbose
