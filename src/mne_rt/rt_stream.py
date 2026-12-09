@@ -68,12 +68,12 @@ from mne_rt.tools import (
     _compute_inv_operator,
     create_blink_template,
     get_params,
-    remove_blinks_lms,
 )
 from mne_rt.tools.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser, _CausalGEDAIWindow
 from mne_rt.tools.asr import ASRDenoiser
 from mne_rt.tools.bids_io import _build_bids_stem, describe_nf_columns, write_nf_beh_tsv
 from mne_rt.tools.gedai import GEDAIDenoiser
+from mne_rt.tools.lms import AdaptiveLMSFilter
 from mne_rt.tools.maxwell import RTMaxwellFilter
 from mne_rt.tools.orica import ORICA
 from mne_rt.viz._brain_data import N_ICO5, to_display
@@ -2208,6 +2208,9 @@ class RTStream(ModalityMixin):
         if self.artifact_correction == "lms":
             # indexes the acquired window, which excludes bads
             ref_ch_idx = self._acquired_ch_names().index(ref_channel)
+            # One filter for the session, so its weights carry from window to window.
+            _lms = AdaptiveLMSFilter(ref_ch_idx=ref_ch_idx, sfreq=self._sfreq)
+            _lms_last_ts = [None]  # the newest sample it has adapted on
         elif self.artifact_correction == "orica":
             self.run_orica(n_channels=len(self._acquired_ch_names()), forgetfac=0.99)
         elif self.artifact_correction == "gedai":
@@ -2804,10 +2807,17 @@ class RTStream(ModalityMixin):
                 self.gedai.latency,
             )
 
-        def _correct(data: np.ndarray) -> np.ndarray:
+        def _correct(data: np.ndarray, ts: Optional[np.ndarray] = None) -> np.ndarray:
             if self.artifact_correction == "lms":
                 art_tic = time.time()
-                data = remove_blinks_lms(data, ref_ch_idx=ref_ch_idx, n_taps=5, mu=0.01)
+                # Windows overlap and their onsets drift: adapt once on each sample,
+                # those newer than the last window's.
+                n_new = data.shape[1]
+                if ts is not None and _lms_last_ts[0] is not None:
+                    n_new = int(np.count_nonzero(ts > _lms_last_ts[0]))
+                if ts is not None and ts[-1] > 0:
+                    _lms_last_ts[0] = float(ts[-1])
+                data = _lms.transform(data, n_new=n_new)
                 if estimate_delays:
                     _art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "orica":
@@ -3069,7 +3079,7 @@ class RTStream(ModalityMixin):
                             _n_artifact_windows[0] += 1
 
                     _raw_chunks.append(data.copy())
-                    data = _gedai_clean if _gedai_clean is not None else _correct(data)
+                    data = _gedai_clean if _gedai_clean is not None else _correct(data, _ts)
 
                     if track_snr:
                         from mne_rt.tools import compute_bandpower

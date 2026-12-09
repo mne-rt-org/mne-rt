@@ -365,7 +365,7 @@ def test_butter_bandpass_filters_out_of_band_signal():
 def test_remove_blinks_lms_shape_preserved():
     rng = np.random.default_rng(0)
     data = rng.standard_normal((6, 500))
-    cleaned = remove_blinks_lms(data, ref_ch_idx=0)
+    cleaned = remove_blinks_lms(data, ref_ch_idx=0, sfreq=256.0)
     assert cleaned.shape == data.shape
     np.testing.assert_array_equal(cleaned[0], data[0])  # the reference, unchanged
 
@@ -379,7 +379,7 @@ def test_remove_blinks_lms_attenuates_correlated_artifact():
     data = np.zeros((2, n_times))
     data[0] = ref
     data[1] = 0.8 * ref + 0.01 * rng.standard_normal(n_times)
-    cleaned = remove_blinks_lms(data, ref_ch_idx=0, n_taps=1, mu=0.05)
+    cleaned = remove_blinks_lms(data, ref_ch_idx=0, n_taps=1, mu=0.05, sfreq=256.0)
     # Late-adaptation residual should be much smaller than the original artifact
     tail = slice(n_times // 2, None)
     assert np.std(cleaned[1, tail]) < np.std(data[1, tail]) * 0.5

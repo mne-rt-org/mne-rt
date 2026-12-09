@@ -28,17 +28,20 @@ import os
 import tempfile
 import time
 
-import numpy as np
 import matplotlib.pyplot as plt
 import mne
+import numpy as np
+from mne_lsl.player import PlayerLSL
+from mne_lsl.stream import StreamLSL
 from scipy.signal import welch
 
 from mne_rt.tools import (
+    ORICA,
+    AdaptiveLMSFilter,
+    ASRDenoiser,
+    GEDAIDenoiser,
     simulate_nf_session,
-    AdaptiveLMSFilter, ASRDenoiser, GEDAIDenoiser, ORICA,
 )
-from mne_lsl.player import PlayerLSL
-from mne_lsl.stream import StreamLSL
 
 mne.set_log_level("WARNING")
 
@@ -120,7 +123,7 @@ stream.connect(acquisition_delay=0.005, timeout=15.0)
 print(f"Streaming: {STREAM_NAME}  |  sfreq={stream.info['sfreq']:.0f} Hz  |  "
       f"n_ch={stream.info['nchan']}")
 
-lms      = AdaptiveLMSFilter(ref_ch_idx=N_EEG, n_taps=8, mu=0.005)
+lms      = AdaptiveLMSFilter(ref_ch_idx=N_EEG, n_taps=8, sfreq=SFREQ)
 orica    = ORICA(n_channels=N_EEG, learning_rate=0.005, block_size=chunk_size)
 
 data_lms   = np.zeros_like(data_sim)

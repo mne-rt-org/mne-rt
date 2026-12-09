@@ -1198,3 +1198,53 @@ def test_show_connectivity_without_a_connectivity_modality_only_warns(tmp_path, 
     nf, made, pushes = _conn_session(tmp_path, monkeypatch, "sensor_power")
     assert made == [] and pushes == []
     assert len(nf.nf_data["sensor_power"]) > 0
+
+
+def test_lms_correction_removes_blinks_in_a_session(tmp_path, array_info, monkeypatch):
+    """Regression: ``artifact_correction="lms"`` restarted its weights at zero
+    every window, with an unnormalised step on data in volts, and corrected
+    nothing. Once LMS has seen a few blinks on Fp1, most of each is gone from
+    the other channels of the windows the session analyses."""
+    from mne_rt import rt_stream
+
+    sfreq = array_info["sfreq"]
+    rng = np.random.default_rng(0)
+    t = np.arange(int(20 * sfreq)) / sfreq
+    blink = np.zeros(t.size)
+    for onset in np.arange(0.5, 20, 1.5):
+        blink += 150e-6 * np.exp(-0.5 * ((t - onset) / 0.08) ** 2)
+    data = 5e-6 * rng.standard_normal((len(array_info["ch_names"]), t.size)) + 0.5 * blink
+    data[0] = blink + 2e-6 * rng.standard_normal(t.size)  # Fp1, the reference
+
+    windows = []
+    transform = rt_stream.AdaptiveLMSFilter.transform
+
+    def spy(self, window, n_new=None):
+        cleaned = transform(self, window, n_new)
+        windows.append((window[1:].copy(), cleaned[1:].copy(), n_new))
+        return cleaned
+
+    monkeypatch.setattr(rt_stream.AdaptiveLMSFilter, "transform", spy)
+    nf = _make_rt_stream(tmp_path, artifact_correction="lms")
+    try:
+        nf.connect_to_array(data, array_info, n_repeat=np.inf)
+        nf.record_main(
+            duration=30.0,
+            modality="sensor_power",
+            show_raw_signal=False,
+            show_nf_signal=False,
+            save_tsv=False,
+        )
+    finally:
+        nf.disconnect()
+
+    # Windows after the first few that hold a blink: its share left. A slow
+    # runner, at 10x speed, reads fewer windows and skips samples between them.
+    left = [
+        np.abs(clean).max() / np.abs(raw).max()
+        for raw, clean, _ in windows[4:]
+        if np.abs(raw).max() > 40e-6
+    ]
+    detail = f"left {np.round(left, 2)}, n_new {[n for *_, n in windows]}"
+    assert len(left) >= 3, detail
+    assert np.median(left) < 0.5, detail

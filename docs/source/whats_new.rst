@@ -44,6 +44,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- LMS artifact correction removed nothing: its step was not normalised, so on
+  data in volts its weights barely moved, and in a session they restarted every
+  window. It now removes most of a blink, whatever the units.
 - The ``argmax_freq`` modality read 0 Hz on every window: it subtracted a 1/f
   background in V²/Hz from a spectrum in other units, and its peak fit failed.
   It now finds the peak to within a fraction of a hertz, inside the band.
@@ -88,6 +91,10 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- The ``mu`` of :class:`~mne_rt.tools.AdaptiveLMSFilter` and
+  :func:`~mne_rt.tools.remove_blinks_lms` is now a normalised step in ``(0, 1]``,
+  0.05 by default (was 0.01, in the data's units); both take ``sfreq``, and
+  ``transform`` takes ``n_new`` for overlapping windows.
 - :attr:`BrainPlot.surf <mne_rt.viz.BrainPlot.surf>` is ``None`` while the
   cortex is part unfolded.
 - MNE-RT logs through the ``"mne_rt"`` logger, prefixed ``[mne-rt]``, rather

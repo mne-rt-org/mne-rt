@@ -48,14 +48,21 @@ converges when the cross-correlation between :math:`\mathbf{r}(t)` and the
 residual :math:`y_i(t)` reaches zero — i.e., when the filter has learned to
 predict the artifact contribution in channel :math:`i` from the reference.
 
-**Stability condition.** The step size must satisfy
-:math:`0 < \mu < 2/(\lambda_{\max}\, q)`, where :math:`\lambda_{\max}` is the
-largest eigenvalue of the reference autocorrelation matrix.  MNE-RT uses a
-normalised variant (NLMS) that adapts :math:`\mu` automatically:
+**Normalised step.** The step is divided by the reference's power, its
+running average :math:`\bar{P}(t)` (time constant ``power_window``, 5 s) plus
+its current value:
 
 .. math::
 
-   \mu_{\mathrm{norm}}(t) = \frac{\mu_0}{\epsilon + \|\mathbf{r}(t)\|^2}
+   \mu(t) = \frac{\mu_0}{\bar{P}(t) + \|\mathbf{r}(t)\|^2},
+   \qquad 0 < \mu_0 \le 1
+
+so :math:`\mu_0` (``mu``, 0.05 by default) does not depend on the data's
+units, and the filter stays stable when an artifact is much larger than usual.
+Between artifacts, when the reference holds only noise, the running average
+keeps the steps small, so what was learned on one blink is kept for the next.
+In a session the weights carry from window to window, adapting once on each
+sample.
 
 **When to use.** Best suited for ocular (EOG) or cardiac (ECG) artifacts
 when a clean reference channel is available.  Requires no calibration

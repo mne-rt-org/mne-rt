@@ -1049,8 +1049,11 @@ def plot_glass_brain(bl1, bl2=None):
     return fig_brain
 
 
-def remove_blinks_lms(data, ref_ch_idx=0, n_taps=5, mu=0.01):
+def remove_blinks_lms(data, ref_ch_idx=0, n_taps=5, mu=0.05, sfreq=None):
     """Remove blink artifacts from EEG/MEG using an adaptive LMS filter.
+
+    A one-off :class:`~mne_rt.tools.AdaptiveLMSFilter` on one chunk, starting
+    from zero weights. To keep adapting across chunks, use the class.
 
     Parameters
     ----------
@@ -1060,35 +1063,22 @@ def remove_blinks_lms(data, ref_ch_idx=0, n_taps=5, mu=0.01):
         Index of the reference (artifact) channel (e.g. Fp1, EOG).
     n_taps : int, default 5
         Number of tapped-delay filter coefficients.
-    mu : float, default 0.01
-        LMS step size (learning rate).
+    mu : float, default 0.05
+        Normalised LMS step size, in ``(0, 1]``.
+    sfreq : float | None, default None
+        Sampling frequency, so the reference's running power averages over 5 s.
+        Without it, over 5 samples, and steps between blinks are larger.
 
     Returns
     -------
     cleaned : ndarray, shape (n_channels, n_times)
         Artifact-attenuated data.
     """
-    n_channels, n_times = data.shape
-    ref = data[ref_ch_idx]
+    from mne_rt.tools.lms import AdaptiveLMSFilter
 
-    # Build tapped-delay matrix: column k = ref shifted k samples
-    X = np.zeros((n_times, n_taps))
-    for k in range(n_taps):
-        X[k:, k] = ref[: n_times - k]
-
-    cleaned = data.copy()
-    W = np.zeros((n_channels, n_taps))
-
-    for t in range(n_times):
-        x = X[t]  # (n_taps,)
-        y = W @ x  # (n_ch,) estimated artifact
-        e = data[:, t] - y  # (n_ch,) residual
-        cleaned[:, t] = e
-        W += mu * np.outer(e, x)  # batch weight update for all channels
-
-    # Reference channel is not filtered
-    cleaned[ref_ch_idx] = data[ref_ch_idx]
-    return cleaned
+    return AdaptiveLMSFilter(ref_ch_idx=ref_ch_idx, n_taps=n_taps, mu=mu, sfreq=sfreq).transform(
+        data
+    )
 
 
 def create_blink_template(
