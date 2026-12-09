@@ -264,3 +264,48 @@ def test_repr(detector):
     r = repr(detector)
     assert "BadChannelDetector" in r
     assert "n_channels" in r
+
+
+@pytest.mark.parametrize("method", ["correlation", "all"])
+def test_correlation_flags_only_the_disconnected_channel(method):
+    """Regression: the correlations were divided by the number of samples once
+    more, so every channel's was ~1/n and, with ``method="all"`` and a montage,
+    every channel was declared bad. C4 has the others' amplitude and spectrum,
+    a rhythm out of phase with theirs, so only the correlation can catch it."""
+    import mne
+
+    from mne_rt.tools import BadChannelDetector
+
+    ch_names = "Fp1 Fp2 F3 F4 Fz C3 C4 Cz P3 P4 Pz O1 O2 T7 T8 F7".split()
+    info = mne.create_info(ch_names, SFREQ, ch_types="eeg")
+    info.set_montage("easycap-M1")
+    t = np.arange(int(20 * SFREQ)) / SFREQ
+    data = 10e-6 * np.sin(2 * np.pi * 10 * t) + 3e-6 * RNG.standard_normal((len(ch_names), t.size))
+    data[ch_names.index("C4")] = 10e-6 * np.cos(2 * np.pi * 10 * t) + 3e-6 * RNG.standard_normal(
+        t.size
+    )
+
+    detector = BadChannelDetector(info, method=method)
+    win = int(SFREQ)
+    for start in range(0, t.size - win + 1, win // 2):
+        bads = detector.update(data[:, start : start + win])
+    assert bads == ["C4"]
+
+
+def test_a_dead_channel_does_not_take_its_neighbours_with_it():
+    import mne
+
+    from mne_rt.tools import BadChannelDetector
+
+    ch_names = "Fp1 Fp2 F3 F4 Fz C3 C4 Cz P3 P4 Pz O1 O2 T7 T8 F7".split()
+    info = mne.create_info(ch_names, SFREQ, ch_types="eeg")
+    info.set_montage("easycap-M1")
+    t = np.arange(int(20 * SFREQ)) / SFREQ
+    data = 10e-6 * np.sin(2 * np.pi * 10 * t) + 6e-6 * RNG.standard_normal((len(ch_names), t.size))
+    data[ch_names.index("Cz")] = 1e-9 * RNG.standard_normal(t.size)
+
+    detector = BadChannelDetector(info, method="all")
+    win = int(SFREQ)
+    for start in range(0, t.size - win + 1, win // 2):
+        bads = detector.update(data[:, start : start + win])
+    assert bads == ["Cz"]

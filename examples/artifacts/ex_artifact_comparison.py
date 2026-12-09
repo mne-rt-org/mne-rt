@@ -124,7 +124,16 @@ print(f"Streaming: {STREAM_NAME}  |  sfreq={stream.info['sfreq']:.0f} Hz  |  "
       f"n_ch={stream.info['nchan']}")
 
 lms      = AdaptiveLMSFilter(ref_ch_idx=N_EEG, n_taps=8, sfreq=SFREQ)
-orica    = ORICA(n_channels=N_EEG, learning_rate=0.005, block_size=chunk_size)
+# ICA has to see blinks to separate them, so ORICA is fitted on the first 30 s
+# rather than the clean 5 s, keeping as many components as 30 s supports (ICA
+# needs about 20 n**2 samples for n). The blink component is the one whose
+# time course follows the EOG; its map is the template it is found by later.
+N_ICA = int(30 * SFREQ)
+orica = ORICA(n_channels=N_EEG, random_state=0, n_components=int(np.sqrt(N_ICA / 20)))
+orica.fit(data_sim[:, :N_ICA])
+_src = orica.transform(data_sim[:, :N_ICA])
+_r = [abs(np.corrcoef(s, eog_ref[:N_ICA])[0, 1]) for s in _src]
+blink_map = orica.mixing_[:, int(np.argmax(_r))]
 
 data_lms   = np.zeros_like(data_sim)
 data_asr   = np.zeros_like(data_sim)
@@ -157,13 +166,8 @@ while k < n_chunks and time.perf_counter() < t_deadline:
     # GEDAI
     data_gedai[:, sl] = gedai.denoise(chunk, art_idx_g)
 
-    # ORICA — update online
-    src = orica.transform(chunk)
-    # Re-project with estimated artifact components zeroed (use blink correlation)
-    corr_eog = np.array([abs(np.corrcoef(src[i], eog_chunk)[0, 1]) for i in range(N_EEG)])
-    n_art    = max(1, int(0.10 * N_EEG))
-    art_comps = list(np.argsort(corr_eog)[::-1][:n_art])
-    data_orica[:, sl] = orica.denoise(chunk, art_comps)
+    # ORICA — keeps adapting, then removes the component with the blink's map
+    data_orica[:, sl] = orica.update_and_denoise(chunk, blink_map, threshold=0.9)
 
     k += 1
 
