@@ -135,6 +135,7 @@ docs = [
     "sphinx-tabs>=3.4",
     "sphinxcontrib-bibtex>=2.6",
     "seaborn>=0.12",
+    "pyriemann>=0.7",  # the artifact tutorials run RiemannianPotatoDetector
 ]
 
 # Everything: all optional extras (inlined — no self-reference, compatible with uv)

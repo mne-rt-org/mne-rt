@@ -3,11 +3,11 @@
 Artifact Correction
 ===================
 
-MNE-RT provides five real-time artifact correction methods that can be selected
-via :class:`~mne_rt.RTStream` (``artifact_correction=`` parameter) or the
-:doc:`CLI <cli>` (``--artifact-correction``).  All methods expose a common
-``fit`` / ``transform`` interface and operate sample-by-sample (or
-chunk-by-chunk) during the closed-loop session.
+This page is the reference for the artifact correction methods, selected with
+``artifact_correction=`` on :class:`~mne_rt.RTStream` or ``--artifact-correction``
+on the :doc:`command line <cli>`. The tutorials show them at work on simulated
+artifacts: :ref:`bad channels and windows <tut-bad-channels-windows>`,
+:ref:`eye blinks <tut-eye-blinks>` and :ref:`bursts <tut-bursts-asr>`.
 
 .. contents:: Methods
    :local:

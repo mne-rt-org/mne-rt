@@ -9,6 +9,10 @@ scikit-learn classifier ``sklearn.pipeline.Pipeline`` for real-time
 single-trial classification — e.g. motor-imagery BCI control, or any other
 paradigm where each acquisition window should be classified live.
 
+This page is the reference for decoding; the tutorials show it at work, from
+:ref:`fitting and validating a decoder <tut-decoding-fit>` to :ref:`running it
+in a session <tut-decoding-live>`.
+
 Unlike the config-driven NF modalities in :doc:`modalities`, a decoder is a
 Python object you fit **offline** on labelled calibration epochs, then attach
 to a live session with :meth:`~mne_rt.RTStream.set_decoder`:
