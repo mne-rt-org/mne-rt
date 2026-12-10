@@ -72,16 +72,32 @@ _QSS = _panel.QSS
 # Artifact-corrector adapter classes
 
 
-class _GEDAIWrapper:
-    """Makes GEDAIDenoiser present the .transform(data) interface."""
+def _frontal_blink_map(info, n_ch: int) -> np.ndarray | None:
+    """A blink's map from the sensor positions: strongest at the most anterior
+    channels, decaying over a few centimetres, and 0 on channels without a
+    position (EOG, ECG, ...); None with fewer than 3 positioned channels."""
+    if info is None:
+        return None
+    pos = np.array([info["chs"][i]["loc"][:3] for i in range(n_ch)], dtype=float)
+    ok = np.all(np.isfinite(pos), axis=1) & (np.linalg.norm(pos, axis=1) > 0)
+    if ok.sum() < 3:
+        return None
+    front = pos[ok][np.argsort(pos[ok, 1])[-2:]].mean(axis=0)
+    blink = np.zeros(n_ch)
+    blink[ok] = np.exp(-np.linalg.norm(pos[ok] - front, axis=1) / 0.04)
+    return blink
 
-    def __init__(self, gedai, n_noise: int) -> None:
+
+class _GEDAIWrapper:
+    """GEDAIDenoiser with the .transform(data) interface: removes the
+    components whose pattern matches a blink's map, chosen once."""
+
+    def __init__(self, gedai, template: np.ndarray, threshold: float) -> None:
         self._g = gedai
-        self._n = n_noise
+        self.artifact_idx = gedai.find_artifact_components(template, threshold)[0]
 
     def transform(self, data: np.ndarray) -> np.ndarray:
-        idx = self._g.find_noise_components(self._n)
-        return self._g.denoise(data, idx)
+        return self._g.denoise(data, self.artifact_idx)
 
 
 class _ASRWrapper:
@@ -701,7 +717,7 @@ class RawPlot(QMainWindow):
         band_row.addWidget(QLabel("Band:"))
         self._gedai_lo_spin = QDoubleSpinBox()
         self._gedai_lo_spin.setRange(0.1, 200.0)
-        self._gedai_lo_spin.setValue(1.0)
+        self._gedai_lo_spin.setValue(8.0)
         self._gedai_lo_spin.setSuffix(" Hz")
         self._gedai_lo_spin.setDecimals(1)
         self._gedai_lo_spin.setFixedWidth(70)
@@ -709,7 +725,7 @@ class RawPlot(QMainWindow):
         band_row.addWidget(QLabel("–"))
         self._gedai_hi_spin = QDoubleSpinBox()
         self._gedai_hi_spin.setRange(1.0, 500.0)
-        self._gedai_hi_spin.setValue(40.0)
+        self._gedai_hi_spin.setValue(13.0)
         self._gedai_hi_spin.setSuffix(" Hz")
         self._gedai_hi_spin.setDecimals(1)
         self._gedai_hi_spin.setFixedWidth(70)
@@ -717,16 +733,17 @@ class RawPlot(QMainWindow):
         gedai_v.addLayout(band_row)
 
         noise_row = QHBoxLayout()
-        noise_row.addWidget(QLabel("Remove:"))
-        self._gedai_noise_spin = QSpinBox()
-        self._gedai_noise_spin.setRange(1, max(1, self._n_ch - 1))
-        self._gedai_noise_spin.setValue(1)
-        self._gedai_noise_spin.setSuffix(" comps")
-        self._gedai_noise_spin.setToolTip(
-            "Number of lowest-eigenvalue GEDAI components to suppress.\n"
-            "These capture the least band-specific (artifact) activity."
+        noise_row.addWidget(QLabel("Match r ≥"))
+        self._gedai_match_spin = QDoubleSpinBox()
+        self._gedai_match_spin.setRange(0.5, 0.95)
+        self._gedai_match_spin.setSingleStep(0.05)
+        self._gedai_match_spin.setValue(0.7)
+        self._gedai_match_spin.setDecimals(2)
+        self._gedai_match_spin.setToolTip(
+            "Remove the components whose pattern correlates with a blink's map\n"
+            "(strongest at the front of the head) at least this much."
         )
-        noise_row.addWidget(self._gedai_noise_spin)
+        noise_row.addWidget(self._gedai_match_spin)
         gedai_v.addLayout(noise_row)
 
         self._gedai_row.setVisible(False)
@@ -1177,7 +1194,7 @@ class RawPlot(QMainWindow):
 
                 ref_name = self._lms_ref_cmb.currentText()
                 ref_idx = self._ch_names.index(ref_name)
-                self._corrector = AdaptiveLMSFilter(ref_ch_idx=ref_idx)
+                self._corrector = AdaptiveLMSFilter(ref_ch_idx=ref_idx, sfreq=self._sfreq)
                 label = f"●  LMS  (ref: {ref_name})"
 
             elif method == "asr":
@@ -1208,13 +1225,19 @@ class RawPlot(QMainWindow):
                         f"Not enough data in buffer ({n_valid} samples < {min_needed}). "
                         "Wait for more data and try again."
                     )
+                template = _frontal_blink_map(self._info, self._n_ch)
+                if template is None:
+                    raise RuntimeError(
+                        "GEDAI removes blinks by their map, which needs the channels' "
+                        "positions: set a montage."
+                    )
                 lo = self._gedai_lo_spin.value()
                 hi = self._gedai_hi_spin.value()
-                n_noise = self._gedai_noise_spin.value()
+                match = self._gedai_match_spin.value()
                 gedai = GEDAIDenoiser(n_channels=self._n_ch)
                 gedai.fit_from_raw(self._buf[:, nonzero_cols], self._sfreq, band=(lo, hi))
-                self._corrector = _GEDAIWrapper(gedai, n_noise)
-                label = f"●  GEDAI  ({lo:.0f}–{hi:.0f} Hz, rm {n_noise})"
+                self._corrector = _GEDAIWrapper(gedai, template, match)
+                label = f"●  GEDAI blinks  ({lo:.0f}–{hi:.0f} Hz, r ≥ {match:.2f})"
 
             elif method == "orica":
                 from mne_rt.tools.orica import ORICA

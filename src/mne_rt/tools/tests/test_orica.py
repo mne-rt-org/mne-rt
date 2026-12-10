@@ -195,3 +195,12 @@ def test_updates_do_not_depend_on_how_samples_arrive():
     assert whole.n_samples_seen_ == pieces.n_samples_seen_ == X.shape[1] // 256 * 256
     np.testing.assert_allclose(pieces.W, whole.W)
     assert ORICA(n_channels=8).partial_fit(X[:, :10]).n_samples_seen_ == 0
+
+
+def test_round_trip_keeps_the_mean_without_online_whitening():
+    from mne_rt.tools import ORICA
+
+    rng = np.random.default_rng(0)
+    X = rng.standard_normal((4, 2000)) + np.array([[5.0], [-3.0], [1.0], [0.0]])
+    orica = ORICA(n_channels=4, online_whitening=False, random_state=0).fit(X)
+    np.testing.assert_allclose(orica.inverse_transform(orica.transform(X)), X, atol=1e-8)

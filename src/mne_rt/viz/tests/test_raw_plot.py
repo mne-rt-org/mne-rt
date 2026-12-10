@@ -299,3 +299,19 @@ def test_asr_cleans_short_chunks_in_calibration_length_windows():
     assert out.shape == data.shape
     changed = ~np.all(np.isclose(out, data), axis=0)
     assert changed.mean() < 0.1, changed.mean()
+
+
+def test_gedai_blink_map_ignores_channels_without_a_position():
+    """RawPlot's GEDAI option builds a blink map from the positioned channels;
+    an EOG channel, which has no position, does not stop it."""
+    import mne
+
+    from mne_rt.viz.raw_plot import _frontal_blink_map
+
+    info = mne.create_info(["Fp1", "Fp2", "Cz", "O1", "O2", "EOG"], 256.0, ["eeg"] * 5 + ["eog"])
+    info.set_montage("standard_1020", on_missing="ignore")
+    blink = _frontal_blink_map(info, 6)
+    assert blink is not None and blink[5] == 0.0
+    assert blink[:2].min() > blink[2] > blink[3:5].max()
+    bare = mne.create_info(["A", "B", "C"], 256.0, "eeg")
+    assert _frontal_blink_map(bare, 3) is None

@@ -88,7 +88,8 @@ def test_leadfield_nullspace_artifact_polarity():
 
     # In leadfield mode (C w = lambda R_lead w), the 2 null-space artifact
     # directions have the largest eigenvalues (indices [0, 1]).
-    noise_idx = denoiser.find_noise_components(n_noise=2)
+    with pytest.warns(FutureWarning, match="deprecated"):
+        noise_idx = denoiser.find_noise_components(n_noise=2)
     assert noise_idx == [0, 1]
 
     reconstructed = denoiser.denoise(contaminated, noise_idx)
@@ -96,4 +97,5 @@ def test_leadfield_nullspace_artifact_polarity():
 
     # Band-filter mode must still flag the smallest eigenvalues
     denoiser.fit_from_raw(contaminated, sfreq=SFREQ, band=(8.0, 12.0))
-    assert denoiser.find_noise_components(n_noise=2) == [N_CH - 2, N_CH - 1]
+    with pytest.warns(FutureWarning, match="deprecated"):
+        assert denoiser.find_noise_components(n_noise=2) == [N_CH - 2, N_CH - 1]

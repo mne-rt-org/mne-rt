@@ -171,6 +171,10 @@ class ORICA:
 
     def _update_whitening(self, X: np.ndarray) -> None:
         if not self.online_whitening:
+            # Only the mean, so that inverse_transform adds back what _whiten removed.
+            f = self.forgetfac if self._calibrated else 0.0
+            self.mean_ = f * self.mean_ + (1 - f) * X.mean(axis=1, keepdims=True)
+            self._calibrated = True
             return
         if not self._calibrated:
             self.mean_ = X.mean(axis=1, keepdims=True)
@@ -186,10 +190,13 @@ class ORICA:
             self.cov_ = f * self.cov_ + (1 - f) * (Xc @ Xc.T / X.shape[1])
         self._set_whitening()
 
-    def _whiten(self, X: np.ndarray) -> np.ndarray:
+    def _whiten(self, X: np.ndarray, learning: bool = False) -> np.ndarray:
         if self.online_whitening:
             return self.whitening_ @ (X - self.mean_)
-        return X - X.mean(axis=1, keepdims=True)
+        # Learning removes each block's own mean, so that drift between blocks
+        # is not taken for a source; transform removes the running mean, which
+        # inverse_transform adds back.
+        return X - (X.mean(axis=1, keepdims=True) if learning else self.mean_)
 
     # Fit
 
@@ -249,7 +256,7 @@ class ORICA:
         self.W = np.eye(self.n_channels)
         self._update_whitening(X)
         self.n_samples_seen_ = X.shape[1]
-        Z = self._whiten(X)
+        Z = self._whiten(X, learning=True)
         rng = np.random.default_rng(self.random_state)
         for _ in range(int(n_epochs)):
             order = rng.permutation(Z.shape[1])
@@ -283,7 +290,9 @@ class ORICA:
             if not np.all(np.isfinite(block)):
                 continue
             self._update_whitening(block)
-            self._step(self._whiten(block), running=True, learning_rate=self.learning_rate)
+            self._step(
+                self._whiten(block, learning=True), running=True, learning_rate=self.learning_rate
+            )
             self.n_samples_seen_ += block.shape[1]
         return self
 

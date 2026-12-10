@@ -72,9 +72,8 @@ print(f"NF state active: {nf_state.mean()*100:.0f} % of samples")
 # %%
 # Fit calibration-dependent denoisers
 # ------------------------------------
-# ASR and GEDAI require a short clean calibration segment before the live
-# session.  We use the first 5 s of the simulation (before any blinks or
-# muscle bursts are injected at full rate).
+# ASR requires a short clean calibration segment before the live session:
+# the first 5 s, before blinks and muscle bursts come at their full rate.
 
 data_sim = raw_sim.get_data()
 
@@ -93,12 +92,7 @@ chunk_size = int(SFREQ)
 asr = ASRDenoiser()
 asr.fit(cal_data, sfreq=SFREQ, window_len=1.0)
 
-gedai = GEDAIDenoiser(n_channels=N_EEG)
-gedai.fit_from_raw(cal_data, sfreq=SFREQ, band=(8.0, 30.0))
-n_noise    = max(2, int(0.20 * N_EEG))
-art_idx_g  = gedai.find_noise_components(n_noise=n_noise)
-
-print(f"ASR fitted  |  GEDAI fitted ({len(art_idx_g)} artifact components)")
+print("ASR fitted")
 
 # %%
 # Stream via PlayerLSL and apply corrections in real time
@@ -134,6 +128,13 @@ orica.fit(data_sim[:, :N_ICA])
 _src = orica.transform(data_sim[:, :N_ICA])
 _r = [abs(np.corrcoef(s, eog_ref[:N_ICA])[0, 1]) for s in _src]
 blink_map = orica.mixing_[:, int(np.argmax(_r))]
+
+# GEDAI, fitted in the alpha band on the same 30 s, removes the components
+# whose pattern matches that blink map.
+gedai = GEDAIDenoiser(n_channels=N_EEG)
+gedai.fit_from_raw(data_sim[:, :N_ICA], sfreq=SFREQ, band=(8.0, 13.0))
+art_idx_g, _ = gedai.find_artifact_components(blink_map, threshold=0.7)
+print(f"GEDAI: {len(art_idx_g)} blink component(s)")
 
 data_lms   = np.zeros_like(data_sim)
 data_asr   = np.zeros_like(data_sim)

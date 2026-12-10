@@ -24,7 +24,11 @@ import collections
 import warnings
 from typing import Optional, Union
 
+import mne
 import numpy as np
+
+# Flat below these RMS values, for channels not in volts.
+_FLAT_DEFAULTS = {"mag": 1e-15, "grad": 1e-13, "ref_meg": 1e-15}
 
 
 class BadChannelDetector:
@@ -70,10 +74,13 @@ class BadChannelDetector:
     method : {"all", "flat", "variance", "correlation", "hf_noise"} or list
         Criterion or list of criteria to evaluate.  ``"all"`` enables
         all four criteria.  Default is ``"all"``.
-    flat_threshold : float, default 1e-7
-        Minimum RMS amplitude (in raw data units — V for EEG, T for MEG) for
-        a channel not to be considered flat.  Channels below this value are
-        dead.  Default 100 nV = ``1e-7`` V.
+    flat_threshold : float | dict, default 1e-7
+        Minimum RMS amplitude for a channel not to be considered flat.  A
+        float is in volts and applies to channels in volts (default 100 nV);
+        magnetometers and MEG reference channels then use 1 fT, gradiometers
+        0.1 pT/m.  A dict sets it per channel type, e.g.
+        ``{"eeg": 1e-7, "mag": 1e-14}``; types it leaves out keep these
+        defaults.
     variance_threshold : float, default 5.0
         Robust z-score cutoff for the variance criterion.  A channel whose
         RMS deviates by more than this many MAD-units from the channel median
@@ -113,6 +120,14 @@ class BadChannelDetector:
         Total number of windows processed since initialisation or last
         :meth:`reset`.
 
+    Notes
+    -----
+    Channels are compared within their own type (EEG, EOG, magnetometers,
+    gradiometers, ...): the variance and HF-noise scores are robust z-scores
+    among channels of the same type (a type with fewer than 3 channels is not
+    scored), and the correlation criterion only looks at neighbours of the
+    same type.
+
     Examples
     --------
     Basic usage — update once per NF window and pass bad channels to MNE::
@@ -138,7 +153,7 @@ class BadChannelDetector:
         self,
         info,
         method: Union[str, list[str]] = "all",
-        flat_threshold: float = 1e-7,
+        flat_threshold: Union[float, dict[str, float]] = 1e-7,
         variance_threshold: float = 5.0,
         corr_threshold: float = 0.4,
         hf_threshold: float = 5.0,
@@ -151,6 +166,17 @@ class BadChannelDetector:
         self._ch_names: list[str] = list(info["ch_names"])
         self._sfreq: float = float(info["sfreq"])
         self._n_ch: int = len(self._ch_names)
+        types = np.array([mne.channel_type(info, i) for i in range(self._n_ch)])
+        self._ch_types = types
+        self._type_groups: list[np.ndarray] = [
+            np.flatnonzero(types == t) for t in dict.fromkeys(types)
+        ]
+        if isinstance(flat_threshold, dict):
+            per_type = {**_FLAT_DEFAULTS, **flat_threshold}
+            volts = flat_threshold.get("eeg", 1e-7)
+        else:
+            per_type, volts = dict(_FLAT_DEFAULTS), flat_threshold
+        self._flat_thresholds = np.array([per_type.get(t, volts) for t in types], dtype=float)
 
         _valid = {"all", "flat", "variance", "correlation", "hf_noise"}
         if isinstance(method, str):
@@ -160,7 +186,10 @@ class BadChannelDetector:
                 raise ValueError(f"Unknown method {m!r}. Choose from {_valid}.")
         self._methods: set[str] = set(method)
 
-        if flat_threshold <= 0:
+        thresholds = (
+            flat_threshold.values() if isinstance(flat_threshold, dict) else [flat_threshold]
+        )
+        if any(v <= 0 for v in thresholds):
             raise ValueError("flat_threshold must be > 0")
         if not (0 < min_bad_frac <= 1):
             raise ValueError("min_bad_frac must be in (0, 1]")
@@ -274,15 +303,24 @@ class BadChannelDetector:
     def _criterion_flat(self, data: np.ndarray) -> np.ndarray:
         """Flag channels whose RMS is below flat_threshold."""
         rms = np.sqrt(np.mean(data**2, axis=1))
-        return rms < self.flat_threshold
+        return rms < self._flat_thresholds
 
     def _criterion_variance(self, data: np.ndarray) -> np.ndarray:
         """Flag channels whose RMS is a robust outlier across channels."""
         rms = np.sqrt(np.mean(data**2, axis=1))
-        median = np.median(rms)
-        mad = np.median(np.abs(rms - median)) * 1.4826 + 1e-30
-        z = np.abs((rms - median) / mad)
-        return z > self.variance_threshold
+        return np.abs(self._robust_z(rms)) > self.variance_threshold
+
+    def _robust_z(self, x: np.ndarray) -> np.ndarray:
+        """Robust z-scores (median, MAD) within each channel type; 0 for a type
+        with fewer than 3 channels, which has no spread to compare with."""
+        z = np.zeros_like(x, dtype=float)
+        for idx in self._type_groups:
+            if idx.size < 3:
+                continue
+            median = np.median(x[idx])
+            mad = np.median(np.abs(x[idx] - median)) * 1.4826 + 1e-30
+            z[idx] = (x[idx] - median) / mad
+        return z
 
     def _criterion_correlation(self, data: np.ndarray) -> np.ndarray:
         """Flag channels whose median correlation with neighbours is low."""
@@ -316,11 +354,7 @@ class BadChannelDetector:
         hf_mask = freqs > self.hf_cutoff
         hf_power = fft_amp[:, hf_mask].sum(axis=1)
         hf_ratio = hf_power / total_power
-
-        median = np.median(hf_ratio)
-        mad = np.median(np.abs(hf_ratio - median)) * 1.4826 + 1e-30
-        z = (hf_ratio - median) / mad
-        return z > self.hf_threshold
+        return self._robust_z(hf_ratio) > self.hf_threshold
 
     # Internals
 
@@ -358,7 +392,7 @@ class BadChannelDetector:
                 "BadChannelDetector: fewer than 2 channels have valid positions; "
                 "skipping the correlation criterion.",
                 RuntimeWarning,
-                stacklevel=4,
+                stacklevel=3,
             )
             return None
 
@@ -372,7 +406,9 @@ class BadChannelDetector:
             dists = np.linalg.norm(diffs, axis=1)
             dists[i] = np.inf  # exclude self
             dists[~valid] = np.inf  # exclude invalid channels
-            k = min(self.n_neighbors, int(valid.sum()) - 1)
+            same = self._ch_types == self._ch_types[i]
+            dists[~same] = np.inf  # neighbours of the same type only
+            k = min(self.n_neighbors, int((valid & same).sum()) - 1)
             nbrs = np.argsort(dists)[:k].tolist()
             neighbor_idx[i] = nbrs
 
