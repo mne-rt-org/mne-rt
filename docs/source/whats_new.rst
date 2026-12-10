@@ -44,6 +44,13 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :class:`~mne_rt.tools.BadChannelDetector` compares channels within their type,
+  so MEG channels are no longer flat at EEG's threshold or scored against EEG.
+- Single-band ``artifact_correction="gedai"`` is refused without a blink template
+  instead of failing on the first window, and single-band ``fit_gedai`` and ORICA
+  calibrate on the baseline filtered as the session's windows are.
+- :meth:`~mne_rt.RTStream.fit_gedai` works right after the baseline, ORICA without
+  online whitening keeps the signal's mean, and RawPlot's LMS gets the sampling rate.
 - :class:`~mne_rt.protocols.UpDownStaircaseProtocol`'s defaults settled near 30 %
   success, not the documented 70.7 %; they are now 2 successes to harden and 1
   failure to ease.
@@ -114,6 +121,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :meth:`~mne_rt.tools.GEDAIDenoiser.find_noise_components` is deprecated: GEDAIDenoiser
+  removes components matching an artifact map, as RawPlot's GEDAI option now does.
 - :class:`~mne_rt.protocols.UpDownStaircaseProtocol` defaults to ``n_up=2,
   n_down=1``, and :class:`~mne_rt.protocols.OperantProtocol` and
   :class:`~mne_rt.protocols.ShamProtocol` take the window's time as ``t``.

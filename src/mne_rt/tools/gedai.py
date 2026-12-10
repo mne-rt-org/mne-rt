@@ -1,11 +1,14 @@
-"""GEneralized Decomposition for Artifact Identification (GEDAI).
+"""GED-based blink removal, after GEDAI.
 
-Removes artifacts from EEG/MEG by solving a generalized eigenvalue problem
-that finds spatial filters maximising signal in a target band relative to
-broadband activity.
+Solves a generalised eigenvalue problem for spatial filters, and removes the
+components whose pattern matches a known artifact map, such as a blink
+template. The published, per-window GEDAI is
+:class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser`, from the ``gedai`` package.
 """
 
 from __future__ import annotations
+
+from warnings import warn
 
 import numpy as np
 from scipy import linalg
@@ -259,6 +262,13 @@ class GEDAIDenoiser:
     def find_noise_components(self, n_noise: int = 1) -> list[int]:
         """Return indices of artifact/noise components according to the fitted mode.
 
+        .. deprecated:: 1.4.0
+           The components are chosen once, at calibration, so they miss
+           artifacts that come later and remove brain activity (on simulated
+           bursts, 93-100 % left and clean data changed by 18-45 %). Use
+           :meth:`find_artifact_components` with an artifact map, or the
+           per-window :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser`.
+
         In **leadfield mode** (:meth:`fit_from_leadfield`), eigenvalues measure
         the ratio of observed sensor variance to theoretical brain variance
         (``C @ w = lambda * R_lead @ w``), so components with the *largest*
@@ -279,6 +289,14 @@ class GEDAIDenoiser:
         -------
         list of int
         """
+        warn(
+            "find_noise_components is deprecated: the components it picks are fixed at "
+            "calibration, so they miss later artifacts and remove brain activity. Use "
+            "find_artifact_components with an artifact map instead. It will be removed "
+            "in a future release.",
+            FutureWarning,
+            stacklevel=2,
+        )
         self._check_fitted()
         n_total = len(self._eigenvalues)
         n = max(0, min(int(n_noise), n_total))

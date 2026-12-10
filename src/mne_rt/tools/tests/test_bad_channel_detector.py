@@ -309,3 +309,50 @@ def test_a_dead_channel_does_not_take_its_neighbours_with_it():
     for start in range(0, t.size - win + 1, win // 2):
         bads = detector.update(data[:, start : start + win])
     assert bads == ["Cz"]
+
+
+def test_channel_types_are_compared_among_themselves():
+    """MEG channels are not flat at EEG's threshold, and each type is scored
+    against its own: a noisy EEG channel is found next to MEG channels."""
+    import mne
+
+    from mne_rt.tools import BadChannelDetector
+
+    rng = np.random.default_rng(0)
+    n_eeg, n_mag, sfreq = 8, 8, 256.0
+    names = [f"E{i}" for i in range(n_eeg)] + [f"M{i}" for i in range(n_mag)]
+    info = mne.create_info(names, sfreq, ["eeg"] * n_eeg + ["mag"] * n_mag)
+    det = BadChannelDetector(info, method=["flat", "variance", "hf_noise"], history_windows=5)
+    for _ in range(5):
+        data = np.vstack(
+            [10e-6 * rng.standard_normal((n_eeg, 256)), 1e-12 * rng.standard_normal((n_mag, 256))]
+        )
+        data[2] *= 20  # one noisy EEG channel
+        data[n_eeg + 3] = 0.0  # one dead magnetometer
+        bad = det.update(data)
+    assert bad == ["E2", "M3"]
+
+
+def test_a_dead_meg_channel_is_flat_but_a_live_one_is_not():
+    import mne
+
+    from mne_rt.tools import BadChannelDetector
+
+    info = mne.create_info(["MAG", "GRAD"], 256.0, ["mag", "grad"])
+    det = BadChannelDetector(info, method="flat", history_windows=1)
+    rng = np.random.default_rng(1)
+    live = np.vstack([1e-12 * rng.standard_normal(256), 1e-11 * rng.standard_normal(256)])
+    assert det.update(live) == []
+    assert det.update(live * 1e-5) == ["MAG", "GRAD"]
+
+
+def test_flat_threshold_can_be_set_per_channel_type():
+    import mne
+
+    from mne_rt.tools import BadChannelDetector
+
+    info = mne.create_info(["EEG", "MAG", "REF"], 256.0, ["eeg", "mag", "ref_meg"])
+    data = np.vstack([np.full(256, 5e-7), np.full(256, 5e-15), np.full(256, 1e-12)])
+    assert BadChannelDetector(info, method="flat", history_windows=1).update(data) == []
+    det = BadChannelDetector(info, method="flat", flat_threshold={"mag": 1e-14}, history_windows=1)
+    assert det.update(data) == ["MAG"]

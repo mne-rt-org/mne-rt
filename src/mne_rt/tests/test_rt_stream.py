@@ -118,7 +118,6 @@ def test_fit_asr_happy_path(tmp_path):
 
     nf = _make_rt_stream(tmp_path)
     nf.raw_baseline = _make_baseline_raw()
-    nf._sfreq = 256.0
     nf.fit_asr(cutoff=3.0)
     assert isinstance(nf.asr, ASRDenoiser)
     assert nf.asr.thresholds.shape == (8,)
@@ -136,7 +135,6 @@ def test_fit_gedai_band_filter_mode(tmp_path):
     nf = _make_rt_stream(tmp_path)
     nf.raw_baseline = _make_baseline_raw()
     nf.rec_info = nf.raw_baseline.info
-    nf._sfreq = 256.0
     nf.fit_gedai(band=(8.0, 13.0), use_leadfield=False)
     assert isinstance(nf.gedai, GEDAIDenoiser)
 
@@ -154,7 +152,6 @@ def test_fit_gedai_multiband_options(tmp_path, monkeypatch, multiband, cycles):
     nf = _make_rt_stream(tmp_path)
     nf.raw_baseline = _make_baseline_raw()
     nf.rec_info = nf.raw_baseline.info
-    nf._sfreq = 256.0
     nf.fit_gedai(
         use_leadfield=False,
         multiband=multiband,
@@ -201,7 +198,6 @@ def test_fit_gedai_preserves_positional_verbose(tmp_path, monkeypatch):
     nf = _make_rt_stream(tmp_path)
     nf.raw_baseline = _make_baseline_raw()
     nf.rec_info = nf.raw_baseline.info
-    nf._sfreq = 256.0
     nf.fit_gedai((8.0, 13.0), 0.01, False, "ERROR")
     assert nf.gedai is model
     model.fit_from_raw.assert_called_once()

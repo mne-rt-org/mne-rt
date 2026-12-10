@@ -1302,6 +1302,27 @@ def test_orica_correction_refuses_what_it_cannot_do(tmp_path, array_info):
         nf.disconnect()
 
 
+def test_gedai_correction_refuses_a_session_without_a_blink_template(tmp_path, array_info):
+    """Regression: single-band GEDAI read ``blink_template`` on the first window,
+    failing mid-session without one; it is refused before the session."""
+    nf = _make_rt_stream(tmp_path, artifact_correction="gedai")
+    data = _make_array_data(array_info, duration=10.0)
+    try:
+        nf.connect_to_array(data, array_info, n_repeat=np.inf)
+        nf.record_baseline(baseline_duration=2.0, winsize=0.5)
+        nf.fit_gedai(band=(8.0, 13.0), use_leadfield=False)
+        with pytest.raises(RuntimeError, match="gedai.*get_blink_template"):
+            nf.record_main(
+                duration=2.0,
+                modality="sensor_power",
+                show_raw_signal=False,
+                show_nf_signal=False,
+                save_tsv=False,
+            )
+    finally:
+        nf.disconnect()
+
+
 def test_orica_correction_removes_blinks_in_a_session(tmp_path, array_info, monkeypatch):
     """Regression: ``artifact_correction="orica"`` made a new, never-fitted ORICA
     and only called ``denoise``, so the components it removed were picked by
