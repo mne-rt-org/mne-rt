@@ -112,9 +112,9 @@ ax.spines[["top", "right", "left"]].set_visible(False)
 # and, on a share ``sham_rate`` of windows, replaces its result with one
 # drawn at random from its recent results. The rewards keep about the same
 # rate and sizes, so the participant cannot easily tell, but on sham windows
-# they no longer follow the signal. Its memory starts empty of rewards, so
-# for the first ``buffer_len`` windows (60 by default) sham windows are
-# rewarded less often than real ones; here 17 % against 25 %.
+# they no longer follow the signal. It draws only from past windows, the
+# last ``buffer_len`` (60 by default), so a sham never returns the window's
+# own result; a sham on the very first window gives no reward.
 #
 # Here, the real rewards go with high alpha; on the sham windows, rewarded
 # and unrewarded windows have about the same alpha.

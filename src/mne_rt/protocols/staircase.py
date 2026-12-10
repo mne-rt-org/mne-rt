@@ -39,13 +39,18 @@ class UpDownStaircaseProtocol:
     direction : {"up", "down"}, default "up"
         "up" → reward when value > threshold; "down" → reward when
         value < threshold.
-    n_up : int, default 1
+    n_up : int, default 2
         Consecutive successes needed to increase difficulty (tighten
         threshold).
-    n_down : int, default 2
+    n_down : int, default 1
         Consecutive failures needed to decrease difficulty (loosen
-        threshold).  The rule (n_up=1, n_down=2) converges to
-        approximately 70.7 % success rate (Levitt, 1971).
+        threshold).  The defaults (2 successes, 1 failure) converge to
+        about 70.7 % success, where two successes in a row are as likely
+        as not (Levitt, 1971); ``n_up=3`` gives 79.4 %, ``n_up=1`` 50 %.
+
+        .. versionchanged:: 1.4.0
+           ``n_up`` and ``n_down`` default to 2 and 1; the former defaults
+           (1, 2) settled near 30 % success, not the 70.7 % documented.
     step_size : float, default 0.05
         Initial threshold step size per reversal.
     step_factor : float, default 0.5
@@ -80,15 +85,15 @@ class UpDownStaircaseProtocol:
 
     Examples
     --------
-    1-up/2-down staircase targeting ~70.7 % success rate::
+    A staircase targeting about 70.7 % success::
 
         from mne_rt.protocols.staircase import UpDownStaircaseProtocol
 
         proto = UpDownStaircaseProtocol(
             initial_threshold=0.5,
             direction="up",
-            n_up=1,
-            n_down=2,
+            n_up=2,
+            n_down=1,
             step_size=0.05,
         )
         for value in nf_stream:
@@ -101,8 +106,8 @@ class UpDownStaircaseProtocol:
         self,
         initial_threshold: float,
         direction: str = "up",
-        n_up: int = 1,
-        n_down: int = 2,
+        n_up: int = 2,
+        n_down: int = 1,
         step_size: float = 0.05,
         step_factor: float = 0.5,
         n_reversals_before_halving: int = 4,

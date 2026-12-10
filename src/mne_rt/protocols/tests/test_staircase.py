@@ -36,8 +36,8 @@ def test_defaults():
     proto = UpDownStaircaseProtocol(initial_threshold=1.0)
     assert proto.threshold == 1.0
     assert proto.direction == "up"
-    assert proto.n_up == 1
-    assert proto.n_down == 2
+    assert proto.n_up == 2
+    assert proto.n_down == 1
     assert proto.n_reversals == 0
     assert proto.reversal_thresholds == []
     assert proto._n_evaluated == 0
@@ -210,3 +210,12 @@ def test_repr():
     assert "UpDownStaircaseProtocol" in r
     assert "threshold" in r
     assert "n_reversals" in r
+
+
+def test_defaults_settle_near_seventy_percent():
+    """Regression: the defaults were (1, 2), which hardened after one success
+    and settled near 30-40 % success instead of the documented 70.7 %."""
+    rng = np.random.default_rng(0)
+    proto = UpDownStaircaseProtocol(initial_threshold=0.0, step_size=0.05, step_factor=1)
+    hits = [proto.evaluate(v)[0] for v in rng.standard_normal(20_000)]
+    assert abs(np.mean(hits[2000:]) - 0.707) < 0.03

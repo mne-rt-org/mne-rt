@@ -25,6 +25,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+from ._utils import evaluate_protocol
+
 _VALID_SCHEDULES = ("FR", "VR", "FI", "VI")
 
 
@@ -79,10 +81,12 @@ class OperantProtocol:
 
     Notes
     -----
-    The internal clock is started on the **first** call to :meth:`evaluate`
-    using :func:`time.monotonic`, not at construction time.  This avoids
-    artificially burning interval time between object creation and the start
-    of the session.
+    Interval schedules time themselves with the ``t`` given to
+    :meth:`evaluate`, which :meth:`~mne_rt.RTStream.record_main` sets to each
+    window's end on the stream's clock, so a replay or an offline run gets the
+    same intervals as the session. Without ``t`` they use
+    :func:`time.monotonic`. The clock starts on the first call, not at
+    construction.
 
     ``reset()`` resets all internal counters, hit/reward tallies, and the
     clock.  It also calls ``base_protocol.reset()`` if that method exists.
@@ -107,6 +111,8 @@ class OperantProtocol:
 
     .. versionadded:: 1.0.0
     """
+
+    _takes_time = True  # record_main passes each window's time as ``t``
 
     def __init__(
         self,
@@ -142,7 +148,7 @@ class OperantProtocol:
 
     # Public interface
 
-    def evaluate(self, value: float) -> tuple[bool, float]:
+    def evaluate(self, value: float, t: Optional[float] = None) -> tuple[bool, float]:
         """Evaluate one NF value and apply the reinforcement schedule.
 
         Delegates to the inner protocol unconditionally, then applies the
@@ -152,6 +158,11 @@ class OperantProtocol:
         ----------
         value : float
             Current NF feature value.
+        t : float | None, default None
+            Time of the value in seconds, for interval schedules; ``None``
+            uses :func:`time.monotonic`. Use one clock throughout.
+
+            .. versionadded:: 1.4.0
 
         Returns
         -------
@@ -166,19 +177,19 @@ class OperantProtocol:
         For interval schedules (``"FI"``, ``"VI"``) the clock is initialised
         on the first call.
         """
-        # Start the clock on first call
+        now = time.monotonic() if t is None else float(t)
         if self._clock_start is None:
-            self._clock_start = time.monotonic()
-            self._next_interval_end = self._clock_start + self._draw_interval()
+            self._clock_start = now
+            self._next_interval_end = now + self._draw_interval()
 
-        base_crossed, base_magnitude = self.base_protocol.evaluate(value)
+        base_crossed, base_magnitude = evaluate_protocol(self.base_protocol, value, t)
 
         if not base_crossed:
             return False, 0.0
 
         # Base protocol issued a hit — run schedule logic
         self._n_hits += 1
-        reward = self._apply_schedule()
+        reward = self._apply_schedule(now)
 
         if reward:
             self._n_rewards += 1
@@ -237,16 +248,16 @@ class OperantProtocol:
 
     # Schedule implementation
 
-    def _apply_schedule(self) -> bool:
+    def _apply_schedule(self, now: float) -> bool:
         """Apply the active schedule and return True if a reward is released."""
         if self.schedule == "FR":
             return self._schedule_fr()
         elif self.schedule == "VR":
             return self._schedule_vr()
         elif self.schedule == "FI":
-            return self._schedule_fi()
+            return self._schedule_fi(now)
         else:  # "VI"
-            return self._schedule_vi()
+            return self._schedule_vi(now)
 
     def _schedule_fr(self) -> bool:
         """Fixed Ratio: reward every ratio-th hit."""
@@ -260,17 +271,15 @@ class OperantProtocol:
         """Variable Ratio: each hit rewarded with probability 1/ratio."""
         return bool(self._rng.random() < (1.0 / self.ratio))
 
-    def _schedule_fi(self) -> bool:
+    def _schedule_fi(self, now: float) -> bool:
         """Fixed Interval: reward first hit after the fixed interval expires."""
-        now = time.monotonic()
         if now >= self._next_interval_end:
             self._next_interval_end = now + self.interval
             return True
         return False
 
-    def _schedule_vi(self) -> bool:
+    def _schedule_vi(self, now: float) -> bool:
         """Variable Interval: reward first hit after a random interval expires."""
-        now = time.monotonic()
         if now >= self._next_interval_end:
             self._next_interval_end = now + self._draw_interval()
             return True

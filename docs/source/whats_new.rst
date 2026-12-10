@@ -44,6 +44,17 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :class:`~mne_rt.protocols.UpDownStaircaseProtocol`'s defaults settled near 30 %
+  success, not the documented 70.7 %; they are now 2 successes to harden and 1
+  failure to ease.
+- :class:`~mne_rt.protocols.ShamProtocol` rewarded sham windows less often until its
+  pool filled, and could return the window's own result; it now draws from past
+  windows only.
+- :class:`~mne_rt.protocols.OperantProtocol`'s interval schedules follow the stream's
+  clock in :meth:`~mne_rt.RTStream.record_main`, so replays get the same intervals.
+- :meth:`~mne_rt.RTStream.record_main` refuses a
+  :class:`~mne_rt.protocols.MultiBandProtocol`, which it cannot feed, rather than
+  failing on the first window.
 - ASR removed little: it zeroed the calibration's fixed components above a
   threshold, so an artifact with a new map spread below it on each, and 96 % of a
   movement artifact stayed. It now finds each window's own artifact directions and
@@ -103,6 +114,9 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :class:`~mne_rt.protocols.UpDownStaircaseProtocol` defaults to ``n_up=2,
+  n_down=1``, and :class:`~mne_rt.protocols.OperantProtocol` and
+  :class:`~mne_rt.protocols.ShamProtocol` take the window's time as ``t``.
 - :class:`~mne_rt.tools.ASRDenoiser` and :meth:`~mne_rt.RTStream.fit_asr` default
   to ``cutoff=20`` (was 5, which now changes most clean windows), and
   :class:`~mne_rt.tools.ASRDenoiser` has ``max_dims`` and ``window_len_``.

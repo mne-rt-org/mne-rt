@@ -12,6 +12,11 @@ trace and help choose among them.
    :local:
    :depth: 1
 
+Smoothing comes twice: :meth:`~mne_rt.RTStream.record_main`'s
+``signal_smoothing`` before any protocol, as the new value's weight (1 is
+none), and a protocol's own ``smoothing``, as the previous value's weight
+(0 is none). So ``smoothing=0.75`` in a protocol is ``signal_smoothing=0.25``.
+
 ----
 
 Live Threshold Display
@@ -356,42 +361,28 @@ The step size :math:`\Delta` is halved after every
 the staircase changes direction), zooming in progressively on the
 participant's current threshold.
 
-**Convergence levels** for common rules:
+**Convergence levels** for common rules: the threshold settles where moving up
+and moving down are equally likely, so where :math:`p^{n_\text{up}} = 0.5`
+with ``n_down=1``.
 
-.. raw:: html
+.. list-table::
+   :header-rows: 1
 
-   <div style="overflow-x:auto; margin:8px 0 16px 0;">
-   <table class="doc-table" style="border-collapse:collapse; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <thead>
-     <tr>
-       <th style="background:#064e3b;color:white;padding:6px 14px;">Rule</th>
-       <th style="background:#064e3b;color:white;padding:6px 14px;">Success rate</th>
-       <th style="background:#064e3b;color:white;padding:6px 14px;">Use case</th>
-     </tr>
-   </thead>
-   <tbody>
-     <tr style="background:#ecfdf5;"><td style="padding:5px 14px;border:1px solid #d1fae5;">1-up / 1-down</td><td style="padding:5px 14px;border:1px solid #d1fae5;">50 %</td><td style="padding:5px 14px;border:1px solid #d1fae5;">Equal success/fail balance</td></tr>
-     <tr style="background:#f0fdf4;"><td style="padding:5px 14px;border:1px solid #d1fae5;">1-up / 2-down</td><td style="padding:5px 14px;border:1px solid #d1fae5;">70.7 %</td><td style="padding:5px 14px;border:1px solid #d1fae5;">Standard; motivating default</td></tr>
-     <tr style="background:#ecfdf5;"><td style="padding:5px 14px;border:1px solid #d1fae5;">1-up / 3-down</td><td style="padding:5px 14px;border:1px solid #d1fae5;">79.4 %</td><td style="padding:5px 14px;border:1px solid #d1fae5;">Easier start, more rewards early</td></tr>
-   </tbody>
-   </table>
-   </div>
+   * - ``n_up``, ``n_down``
+     - Success rate
+     - Use
+   * - 1, 1
+     - 50 %
+     - Equal success and failure
+   * - 2, 1 (default)
+     - 70.7 %
+     - Standard; motivating
+   * - 3, 1
+     - 79.4 %
+     - Easier, more rewards
 
-**Typical staircase trajectory**
-
-.. raw:: html
-
-   <pre style="background:#1e293b; color:#e2e8f0; padding:12px 16px; border-radius:8px; font-size:12px; line-height:1.6; overflow-x:auto;">
-   threshold
-   0.70  ·         ·─·
-   0.65  ·─·     ·─╯ ╰─·
-   0.60    ╰─·─·─╯     ╰─·
-   0.55                  ╰─·─·
-   0.50  initial             ╰──    (converging)
-         1  2  3  4  5  6  7  8  9  window
-         S  S  F  F  S  S  F  S  F   (S=success, F=fail, 1-up/2-down)
-   reversal points ↑ stored in reversal_thresholds
-   </pre>
+The thresholds at each reversal are kept in ``reversal_thresholds``; their
+mean over the last few estimates the participant's threshold.
 
 **When to use:**  When you need an objective, data-driven estimate of
 the participant's NF threshold — analogous to threshold tracking in
@@ -403,7 +394,7 @@ audiometry or psychophysics.
 
     proto = UpDownStaircaseProtocol(
         initial_threshold=0.5, direction="up",
-        n_up=1, n_down=2, step_size=0.05,
+        n_up=2, n_down=1, step_size=0.05,
     )
     for value in nf_stream:
         crossed, mag = proto.evaluate(value)

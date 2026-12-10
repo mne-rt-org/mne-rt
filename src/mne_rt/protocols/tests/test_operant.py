@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+import numpy as np
 import pytest
 
 from mne_rt.protocols import (
@@ -110,3 +111,35 @@ class TestOperantProtocol:
         base = LinearTrendProtocol()
         p = OperantProtocol(base_protocol=base, schedule="FR", ratio=2)
         assert p.current_threshold is None
+
+
+@pytest.mark.parametrize("schedule", ["FI", "VI"])
+def test_interval_schedules_follow_the_time_given(schedule):
+    """Regression: intervals were timed with time.monotonic(), so a replay or a
+    fast clock got wrong intervals. Given t, no wall-clock time is involved."""
+    p = OperantProtocol(
+        ThresholdProtocol(threshold=0.0), schedule=schedule, interval=10.0, rng_seed=0
+    )
+    times = np.arange(0.0, 1000.0, 1.0)  # a hit every second, evaluated at once
+    rewards = [t for t in times if p.evaluate(1.0, t=t)[0]]
+    gaps = np.diff(rewards)
+    assert np.all(gaps >= 1.0)
+    if schedule == "FI":
+        assert np.all(gaps == 10.0)
+    else:
+        assert 7.0 < gaps.mean() < 14.0  # exponential with mean 10, at 1 s resolution
+
+
+def test_only_protocols_that_say_so_get_the_time():
+    """A protocol whose `t` means something else is not given the window's time."""
+    from mne_rt.protocols._utils import evaluate_protocol
+
+    class Tolerant:
+        def evaluate(self, value, t=0.5):
+            return value > t, 0.0
+
+    assert evaluate_protocol(Tolerant(), 1.0, t=12345.6) == (True, 0.0)
+    inner = OperantProtocol(ThresholdProtocol(threshold=0.0), schedule="FI", interval=10.0)
+    outer = OperantProtocol(inner, schedule="FR", ratio=1)
+    rewarded = [outer.evaluate(1.0, t=t)[0] for t in (0.0, 5.0, 10.0)]
+    assert rewarded == [False, False, True]  # the inner schedule got the time too

@@ -26,6 +26,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+from ._utils import evaluate_protocol
+
 
 class ShamProtocol:
     """Wraps any NF protocol with sham (double-blind) feedback.
@@ -47,7 +49,9 @@ class ShamProtocol:
         Fraction of windows that receive sham feedback (0–1).
         0.0 = never sham; 1.0 = always sham.
     buffer_len : int, default 60
-        Number of historical real-reward values to keep in the sham pool.
+        Number of past windows' real results to draw sham results from. The
+        pool fills as the session goes; a sham on the very first window, with
+        nothing to draw from yet, gives no reward.
     rng_seed : int | None, default None
         Random seed for reproducibility.
 
@@ -81,6 +85,8 @@ class ShamProtocol:
     .. versionadded:: 1.0.0
     """
 
+    _takes_time = True  # passed on to the inner protocol
+
     def __init__(
         self,
         inner: Any,
@@ -99,15 +105,13 @@ class ShamProtocol:
 
         self._rng = np.random.default_rng(rng_seed)
         # Buffer seeded with zeros; fills up from real evaluations.
-        self._buffer: collections.deque[tuple[bool, float]] = collections.deque(
-            [(False, 0.0)] * buffer_len, maxlen=buffer_len
-        )
+        self._buffer: collections.deque[tuple[bool, float]] = collections.deque(maxlen=buffer_len)
 
         self.n_real: int = 0
         self.n_sham: int = 0
         self.sham_log: list[bool] = []
 
-    def evaluate(self, value: float) -> tuple[bool, float]:
+    def evaluate(self, value: float, t: Optional[float] = None) -> tuple[bool, float]:
         """Evaluate one NF value and return (crossed, magnitude).
 
         Always delegates to the inner protocol first so that its state
@@ -119,6 +123,11 @@ class ShamProtocol:
         ----------
         value : float
             Current NF feature value.
+        t : float | None, default None
+            Time of the value, passed on to an inner protocol that takes it
+            (:class:`~mne_rt.protocols.OperantProtocol`).
+
+            .. versionadded:: 1.4.0
 
         Returns
         -------
@@ -129,31 +138,32 @@ class ShamProtocol:
             Non-negative reward magnitude.  On sham windows this value
             was drawn from the historical buffer.
         """
-        real_crossed, real_magnitude = self.inner.evaluate(value)
-        self._buffer.append((real_crossed, real_magnitude))
-
+        real_crossed, real_magnitude = evaluate_protocol(self.inner, value, t)
         is_sham = bool(self._rng.random() < self.sham_rate)
         self.sham_log.append(is_sham)
-
         if is_sham:
             self.n_sham += 1
-            idx = int(self._rng.integers(0, len(self._buffer)))
-            crossed, magnitude = list(self._buffer)[idx]
+            # Drawn from past windows only, so a sham is not this window's result.
+            if self._buffer:
+                idx = int(self._rng.integers(0, len(self._buffer)))
+                crossed, magnitude = self._buffer[idx]
+            else:
+                crossed, magnitude = False, 0.0  # no past window yet
         else:
             self.n_real += 1
             crossed, magnitude = real_crossed, real_magnitude
-
+        self._buffer.append((real_crossed, real_magnitude))
         return crossed, magnitude
 
     def reset(self) -> None:
         """Reset sham counters, log, and buffer; also resets the inner protocol.
 
         The inner protocol's own ``reset()`` is called if it provides one.
-        Buffer is re-seeded with zeros.
+        The pool of past results is emptied.
         """
         if hasattr(self.inner, "reset"):
             self.inner.reset()
-        self._buffer = collections.deque([(False, 0.0)] * self.buffer_len, maxlen=self.buffer_len)
+        self._buffer = collections.deque(maxlen=self.buffer_len)
         self.n_real = 0
         self.n_sham = 0
         self.sham_log = []

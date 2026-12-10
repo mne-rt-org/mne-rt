@@ -307,11 +307,11 @@ NF_protocol:
 
   UpDownStaircaseProtocol:
     # Adaptive staircase: increases difficulty after n_up successes, decreases
-    # after n_down failures. (1-up, 2-down) → ~70.7% convergence.
+    # after n_down failures. (n_up=2, n_down=1) → ~70.7% success.
     initial_threshold: 0.5   # starting threshold
     direction: "up"
-    n_up: 1                  # consecutive successes to increase difficulty
-    n_down: 2                # consecutive failures to decrease difficulty
+    n_up: 2                  # consecutive successes to increase difficulty
+    n_down: 1                # consecutive failures to decrease difficulty
     step_size: 0.05          # threshold step per reversal
     step_factor: 0.5         # step_size *= step_factor after n_reversals_before_halving
     n_reversals_before_halving: 4

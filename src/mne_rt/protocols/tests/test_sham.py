@@ -162,3 +162,31 @@ def test_repr():
     r = repr(proto)
     assert "ShamProtocol" in r
     assert "sham_rate" in r
+
+
+def test_a_sham_is_drawn_from_past_windows_only():
+    """Regression: the window's real result was added to the pool before the
+    draw, so with one slot a sham returned the real result itself."""
+    sham = ShamProtocol(ThresholdProtocol(threshold=0.5), sham_rate=1.0, buffer_len=1, rng_seed=0)
+    assert sham.evaluate(1.0) == (False, 0.0)  # crosses, but nothing past to draw
+    assert sham.evaluate(0.0)[0]  # its sham is window 1's real result
+    assert not sham.evaluate(1.0)[0]  # and this one window 2's
+
+
+def test_sham_windows_are_rewarded_as_often_as_real_ones():
+    """Regression: the pool started with buffer_len unrewarded entries, so
+    sham windows were rewarded less often until it filled."""
+    rng = np.random.default_rng(1)
+    sham = ShamProtocol(ThresholdProtocol(threshold=0.0), sham_rate=0.5, buffer_len=60, rng_seed=1)
+    rewarded = np.array([sham.evaluate(v)[0] for v in rng.standard_normal(120)])
+    log = np.array(sham.sham_log)
+    assert abs(rewarded[log].mean() - rewarded[~log].mean()) < 0.15
+
+
+def test_time_is_passed_to_an_inner_protocol_that_takes_it():
+    from mne_rt.protocols import OperantProtocol
+
+    inner = OperantProtocol(ThresholdProtocol(threshold=0.0), schedule="FI", interval=10.0)
+    sham = ShamProtocol(inner, sham_rate=0.0)
+    rewarded = [sham.evaluate(1.0, t=t)[0] for t in (0.0, 5.0, 10.0, 12.0, 20.0)]
+    assert rewarded == [False, False, True, False, True]
