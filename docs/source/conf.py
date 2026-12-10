@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import sys
 import warnings
@@ -61,11 +62,13 @@ _MOCK_MODULES = [
     "matplotlib.backends.backend_qtagg",
     "matplotlib.backends.backend_qt5agg",
     "matplotlib.backends.qt_compat",
-    # optional heavy deps
-    "pyriemann",
-    "pyriemann.clustering",
-    "pyriemann.estimation",
 ]
+# The artifact tutorials run pyriemann's potato: mock it only where it is absent,
+# and require it when the gallery runs, rather than plot what mocks return.
+if importlib.util.find_spec("pyriemann") is None:
+    if os.environ.get("MNE_RT_PLOT_GALLERY", "1").lower() not in ("0", "false", "no", "off"):
+        raise RuntimeError("Running the gallery needs pyriemann: pip install -e '.[docs]'")
+    _MOCK_MODULES += ["pyriemann", "pyriemann.clustering", "pyriemann.estimation"]
 for _mod in _MOCK_MODULES:
     sys.modules.setdefault(_mod, MagicMock())
 
@@ -199,7 +202,7 @@ plot_gallery = os.environ.get("MNE_RT_PLOT_GALLERY", "1").lower() not in ("0", "
 
 # One folder per category, in this order; a new category is added here too.
 _example_categories = ['neurofeedback', 'artifacts', 'epochs', 'decoding']
-_tutorial_categories = ['intro', 'features', 'protocols']
+_tutorial_categories = ['intro', 'features', 'protocols', 'artifacts']
 
 sphinx_gallery_conf = {
     'examples_dirs':        [_tutorials_root, _examples_root],
