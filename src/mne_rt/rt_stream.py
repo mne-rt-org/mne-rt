@@ -64,6 +64,7 @@ from mne_rt._stats import ema_variance, zscore
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
 from mne_rt.modalities import EdgeValues, ModalityMixin
+from mne_rt.protocols._utils import evaluate_protocol, needs_two_values
 from mne_rt.tools import (
     _compute_inv_operator,
     create_blink_template,
@@ -2056,6 +2057,8 @@ class RTStream(ModalityMixin):
 
             The EMA is applied after z-score normalisation (if enabled) and
             before protocol evaluation, so protocols see the smoothed value.
+            A protocol's own ``smoothing`` counts the other way, as the
+            previous value's weight: 0.75 there is 0.25 here.
         display_smoothing : float, default 0.3
             Additional EMA factor applied **only** inside the live signal
             plot.  Does not affect stored ``nf_data`` or protocol evaluation.
@@ -2263,6 +2266,14 @@ class RTStream(ModalityMixin):
         # Validate protocol keys here, before the thread pool and the Qt windows
         # are created: raising once those exist would leave orphaned widgets on
         # screen and a live executor, since record_main has no teardown path.
+        for _proto in protocol.values() if isinstance(protocol, dict) else [protocol]:
+            if _proto is not None and needs_two_values(_proto):
+                raise ValueError(
+                    f"{type(_proto).__name__} evaluates two values at once (one band up, "
+                    "one down), but record_main gives a protocol one value per window. "
+                    "Give each band its own modality and protocol, or combine them with "
+                    "a combiner."
+                )
         if isinstance(protocol, dict):
             _valid_keys = mods + ([combined_name] if combiner is not None else [])
             for _key in protocol:
@@ -3039,6 +3050,9 @@ class RTStream(ModalityMixin):
                     # hop wait guarantees is real.
                     _t_end = float(_ts[-1]) if _ts.size else 0.0
                     _win_dur = data.shape[1] / self._sfreq
+                    # For protocols that time themselves: None while the window's
+                    # time is unknown, so they fall back to their own clock.
+                    _t_proto = _t_end if _t_end > 0.0 else None
                     if _t_end > 0.0:
                         _onset = _t_end - (data.shape[1] - 1) / self._sfreq
                     else:
@@ -3136,7 +3150,7 @@ class RTStream(ModalityMixin):
                             # native units and must not meet a z-score threshold.
                             _m_warm = not zscore_normalize or _z_n[m] >= zscore_warmup
                             if _in_gate and _m_warm:
-                                _crossed, _mag = _proto_map[m].evaluate(nf_val)
+                                _crossed, _mag = evaluate_protocol(_proto_map[m], nf_val, _t_proto)
                                 reward_data[m].append(_mag if _crossed else 0.0)
                                 _crossed_map[m] = _crossed
                             else:
@@ -3176,7 +3190,9 @@ class RTStream(ModalityMixin):
                             _parts = _combiner_parts(combiner, _snap, mods)
                         nf_data[combined_name].append(_mixed)
                         if _warm and _in_gate and combined_name in _proto_map:
-                            _crossed, _mag = _proto_map[combined_name].evaluate(_mixed)
+                            _crossed, _mag = evaluate_protocol(
+                                _proto_map[combined_name], _mixed, _t_proto
+                            )
                             reward_data[combined_name].append(_mag if _crossed else 0.0)
                             _crossed_map[combined_name] = _crossed
                         elif combined_name in _proto_map:

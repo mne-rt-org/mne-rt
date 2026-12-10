@@ -839,6 +839,28 @@ def test_protocol_validation_happens_before_resources_are_created(tmp_path, arra
     assert getattr(nf, "executor", None) is None
 
 
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_a_two_value_protocol_is_refused_before_the_session(tmp_path, array_info, wrapped):
+    """Regression: MultiBandProtocol was accepted, then the session crashed on
+    its first window, as record_main gives a protocol one value."""
+    from mne_rt.protocols import MultiBandProtocol, ShamProtocol, ThresholdProtocol
+
+    proto = MultiBandProtocol(ThresholdProtocol(threshold=0.0), ThresholdProtocol(threshold=0.0))
+    if wrapped:
+        proto = ShamProtocol(proto)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
+    with pytest.raises(ValueError, match="two values"):
+        nf.record_main(
+            duration=1.0,
+            modality="sensor_power",
+            protocol=proto,
+            show_raw_signal=False,
+            show_nf_signal=False,
+        )
+    assert getattr(nf, "executor", None) is None
+
+
 def test_protocol_keyed_by_unknown_modality_rejected(tmp_path, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     data = _make_array_data(array_info)
