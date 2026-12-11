@@ -476,7 +476,7 @@ Available feature modalities
    * - ``spectral_centroid``
      - Frequency-weighted spectral centroid
    * - ``entropy``
-     - Spectral, approximate, or sample entropy
+     - Spectral, approximate, sample or SVD entropy
    * - ``argmax_freq``
      - Dominant frequency peak
    * - ``individual_peak_power``

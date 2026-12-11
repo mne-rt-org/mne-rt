@@ -859,7 +859,10 @@ class ModalityMixin:
         elif method == "SampEn":
             ents = compute_samp_entropy(data_filt)
         elif method == "Spectral":
-            ents = compute_spect_entropy(sfreq=self._sfreq, data=data_filt, psd_method=psd_method)
+            with np.errstate(invalid="ignore", divide="ignore"):  # flat channels: left out below
+                ents = compute_spect_entropy(
+                    sfreq=self._sfreq, data=data_filt, psd_method=psd_method
+                )
         elif method == "SVD":
             ents = compute_svd_entropy(data_filt)
         else:
@@ -867,7 +870,10 @@ class ModalityMixin:
                 f"Unknown entropy method: {method!r}. "
                 "Expected one of 'AppEn', 'SampEn', 'Spectral', 'SVD'."
             )
-        return float(ents.mean() - 2)
+        # A flat channel has no spectrum to normalise, so no entropy: leave it out.
+        ents = np.asarray(ents, dtype=float)
+        finite = np.isfinite(ents)
+        return float(ents[finite].mean()) if finite.any() else float("nan")
 
     @timed
     def _argmax_freq(

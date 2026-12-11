@@ -131,6 +131,35 @@ def test_entropy(nf_obj):
     assert delay >= 0
 
 
+@pytest.mark.parametrize("method", ["Spectral", "SVD", "AppEn", "SampEn"])
+def test_entropy_is_the_entropy_and_higher_for_noise(method):
+    """Regression: entropy returned its value minus 2, so approximate and
+    sample entropy, which lie below 1, read negative."""
+    from mne_rt.tools import get_params
+
+    obj = _make_dummy_modality_mixin()
+    config = Path(mne_rt.__file__).parent / "config_methods.yml"
+    obj.params = get_params(str(config), "entropy", {"method": method})
+    n_ch, rng = len(obj.rec_info["ch_names"]), np.random.default_rng(0)
+    t = np.arange(int(obj._sfreq)) / obj._sfreq
+    rhythm = 1e-5 * np.tile(np.sin(2 * np.pi * 10 * t), (n_ch, 1))
+    rhythm += 1e-7 * rng.standard_normal(rhythm.shape)
+    noise = 1e-5 * rng.standard_normal(rhythm.shape)
+    prep = obj._entropy_prep()
+    regular, _ = obj._entropy(rhythm, **prep)
+    irregular, _ = obj._entropy(noise, **prep)
+    assert np.isfinite([regular, irregular]).all()
+    assert 0 < regular < irregular
+
+
+def test_spectral_entropy_leaves_out_a_flat_channel(nf_obj):
+    """A flat channel has no spectrum to normalise; it made every value NaN."""
+    data = DATA.copy()
+    data[0] = 0.0
+    val, _ = _call_modality(nf_obj, "entropy", data)
+    assert np.isfinite(val)
+
+
 def test_hjorth(nf_obj):
     val, delay = _call_modality(nf_obj, "hjorth", DATA)
     assert isinstance(val, float)
