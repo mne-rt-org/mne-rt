@@ -169,6 +169,43 @@ def test_fit_gedai_multiband_options(tmp_path, monkeypatch, multiband, cycles):
     model.fit.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    "bandpass, warns",
+    [
+        (None, False),
+        ((1.0, 40.0), False),
+        ((4.0, 30.0), False),
+        ((None, 30.0), False),
+        ((6.0, 40.0), True),
+        ((1.0, 25.0), True),
+        ((8.0, 13.0), True),
+    ],
+)
+def test_fit_gedai_multiband_warns_on_a_narrow_session_filter(
+    tmp_path, monkeypatch, bandpass, warns
+):
+    """Its calibration on the unfiltered baseline was checked down to 4-30 Hz only."""
+    import warnings
+    from unittest.mock import Mock
+
+    import mne_rt.rt_stream as module
+
+    monkeypatch.setattr(
+        module, "AdaptiveMultibandGEDAIDenoiser", Mock(return_value=Mock(n_bands=8, latency=1.0))
+    )
+    nf = _make_rt_stream(tmp_path)
+    nf.bandpass_freq = bandpass
+    nf.raw_baseline = _make_baseline_raw()
+    nf.rec_info = nf.raw_baseline.info
+    if warns:
+        with pytest.warns(RuntimeWarning, match="4-30 Hz"):
+            nf.fit_gedai(use_leadfield=False, multiband="causal")
+    else:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", message=".*4-30 Hz")
+            nf.fit_gedai(use_leadfield=False, multiband="causal")
+
+
 def test_fit_gedai_multiband_refuses_meg(tmp_path):
     """Multiband SENSAI only implements gedai's EEG objective; refuse MEG rather
     than calibrate it with the wrong model."""

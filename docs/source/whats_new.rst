@@ -44,6 +44,8 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.fit_gedai` warns when multiband GEDAI is used with a session
+  filter narrower than 4-30 Hz, where its calibration was not checked.
 - :func:`~mne_rt.tools.simulate_nf_session` with 128 or 256 channels puts alpha at the
   back and blinks at the front, choosing those channels by position, and no longer
   changes MNE's log level.
