@@ -4278,7 +4278,10 @@ class RTStream(ModalityMixin):
             covariance over a finite trailing epoch sized by the band's
             characteristic period. It can be called every chunk, but output
             is delayed by ``self.gedai.latency`` seconds and begins with
-            calibration history. ``band`` is ignored in this mode.
+            calibration history. ``band`` is ignored in this mode. It is
+            calibrated on the unfiltered baseline, which was checked against
+            session filters down to 4-30 Hz; a narrower ``bandpass_freq``
+            gives a warning.
 
             .. important::
                Multiband mode requires the optional ``gedai`` package
@@ -4403,6 +4406,20 @@ class RTStream(ModalityMixin):
                 prefilter_mode=causal_prefilter_mode,
                 broadband_pass=causal_broadband_pass,
             )
+            # Unfiltered, as pyGEDAI's input path expects: its own prefilters
+            # remove what a broad session filter does (on simulated blinks,
+            # fitting on the filtered baseline gave the same result at 1-40,
+            # 1-30 and 4-30 Hz). Narrower filters were not checked.
+            bp = self.bandpass_freq
+            if bp is not None and ((bp[0] or 0) > 4.0 or (bp[1] or np.inf) < 30.0):
+                warn(
+                    f"Multiband GEDAI is calibrated on the unfiltered baseline, which was "
+                    f"checked against session filters down to 4-30 Hz, not against "
+                    f"bandpass_freq={tuple(bp)}. Its cleaning may not match the "
+                    "filtered windows; widen the filter or use multiband=False.",
+                    RuntimeWarning,
+                    stacklevel=3,
+                )
             self.gedai.fit(data=self._baseline_data(), leadfield=L)
             logger.info(
                 "GEDAI fitted in delayed Haar multiband mode (%d bands, %s, %.3f s output delay).",
