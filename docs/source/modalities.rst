@@ -373,17 +373,21 @@ Entropy
 
 **Config key:** ``entropy``
 
-MNE-RT supports three entropy variants that capture different aspects of signal
-complexity.
+MNE-RT supports four entropy variants that capture different aspects of signal
+complexity, chosen by ``method``: ``"Spectral"`` (default), ``"AppEn"``,
+``"SampEn"`` and ``"SVD"``. The value is the mean over the selected channels,
+in the method's own units.
 
-**Spectral entropy** — normalised Shannon entropy of the power spectral density:
+**Spectral entropy** — Shannon entropy of the normalised power spectral
+density, in bits:
 
 .. math::
 
-   H_\mathrm{spec} = -\sum_{f} \tilde{S}(f)\,\log\!\bigl(\tilde{S}(f)\bigr)
+   H_\mathrm{spec} = -\sum_{f} \tilde{S}(f)\,\log_2\!\bigl(\tilde{S}(f)\bigr)
 
 where :math:`\tilde{S}(f) = S(f) / \sum_{f'} S(f')` is the normalised PSD
-(treated as a probability distribution over frequencies).
+(treated as a probability distribution over frequencies). Channels whose
+entropy is undefined, such as flat ones, are left out of the mean.
 
 **Approximate entropy** (ApEn) — regularity statistic for a time series of
 length :math:`N` with embedding dimension :math:`m` and tolerance :math:`r` :footcite:p:`pincus1991approximate`:
@@ -408,6 +412,10 @@ self-matches :footcite:p:`richman2000physiological`:
 where :math:`A^{(m)}` counts matching :math:`m`-length template pairs and
 :math:`B^{(m+1)}` counts matching :math:`(m+1)`-length template pairs
 (self-matches excluded from both).
+
+**SVD entropy** — Shannon entropy, in bits, of the normalised singular values
+of the signal's delay-embedding matrix: low when a few patterns explain the
+signal, as for a rhythm.
 
 ----
 
