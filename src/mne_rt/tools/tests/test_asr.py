@@ -206,8 +206,13 @@ def test_fit_takes_verbose(caplog):
 
     rng = np.random.default_rng(0)
     X = rng.standard_normal((4, 2000))
-    with caplog.at_level(logging.INFO, logger="mne_rt"):
+    # mne_rt's logger does not propagate, so caplog listens on it directly.
+    log = logging.getLogger("mne_rt")
+    log.addHandler(caplog.handler)
+    try:
         ASRDenoiser().fit(X, sfreq=256.0, verbose="INFO")
         ORICA(n_channels=4, random_state=0).fit(X, n_epochs=2, verbose="INFO")
+    finally:
+        log.removeHandler(caplog.handler)
     assert "ASR calibrated" in caplog.text and "ORICA fitted" in caplog.text
     assert AdaptiveLMSFilter(ref_ch_idx=0).fit(verbose=False).sfreq is None
