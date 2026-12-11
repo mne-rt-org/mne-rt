@@ -370,3 +370,44 @@ def test_epoch_windows_are_shown_then_tiled(monkeypatch):
     )
     cli._show_epoch_windows(_Window("epoch"), None, _Window("tfr"))
     assert calls == [("show", "epoch"), ("show", "tfr"), ("tile", ["epoch", "tfr"])]
+
+
+def test_status_lines_are_logged_and_quiet_with_verbose_error(capsys, monkeypatch):
+    """The command's status lines go through a logger, not print: shown by
+    default, silenced with --verbose ERROR, and errors go to stderr."""
+    from mne_rt import cli
+
+    monkeypatch.setattr(cli, "_cmd_info", lambda args: cli._say.info("status line"))
+    level = cli._say.level
+    try:
+        cli.main(["info"])
+        assert "status line" in capsys.readouterr().out
+        cli.main(["--verbose", "ERROR", "info"])
+        assert "status line" not in capsys.readouterr().out
+        cli._say.error("ERROR: boom")
+        assert "boom" in capsys.readouterr().err
+    finally:
+        cli._say.setLevel(level)
+
+
+def test_run_without_stim_ch_exits_with_an_error(capsys, tmp_path):
+    """An epoch viewer without --stim-ch is refused with a message, not a crash."""
+    from mne_rt import cli
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main(
+            [
+                "run",
+                "--stream-name",
+                "x",
+                "--subject",
+                "s",
+                "--subjects-dir",
+                str(tmp_path),
+                "--duration",
+                "1",
+                "--topo",
+            ]
+        )
+    assert exc.value.code == 1
+    assert "--stim-ch" in capsys.readouterr().err

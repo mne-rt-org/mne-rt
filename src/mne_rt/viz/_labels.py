@@ -54,6 +54,13 @@ def _label_for(mod: str) -> str:
     return f"{text} ({label})" if label else text
 
 
-def _unit_for(mod: str) -> str:
-    """Unit string for a modality; an instance inherits its base's unit."""
-    return _UNITS.get(split_modality(mod)[0], "")
+def _unit_for(mod: str, params: dict | None = None) -> str:
+    """Unit string for a modality; an instance inherits its base's unit.
+
+    ``params`` are the modality's parameters, for the units that depend on
+    them: ``hjorth`` mobility is in Hz, its complexity unitless.
+    """
+    base = split_modality(mod)[0]
+    if base == "hjorth" and (params or {}).get("measure") == "mobility":
+        return "Hz"
+    return _UNITS.get(base, "")

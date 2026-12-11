@@ -450,3 +450,21 @@ def test_no_parts_ever_no_band_work(qt_app):
         w.push([0.0, 0.0, 1.0])  # e.g. a geometric mean
     assert w._stacks is None
     w.close()
+
+
+def test_units_follow_the_modality_s_parameters():
+    """hjorth's unit depends on its measure: NFPlot takes it from units=."""
+    from mne_rt.viz._labels import _unit_for
+    from mne_rt.viz.nf_plot import NFPlot
+
+    assert _unit_for("hjorth", {"measure": "mobility"}) == "Hz"
+    assert _unit_for("hjorth", {"measure": "complexity"}) == ""
+    assert _unit_for("hjorth@b", {"measure": "mobility"}) == "Hz"
+    plot = NFPlot(
+        ["hjorth", "sensor_power"],
+        {"hjorth": 13.0, "sensor_power": 1e-12},
+        sfreq=30.0,
+        units={"hjorth": "Hz"},
+    )
+    assert plot._units == ["Hz", _unit_for("sensor_power")]
+    plot.close()
