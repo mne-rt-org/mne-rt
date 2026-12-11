@@ -309,7 +309,7 @@ def test_gedai_blink_map_ignores_channels_without_a_position():
     from mne_rt.viz.raw_plot import _frontal_blink_map
 
     info = mne.create_info(["Fp1", "Fp2", "Cz", "O1", "O2", "EOG"], 256.0, ["eeg"] * 5 + ["eog"])
-    info.set_montage("standard_1020", on_missing="ignore")
+    info.set_montage("easycap-M1", on_missing="ignore")
     blink = _frontal_blink_map(info, 6)
     assert blink is not None and blink[5] == 0.0
     assert blink[:2].min() > blink[2] > blink[3:5].max()

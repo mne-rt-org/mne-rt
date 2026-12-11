@@ -2387,7 +2387,7 @@ class RTStream(ModalityMixin):
             "cfc_sensor": 1.0,
             "erd_ers": 50.0,
             "laterality": 2.0,
-            "hjorth": 5.0,
+            "hjorth": 2.0,  # complexity, 1 for a sine
             "spectral_centroid": 5.0,
             "scp": 50e-6,
             "decode": 1.0,
@@ -2399,6 +2399,8 @@ class RTStream(ModalityMixin):
         # needs an entry: an instance inherits its base modality's scale unless
         # the caller gave it one of its own.
         for s in specs:
+            if s.base == "hjorth" and self.mod_params_dict[s.name].get("measure") == "mobility":
+                scales_dict.setdefault(s.name, 13.0)  # Hz
             if s.name not in scales_dict and s.base in scales_dict:
                 scales_dict[s.name] = scales_dict[s.base]
         if zscore_normalize:
@@ -3144,8 +3146,9 @@ class RTStream(ModalityMixin):
                         if conn_queue is not None and isinstance(nf_val, EdgeValues):
                             _conn_snap[m] = _edge_snapshot(nf_val, time.monotonic())
                         nf_val = _apply_zscore(m, float(nf_val))
-                        # EMA smoothing: seed on first window, then blend
-                        if m not in _ema:
+                        # EMA smoothing: seed on the first window, and again on the first
+                        # z-scored one, as the warm-up's values are in native units.
+                        if m not in _ema or (zscore_normalize and _z_n[m] == zscore_warmup):
                             _ema[m] = nf_val
                         else:
                             nf_val = signal_smoothing * nf_val + (1.0 - signal_smoothing) * _ema[m]

@@ -53,9 +53,10 @@ NF_modality:
     method: "welch"
 
   hjorth:
-    # Hjorth mobility and complexity (time-domain, no FFT).
-    # Mobility ≈ dominant-frequency proxy; complexity ≈ signal irregularity.
+    # Hjorth mobility or complexity (time-domain, no FFT).
+    # Mobility follows the dominant frequency (Hz); complexity, irregularity (1 for a sine).
     frange: [8, 13]          # Hz — bandpass applied before computation
+    measure: "complexity"    # or "mobility"
 
   spectral_centroid:
     # Frequency-weighted centre-of-mass of the PSD (Hz).

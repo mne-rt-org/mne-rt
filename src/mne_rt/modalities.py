@@ -20,7 +20,7 @@ Mixed into :class:`RTStream`. Assumes the following attributes exist on
 New modalities added:
 - ``erd_ers``          — event-related desynchronisation/synchronisation (%)
 - ``laterality``       — inter-hemispheric power asymmetry index
-- ``hjorth``           — mean of Hjorth mobility and complexity (no FFT)
+- ``hjorth``           — Hjorth complexity, or mobility in Hz (no FFT)
 - ``spectral_centroid``— frequency-weighted centre-of-mass of the PSD within a band
 - ``decode``           — fitted :class:`~mne_rt.RTDecode` classifier queried
   once per window (``self.decoder``, set via
@@ -509,16 +509,17 @@ class ModalityMixin:
             picks=self.picks,
             method=self.params["method"],
         )
-        candidates = [
-            p[0] for p in peak_params_ if self.params["frange"][0] < p[0] < self.params["frange"][1]
-        ]
-        if len(candidates) == 1:
-            cf = candidates[0]
+        # Rows are (centre frequency, power above the aperiodic fit, bandwidth).
+        lo, hi = self.params["frange"]
+        candidates = [p for p in np.atleast_2d(peak_params_) if lo < p[0] < hi]
+        if candidates:
+            # The strongest: a noisy baseline often shows a rhythm as several peaks.
+            cf = float(max(candidates, key=lambda p: p[1])[0])
         else:
-            cf = (self.params["frange"][0] + self.params["frange"][1]) / 2.0
+            cf = (lo + hi) / 2.0
             warn(
-                "individual_peak_power: center frequency defaulted to mid-range "
-                f"({cf:.1f} Hz); found {len(candidates)} peak(s) in band.",
+                "individual_peak_power: no spectral peak in the band in the baseline; "
+                f"centre frequency defaulted to mid-range ({cf:.1f} Hz).",
                 UserWarning,
                 stacklevel=2,
             )
@@ -1173,14 +1174,19 @@ class ModalityMixin:
             self._sfreq,
             order=5,
         )
-        return {"sos": sos}
+        measure = self.params.get("measure", "complexity")
+        if measure not in ("mobility", "complexity"):
+            raise ValueError(
+                f"hjorth's measure must be 'mobility' or 'complexity', not {measure!r}."
+            )
+        return {"sos": sos, "sfreq": float(self._sfreq), "measure": measure}
 
     @timed
-    def _hjorth(self, data: np.ndarray, sos: np.ndarray) -> float:
-        """Mean of Hjorth mobility and complexity across channels.
+    def _hjorth(self, data: np.ndarray, sos: np.ndarray, sfreq: float, measure: str) -> float:
+        """Hjorth mobility (in Hz) or complexity, averaged over channels.
 
-        Mobility ≈ dominant frequency proxy; complexity ≈ signal irregularity.
-        No FFT required — pure time-domain.
+        Mobility follows the dominant frequency; complexity is 1 for a pure
+        sine and grows as the signal gets irregular. No FFT required.
         """
         x = sosfiltfilt(sos, data)  # shape (n_ch, n_samples)
         dx = np.diff(x, axis=1)
@@ -1190,11 +1196,11 @@ class ModalityMixin:
         var_dx = np.var(dx, axis=1) + 1e-300
         var_ddx = np.var(ddx, axis=1) + 1e-300
 
-        mobility = np.sqrt(var_dx / var_x)
-        mobility_d = np.sqrt(var_ddx / var_dx)
-        complexity = mobility_d / mobility
-
-        return float(0.5 * (mobility.mean() + complexity.mean()))
+        mobility = np.sqrt(var_dx / var_x)  # rad/sample
+        if measure == "mobility":
+            return float(mobility.mean() * sfreq / (2 * np.pi))
+        complexity = np.sqrt(var_ddx / var_dx) / mobility
+        return float(complexity.mean())
 
     # Spectral centroid
 
@@ -1247,8 +1253,10 @@ class ModalityMixin:
     ) -> float:
         """Instantaneous phase of the analytic signal at the window's last sample.
 
-        Returned in radians in ``[-pi, pi]``, for phase-triggered stimulation and
-        phase-alignment protocols. The amplitude envelope that
+        Returned in radians in ``[-pi, pi]``. The last sample is where the
+        zero-phase filter and the Hilbert transform are least accurate (about
+        77° off, median, on a clean alpha sine), so this is not a phase to time
+        stimulation by. The amplitude envelope that
         :func:`~mne_rt.tools.compute_instantaneous_phase` also returns is
         discarded here, since a modality yields one value per window; gate on
         ``sensor_power`` in the same band if you need an amplitude criterion.
@@ -1506,13 +1514,18 @@ class ModalityMixin:
         frange = self.params["frange"]
         method = self.params.get("method", "welch")
         smoothing = self.params.get("smoothing", 0.85)
+        # Welch segments as long as a window: resolution sfreq / window samples,
+        # the same for the baseline's estimate as for each window's.
+        nperseg = max(int(round(self.winsize * sfreq)), 8)
 
         # Compute initial PAF from baseline if available; else use band midpoint
         if hasattr(self, "raw_baseline") and self.raw_baseline is not None:
             baseline_data = self._baseline_data()  # (n_ch, n_samples)
             mean_sig = baseline_data.mean(axis=0)  # (n_samples,)
             if method == "welch":
-                freqs_bl, psd_bl = welch(mean_sig, fs=sfreq, nperseg=min(256, mean_sig.shape[-1]))
+                freqs_bl, psd_bl = welch(
+                    mean_sig, fs=sfreq, nperseg=min(nperseg, mean_sig.shape[-1])
+                )
             else:
                 n = mean_sig.shape[-1]
                 fft_vals = np.abs(np.fft.rfft(mean_sig)) ** 2
@@ -1531,6 +1544,7 @@ class ModalityMixin:
             "frange": list(frange),
             "method": method,
             "smoothing": float(smoothing),
+            "nperseg": nperseg,
             "_paf_state": [initial_paf],  # mutable reference cell for EMA state
         }
 
@@ -1542,6 +1556,7 @@ class ModalityMixin:
         frange: list,
         method: str,
         smoothing: float,
+        nperseg: int,
         _paf_state: list,
     ) -> float:
         """Real-time peak alpha frequency (PAF) with exponential smoothing.
@@ -1557,7 +1572,7 @@ class ModalityMixin:
 
         # Compute PSD
         if method == "welch":
-            freqs, psd = welch(mean_sig, fs=sfreq, nperseg=min(256, mean_sig.shape[-1]))
+            freqs, psd = welch(mean_sig, fs=sfreq, nperseg=min(nperseg, mean_sig.shape[-1]))
         else:
             n = mean_sig.shape[-1]
             psd = np.abs(np.fft.rfft(mean_sig)) ** 2

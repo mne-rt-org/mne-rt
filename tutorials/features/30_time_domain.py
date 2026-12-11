@@ -69,9 +69,9 @@ nf.record_main(
 # -------------------
 # * :ref:`hjorth <modality-hjorth>` filters the window to the band (8 to
 #   13 Hz) and compares the variance of the signal and of its derivatives.
-#   Its value is the mean of two of Hjorth's parameters: mobility, which
-#   follows the dominant frequency, and complexity, which is lowest for a pure
-#   sine. It is lower while the rhythm is regular.
+#   By default its value is Hjorth's complexity, which is lowest for a pure
+#   sine, so it is lower while the rhythm is regular; ``measure="mobility"``
+#   gives the dominant frequency in Hz instead.
 # * :ref:`entropy <modality-entropy>` is, by default, the spectral entropy in
 #   the band: low when the power sits in a few frequencies, as for a rhythm,
 #   high when it spreads, as for noise. ``method`` selects approximate,
@@ -84,7 +84,7 @@ nf.record_main(
 #   window to window as the windows fall at different points of the cycle.
 
 onsets = np.asarray(nf.window_onsets) - nf.window_onsets[0]
-units = ["mobility, complexity", "entropy", "V", "rad"]
+units = ["complexity", "entropy", "V", "rad"]
 fig, axes = plt.subplots(len(modalities), 1, sharex=True, figsize=(8, 7), layout="constrained")
 for ax, name, unit in zip(axes, modalities, units):
     style = dict(ls="none", marker=".") if name == "instantaneous_phase" else dict(lw=1.6)
@@ -101,8 +101,8 @@ axes[-1].set(xlabel="Time (s)", ylim=(-np.pi, np.pi))
 # to the same value, so the modality knows what it can see.
 #
 # The phase at a window's end is where filtering and the Hilbert transform
-# are least accurate, as there is no signal after it to filter with. To lock
-# stimulation to a phase, check how far its estimate is from the truth on
-# your data before relying on it.
+# are least accurate, as there is no signal after it to filter with: on a
+# clean alpha sine it is off by about 77° (median). It is not a phase to time
+# stimulation by.
 
 # sphinx_gallery_thumbnail_path = '_static/thumbs/30_time_domain.png'
