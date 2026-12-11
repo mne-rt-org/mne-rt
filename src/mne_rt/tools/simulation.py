@@ -19,8 +19,10 @@ simulate_nf_session
 from __future__ import annotations
 
 import os
+import warnings
 from pathlib import Path
 from typing import Optional, Union
+from warnings import warn
 
 import mne
 import numpy as np
@@ -76,7 +78,9 @@ def simulate_raw(
     duration : float
         Duration of each signal epoch (seconds).
     gap_duration : float
-        Silence gap between consecutive epochs (seconds).
+        Time between the onsets of consecutive epochs (seconds), so the
+        silence between them is ``gap_duration - duration``. A value below
+        ``duration`` overlaps the epochs, which then add up, and warns.
     n_repetition : int
         Number of epochs to simulate.
     start : float
@@ -87,18 +91,20 @@ def simulate_raw(
     sfreq : float, default 256.0
         Sampling frequency (Hz).  Used only when ``data_type="eeg"`` to build
         the synthetic sensor layout.
-    n_eeg_channels : int, default 64
-        Number of EEG channels.  Must be one of the standard MNE montage
-        channel counts (32, 64, 128, or 256 channels of ``biosemi*``/``easycap*``
-        montages).  Ignored when ``data_type="meg"``.
+    n_eeg_channels : {32, 64, 128, 256}, default 64
+        Number of EEG channels, laid out by the ``biosemi`` montage of that
+        size.  Ignored when ``data_type="meg"``.
     iir_filter : array_like, default [0.2, -0.2, 0.04]
         IIR denominator coefficients passed to :func:`mne.simulation.add_noise`.
     add_eog_artifacts : bool, default True
         If ``True``, add simulated EOG blink artefacts.
     fname_save : str | Path | None, default None
-        Path to write the output ``.fif`` file.  If ``None``, the file is
-        saved to ``data/simulated/<label>_<freq>Hz_<data_type>-raw.fif``
-        relative to the repository root (or current working directory).
+        Path to write the output ``.fif`` file.  If ``None``, nothing is
+        written.
+
+        .. versionchanged:: 1.4.0
+           It used to be written to ``data/simulated/`` in the current
+           working directory.
     verbose : bool | str | int | None, default None
         MNE verbosity level.
 
@@ -118,8 +124,8 @@ def simulate_raw(
     automatically on first call via :func:`mne.datasets.fetch_fsaverage`.
 
     For MEG, a Vectorview-all info template is used (magnetometers + planar
-    gradiometers).  For EEG, a ``biosemi64`` (or ``biosemi32``/``biosemi128``
-    for other channel counts) standard layout is created programmatically.
+    gradiometers).  For EEG, the ``biosemi`` standard layout with
+    ``n_eeg_channels`` channels is used.
 
     Examples
     --------
@@ -150,10 +156,16 @@ def simulate_raw(
             data_type="meg",
         )
     """
+    if n_repetition > 1 and gap_duration < duration:
+        warn(
+            f"gap_duration ({gap_duration} s) is the time between epoch onsets and is "
+            f"shorter than duration ({duration} s): the epochs overlap and add up.",
+            UserWarning,
+            stacklevel=2,
+        )
+
     if data_type not in ("eeg", "meg"):
         raise ValueError(f"data_type must be 'eeg' or 'meg', got {data_type!r}")
-
-    mne.set_log_level(verbose=verbose)
 
     # Build sensor info
     raw_info = _make_sensor_info(data_type, sfreq, n_eeg_channels)
@@ -211,16 +223,16 @@ def simulate_raw(
     # Project to sensors and add noise
     raw = _mne_simulate_raw(raw_info, source_sim, forward=fwd, verbose=verbose)
     cov = mne.make_ad_hoc_cov(raw.info, verbose=verbose)
-    add_noise(raw, cov, iir_filter=iir_filter, verbose=verbose)
+    with warnings.catch_warnings():
+        # The ad hoc covariance is diagonal, so the average reference it asks
+        # for makes no difference to the noise.
+        warnings.filterwarnings("ignore", message="No average EEG reference present")
+        add_noise(raw, cov, iir_filter=iir_filter, verbose=verbose)
     if add_eog_artifacts:
         add_eog(raw, verbose=verbose)
 
-    # Save
-    if fname_save is None:
-        sim_dir = Path.cwd() / "data" / "simulated"
-        sim_dir.mkdir(parents=True, exist_ok=True)
-        fname_save = sim_dir / f"{brain_label}_{frequency}Hz_{data_type}-raw.fif"
-    raw.save(fname=Path(fname_save), overwrite=True)
+    if fname_save is not None:
+        raw.save(fname=Path(fname_save), overwrite=True, verbose=verbose)
 
     return raw
 
@@ -262,9 +274,8 @@ def simulate_nf_session(
         Total recording duration in seconds.
     sfreq : float, default 256.0
         Sampling rate in Hz.
-    n_channels : int, default 64
-        Number of EEG channels (must be 32, 64, 128, or 256 for standard
-        biosemi/easycap montages).
+    n_channels : {32, 64, 128, 256}, default 64
+        Number of EEG channels, laid out by the ``biosemi`` montage of that size.
     alpha_frange : tuple, default (8.0, 13.0)
         Alpha-band frequency range (Hz).
     alpha_amplitude : float, default 15e-6
@@ -472,14 +483,11 @@ def _make_sensor_info(data_type: str, sfreq: float, n_eeg_channels: int) -> mne.
         return info
 
     # EEG — use a standard biosemi/easycap montage
-    montage_map = {
-        32: "easycap-M10",
-        64: "biosemi64",
-        128: "biosemi128",
-        256: "biosemi256",
-    }
-    montage_name = montage_map.get(n_eeg_channels, "biosemi64")
-    montage = mne.channels.make_standard_montage(montage_name)
+    if n_eeg_channels not in (32, 64, 128, 256):
+        raise ValueError(
+            f"n_eeg_channels must be 32, 64, 128 or 256 (a biosemi montage), not {n_eeg_channels}."
+        )
+    montage = mne.channels.make_standard_montage(f"biosemi{n_eeg_channels}")
     info = mne.create_info(
         ch_names=montage.ch_names,
         sfreq=float(sfreq),

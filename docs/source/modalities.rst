@@ -150,14 +150,12 @@ selected channels.  The amplitude envelope :math:`A` is returned as a
 secondary output and can be used as a gating signal (e.g. stimulate only
 when amplitude is high).
 
-Instantaneous phase is particularly useful for:
-
-* **Phase-triggered stimulation** — close the feedback loop at a target
-  phase angle (e.g., trough of the alpha cycle)
-* **Cross-frequency coupling analysis** — use as the phase-providing
-  input to the CFC modality
-* **Phase synchrony feedback** — reward or monitor convergence of phase
-  between two electrode pairs
+.. warning::
+   The last sample is where a zero-phase filter and the Hilbert transform are
+   least accurate: on a clean 9-11 Hz sine in a 1 s window, the phase there is
+   off by 77° (median), against 2° in the window's middle. It is therefore not
+   suited to timing stimulation at a target phase, which needs a phase
+   forecast (on the roadmap). Use it as a coarse, per-window phase feature.
 
 ----
 
@@ -267,8 +265,10 @@ Peak Alpha Frequency
 Real-time tracker of the individual peak alpha frequency (PAF), smoothed
 with an exponential moving average (EMA) across consecutive analysis windows.
 
-For each window, the Welch PSD is computed and the frequency with maximum
-power within the search band :math:`[f_1, f_2]` is identified:
+For each window, the Welch PSD is computed, with segments as long as the
+window (a resolution of :math:`1/\text{winsize}` Hz, as for the baseline's
+starting estimate), and the frequency with maximum power within the search
+band :math:`[f_1, f_2]` is identified:
 
 .. math::
 
@@ -321,12 +321,13 @@ The three Hjorth parameters are:
    \text{Complexity}&= \frac{\sqrt{\sigma^2_{x''}/\sigma^2_{x'}}}
                              {\sqrt{\sigma^2_{x'}/\sigma^2_x}}
 
-**Mobility** approximates the dominant frequency of the signal (in units of
-rad/sample); **Complexity** quantifies how closely the signal resembles a pure
-sine wave — a pure oscillation has Complexity ≈ 1.
+**Mobility** approximates the dominant frequency of the signal; **Complexity**
+quantifies how closely the signal resembles a pure sine wave, a pure
+oscillation having Complexity ≈ 1.
 
-MNE-RT reports the mean of Mobility and Complexity averaged across all channels
-in the selected electrode set.
+MNE-RT reports one of them, averaged over the selected channels: ``measure``
+is ``"complexity"`` (default) or ``"mobility"``, given in Hz
+(:math:`\text{Mobility} / 2\pi`, the derivatives being per second).
 
 ----
 

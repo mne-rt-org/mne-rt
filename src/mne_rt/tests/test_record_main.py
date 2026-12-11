@@ -1372,3 +1372,31 @@ def test_orica_correction_removes_blinks_in_a_session(tmp_path, array_info, monk
     detail = f"left {np.round(left, 2)}"
     assert len(left) >= 3, detail
     assert np.median(left) < 0.4, detail
+
+
+def test_smoothing_restarts_on_the_first_z_scored_value(tmp_path, array_info, fast_clock):
+    """Regression: the smoothing was seeded with the warm-up's native values, so
+    the first z-scores carried native units, fading by 1 - signal_smoothing a window."""
+    nf = _make_rt_stream(tmp_path)
+    # Scaled so the native values are large (as laterality's are), not ~1e-12 V²/Hz.
+    data = 1e8 * _make_array_data(array_info, duration=20.0)
+    nf.connect_to_array(data, array_info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=8.0,
+            winsize=1.0,
+            modality="sensor_power",
+            zscore_normalize=True,
+            zscore_warmup=5,
+            signal_smoothing=0.25,
+            show_raw_signal=False,
+            show_nf_signal=False,
+            save_tsv=False,
+        )
+    finally:
+        nf.disconnect()
+    values = np.asarray(nf.nf_data["sensor_power"], dtype=float)
+    assert values.size > 6
+    assert values[0] > 100  # warm-up: native units
+    # From the first z-score on, z units only: a leak would carry 0.75 of ~100s.
+    assert np.all(np.abs(values[4:]) < 50)

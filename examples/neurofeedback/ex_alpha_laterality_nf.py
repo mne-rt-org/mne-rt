@@ -52,14 +52,14 @@ from mne_rt.protocols import ZScoreProtocol
 from mne_rt.tools import simulate_raw
 
 tmp = Path(tempfile.mkdtemp(prefix="ant_laterality_"))
-fname_sim = tmp / "right_alpha.fif"
+fname_sim = tmp / "right_alpha_raw.fif"
 
 simulate_raw(
     brain_label="lateraloccipital-rh",
     frequency=10.0,
     amplitude=1.5,
     duration=4.0,
-    gap_duration=2.0,
+    gap_duration=6.0,
     n_repetition=8,
     start=1.0,
     data_type="eeg",

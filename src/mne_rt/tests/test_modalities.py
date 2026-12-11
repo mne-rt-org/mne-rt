@@ -137,6 +137,21 @@ def test_hjorth(nf_obj):
     assert delay >= 0
 
 
+def test_hjorth_reports_mobility_in_hz_or_complexity():
+    """Regression: hjorth averaged mobility (rad/sample) and complexity
+    (unitless). A 10 Hz sine has mobility 10 Hz and complexity 1."""
+    obj = _make_dummy_modality_mixin()
+    t = np.arange(int(4 * obj._sfreq)) / obj._sfreq
+    data = np.tile(np.sin(2 * np.pi * 10 * t), (len(obj.rec_info["ch_names"]), 1))
+    for measure, expected in [("mobility", 10.0), ("complexity", 1.0)]:
+        obj.params = {"frange": [8, 13], "measure": measure}
+        val, _ = obj._hjorth(data, **obj._hjorth_prep())
+        assert val == pytest.approx(expected, rel=0.02)
+    obj.params = {"frange": [8, 13], "measure": "activity"}
+    with pytest.raises(ValueError, match="mobility"):
+        obj._hjorth_prep()
+
+
 def test_spectral_centroid(nf_obj):
     val, delay = _call_modality(nf_obj, "spectral_centroid", DATA)
     assert isinstance(val, float)
@@ -212,6 +227,23 @@ def test_argmax_freq_finds_the_peak(freq):
     with pytest.warns(RuntimeWarning, match="no peak"):
         val, _ = obj._argmax_freq(quiet, **precomp)
     assert val == 0.0
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_individual_peak_power_takes_the_strongest_peak(seed):
+    """Regression: with more than one baseline peak in the band (a 10 Hz rhythm
+    on noise often shows several), the centre fell back to the band's middle."""
+    import mne
+
+    from mne_rt.tools import get_params
+
+    obj = _make_dummy_modality_mixin()
+    config = Path(mne_rt.__file__).parent / "config_methods.yml"
+    obj.params = get_params(str(config), "individual_peak_power", {"frange": [8, 14]})
+    rng = np.random.default_rng(seed)
+    data = _pink_eeg(4, int(20 * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, rng)
+    obj.raw_baseline = mne.io.RawArray(data, obj.rec_info, verbose=False)
+    assert obj._individual_peak_power_prep()["cf"] == pytest.approx(10.0, abs=0.2)
 
 
 @pytest.mark.parametrize(
@@ -407,6 +439,16 @@ class TestPAFModality:
         assert isinstance(val, float)
         assert np.isfinite(val)
         assert isinstance(prep["_paf_state"][0], float)  # the state it keeps
+
+    def test_resolution_follows_the_window(self):
+        """Regression: Welch segments were capped at 256 samples, 1 Hz at
+        256 Hz, whatever the window; a 4 s window now resolves 0.25 Hz."""
+        obj = self._obj(frange=(8.0, 13.0), smoothing=0.0)
+        obj.winsize = 4.0
+        t = np.arange(int(4 * obj._sfreq)) / obj._sfreq
+        data = np.tile(np.sin(2 * np.pi * 10.25 * t), (len(obj.rec_info["ch_names"]), 1))
+        val, _ = obj._peak_alpha_freq(data, **obj._peak_alpha_freq_prep())
+        assert val == pytest.approx(10.25, abs=0.01)
 
     def test_paf_within_frange(self):
         obj = self._obj(frange=(8.0, 13.0))
