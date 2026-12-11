@@ -326,7 +326,6 @@ def simulate_nf_session(
     """
     from scipy.signal import butter, sosfiltfilt
 
-    mne.set_log_level(verbose=verbose)
     rng = np.random.default_rng(rng_seed)
 
     n_samples = int(duration * sfreq)
@@ -334,8 +333,8 @@ def simulate_nf_session(
     ch_names = info["ch_names"]
 
     # Spatial weight vectors
-    occipital_names = {"O1", "Oz", "O2", "POz", "PO3", "PO4", "PO7", "PO8"}
-    frontal_names = {"Fp1", "Fp2", "AF7", "AF8"}
+    occipital_names = _nearest_channels(info, ["O1", "Oz", "O2", "POz", "PO3", "PO4", "PO7", "PO8"])
+    frontal_names = _nearest_channels(info, ["Fp1", "Fp2", "AF7", "AF8"])
 
     alpha_weights = np.zeros(n_channels)
     blink_weights = np.zeros(n_channels)
@@ -458,6 +457,28 @@ def simulate_nf_session(
 
 
 # Internal helpers
+
+
+def _nearest_channels(info: mne.Info, names: list) -> set:
+    """The channels of ``info`` at the 10-20 positions ``names``.
+
+    Montages that use 10-20 names (biosemi32 and 64) are matched by name;
+    biosemi128 and 256 name their channels A1, B1, ..., so the channel closest
+    to each position in biosemi64 is taken instead.
+    """
+    present = set(names) & set(info["ch_names"])
+    if present:
+        return present
+    ref = mne.channels.make_standard_montage("biosemi64").get_positions()["ch_pos"]
+    pos = info.get_montage().get_positions()["ch_pos"]
+    ch = list(pos)
+    xyz = np.array([pos[c] for c in ch])
+    xyz /= np.linalg.norm(xyz, axis=1, keepdims=True)
+    out = set()
+    for name in names:
+        r = ref[name] / np.linalg.norm(ref[name])
+        out.add(ch[int(np.argmax(xyz @ r))])
+    return out
 
 
 def _make_sensor_info(data_type: str, sfreq: float, n_eeg_channels: int) -> mne.Info:

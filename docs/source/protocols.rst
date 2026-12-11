@@ -102,13 +102,9 @@ Choosing a Protocol
 Threshold Protocol
 ------------------
 
-.. raw:: html
+.. admonition:: Reward rule
 
-   <div style="background:#eff6ff; border-left:4px solid #3b82f6; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Reward rule:</strong> &nbsp;
-   crossed &nbsp;=&nbsp; <em>x</em> &gt; <em>θ</em> &nbsp;&nbsp;(direction = "up")
-   &nbsp;|&nbsp; <em>x</em> &lt; <em>θ</em> &nbsp;&nbsp;(direction = "down")
-   </div>
+   ``crossed`` when :math:`x > \theta` (``direction="up"``) or :math:`x < \theta` (``direction="down"``).
 
 The simplest and most widely used protocol.  A fixed threshold
 :math:`\theta` is placed on the NF feature scale and the participant
@@ -147,12 +143,9 @@ threshold is set by an expert, or as the inner protocol for
 Z-Score Protocol
 ----------------
 
-.. raw:: html
+.. admonition:: Reward rule
 
-   <div style="background:#f0fdf4; border-left:4px solid #22c55e; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Reward rule:</strong> &nbsp;
-   z &nbsp;=&nbsp; (x &minus; μ) / σ &nbsp;&nbsp;→&nbsp;&nbsp; reward if z &gt; z<sub>thr</sub>
-   </div>
+   :math:`z = (x - \mu) / \sigma`, rewarded when :math:`z > z_\mathrm{thr}`.
 
 During a short warmup phase (typically 20 windows) the protocol collects
 enough values to seed its running mean :math:`\hat\mu` and standard
@@ -171,15 +164,13 @@ sessions.
 
 **Typical trajectory**
 
-.. raw:: html
+.. code-block:: text
 
-   <pre style="background:#1e293b; color:#e2e8f0; padding:12px 16px; border-radius:8px; font-size:12px; line-height:1.6; overflow-x:auto;">
    window:  1  2  3  4  5 … 20 | 21  22  23  24  25
    value:   1  2  1  3  2 … 2  |  3   1   5   2   4
    z-score: —  —  —  —  — … —  |0.2  -0.8 2.1 0.0 1.3
    reward:  ·  ·  ·  ·  · … ·  |  ·   ·   ✓   ·   ✓     (z_thr = 0.5)
    warmup phase ───────────────┘ live phase ──────────
-   </pre>
 
 **When to use:**  When signal amplitude varies across sessions or
 participants and you want consistent difficulty without manually
@@ -198,12 +189,9 @@ re-setting thresholds.
 Percentile Protocol
 -------------------
 
-.. raw:: html
+.. admonition:: Reward rule
 
-   <div style="background:#fefce8; border-left:4px solid #eab308; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Reward rule:</strong> &nbsp;
-   reward if x &gt; P<sub>n</sub>(history) &nbsp;&nbsp;|&nbsp;&nbsp; typically n = 75
-   </div>
+   Rewarded when :math:`x > P_n` of the recent history, typically :math:`n = 75`.
 
 A rolling buffer of the last ``history_len`` values is maintained.  The
 N-th percentile of this buffer acts as the current threshold:
@@ -233,12 +221,9 @@ target.  The 75th-percentile default rewards the best ~25 % of windows.
 Linear-Trend Protocol
 ---------------------
 
-.. raw:: html
+.. admonition:: Reward rule
 
-   <div style="background:#fdf4ff; border-left:4px solid #a855f7; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Reward rule:</strong> &nbsp;
-   OLS slope &gt; slope<sub>thr</sub> &nbsp;<em>and</em>&nbsp; R² &ge; min_r2
-   </div>
+   Rewarded when the least-squares slope exceeds ``slope_threshold`` and :math:`R^2 \geq` ``min_r2``.
 
 Rather than comparing the *current value* to a threshold, this protocol
 fits an ordinary-least-squares regression over the last ``window`` values
@@ -255,9 +240,8 @@ directional change* — a more meaningful signal for genuine learning.
 
 **Typical trajectory**
 
-.. raw:: html
+.. code-block:: text
 
-   <pre style="background:#1e293b; color:#e2e8f0; padding:12px 16px; border-radius:8px; font-size:12px; line-height:1.6; overflow-x:auto;">
    values over 5-window regression:
 
    spike (not rewarded)     sustained rise (rewarded)
@@ -267,7 +251,6 @@ directional change* — a more meaningful signal for genuine learning.
    │╯  ╰──                   │    ╭─╯
    └──────────               └──────────
    slope ≈ 0, R² low         slope > 0, R² high
-   </pre>
 
 **When to use:**  Slow-learning paradigms (e.g. tinnitus suppression,
 chronic pain, depression) where the target is gradual signal
@@ -286,26 +269,21 @@ control.
 Sham Protocol
 -------------
 
-.. raw:: html
+.. admonition:: Design
 
-   <div style="background:#fff1f2; border-left:4px solid #f43f5e; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Design:</strong> &nbsp; wraps any inner protocol — on <em>sham_rate</em> fraction of windows,
-   returns a randomly-drawn historical value instead of the real one.
-   </div>
+   Wraps any protocol; on a share ``sham_rate`` of windows, returns a result drawn at random from past windows instead of the real one.
 
 In a double-blind NF design the participant should not be able to tell
 when feedback is real and when it is sham.  :class:`~mne_rt.protocols.ShamProtocol`
 intercepts the inner protocol's output on a configurable fraction of
 windows and substitutes a randomly-drawn historical reward value:
 
-.. raw:: html
+.. code-block:: text
 
-   <pre style="background:#1e293b; color:#e2e8f0; padding:12px 16px; border-radius:8px; font-size:12px; line-height:1.6; overflow-x:auto;">
    window:    1     2     3     4     5     6     7     8  …
    real:    (T,1) (F,0) (T,2) (F,0) (T,3) (F,0) (T,1) (F,0)
    output:  (T,1) (F,0) (T,1) (F,0) (T,3) (T,2) (T,1) (F,0)
    sham?:     no    no   yes    no    no   yes    yes    no
-   </pre>
 
 The inner protocol's state always advances correctly — only the
 *delivered* feedback is sometimes replaced.  The ``sham_log`` attribute
@@ -337,13 +315,9 @@ or use ``rng_seed`` for exact reproducibility.
 Up-Down Staircase Protocol
 --------------------------
 
-.. raw:: html
+.. admonition:: Design
 
-   <div style="background:#ecfdf5; border-left:4px solid #10b981; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Design:</strong> &nbsp;
-   threshold rises after n<sub>up</sub> successes, falls after n<sub>down</sub> failures
-   — converges to a target success rate.
-   </div>
+   The threshold rises after :math:`n_\mathrm{up}` successes and falls after :math:`n_\mathrm{down}` failures, converging to a target success rate.
 
 The classic psychophysics staircase of :footcite:t:`levitt1971transformed`.
 The threshold :math:`\theta` is adjusted after each window based on the
@@ -409,12 +383,9 @@ References: :footcite:t:`levitt1971transformed`, :footcite:t:`garcia1998forced`
 Multi-Band Protocol
 -------------------
 
-.. raw:: html
+.. admonition:: Design
 
-   <div style="background:#f0f9ff; border-left:4px solid #0ea5e9; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Design:</strong> &nbsp;
-   reward = (alpha ↑ AND theta ↓) &nbsp;|&nbsp; combined magnitude = √(mag<sub>up</sub> × mag<sub>down</sub>)
-   </div>
+   Rewarded when alpha goes up and theta down; the combined magnitude is :math:`\sqrt{\mathrm{mag}_\mathrm{up} \cdot \mathrm{mag}_\mathrm{down}}`.
 
 Many clinical NF protocols target two frequency bands simultaneously —
 reward alpha *up-regulation* while penalising theta *up-regulation*
@@ -437,9 +408,8 @@ both must be non-zero to produce a non-zero combined magnitude.
 
 **AND vs OR logic**
 
-.. raw:: html
+.. code-block:: text
 
-   <pre style="background:#1e293b; color:#e2e8f0; padding:12px 16px; border-radius:8px; font-size:12px; line-height:1.6; overflow-x:auto;">
    window:     1     2     3     4
    alpha↑:   (T,2) (T,1) (F,0) (T,2)
    theta↓:   (F,0) (T,1) (T,1) (T,0.5)
@@ -448,7 +418,6 @@ both must be non-zero to produce a non-zero combined magnitude.
    magnitude:  0   √1×1=1  0   √2×0.5≈1.0
 
    OR logic:   ✓     ✓     ✓     ✓     (either crosses)
-   </pre>
 
 **When to use:**  Any protocol that targets two brain rhythms
 simultaneously.  The two inner protocols are independent and can be of
@@ -480,12 +449,9 @@ References: :footcite:t:`sterman2006foundation`
 RL Protocol
 -----------
 
-.. raw:: html
+.. admonition:: Reward rule
 
-   <div style="background:#fdf4ff; border-left:4px solid #a855f7; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Reward rule:</strong> &nbsp;
-   threshold adapts via hit-rate error &nbsp;|&nbsp; ε-greedy exploration prevents early convergence
-   </div>
+   The threshold adapts to the hit-rate error; ε-greedy exploration prevents early convergence.
 
 A lightweight reinforcement-learning protocol that finds the right reward
 threshold automatically, without requiring any manual calibration.  During a
@@ -529,37 +495,34 @@ sham control.
 Operant Protocol
 ----------------
 
-.. raw:: html
+.. admonition:: Design
 
-   <div style="background:#fff7ed; border-left:4px solid #f97316; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Design:</strong> &nbsp; wraps any inner protocol — gates the reward output through a
-   classical operant conditioning schedule (FR / VR / FI / VI).
-   </div>
+   Wraps any protocol and releases its rewards on an operant schedule: FR, VR, FI or VI.
 
 Partial reinforcement schedules are more resistant to extinction than
 continuous reinforcement :footcite:t:`ferster1957schedules`.
 :class:`~mne_rt.protocols.OperantProtocol` wraps any existing NF protocol and
 filters its reward output through one of four classical schedules:
 
-.. raw:: html
+.. list-table::
+   :header-rows: 1
+   :widths: 25 15 60
 
-   <div style="overflow-x:auto; margin:8px 0 16px 0;">
-   <table class="doc-table" style="border-collapse:collapse; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <thead>
-     <tr>
-       <th style="background:#431407;color:white;padding:6px 14px;">Schedule</th>
-       <th style="background:#431407;color:white;padding:6px 14px;">Abbreviation</th>
-       <th style="background:#431407;color:white;padding:6px 14px;">Rule</th>
-     </tr>
-   </thead>
-   <tbody>
-     <tr style="background:#fff7ed;"><td style="padding:5px 14px;border:1px solid #fed7aa;">Fixed Ratio</td><td style="padding:5px 14px;border:1px solid #fed7aa;">FR</td><td style="padding:5px 14px;border:1px solid #fed7aa;">Reward on every <em>N</em>-th hit</td></tr>
-     <tr style="background:#fffbeb;"><td style="padding:5px 14px;border:1px solid #fed7aa;">Variable Ratio</td><td style="padding:5px 14px;border:1px solid #fed7aa;">VR</td><td style="padding:5px 14px;border:1px solid #fed7aa;">Each hit rewarded with probability 1/<em>N</em></td></tr>
-     <tr style="background:#fff7ed;"><td style="padding:5px 14px;border:1px solid #fed7aa;">Fixed Interval</td><td style="padding:5px 14px;border:1px solid #fed7aa;">FI</td><td style="padding:5px 14px;border:1px solid #fed7aa;">First hit after exactly <em>T</em> seconds is rewarded</td></tr>
-     <tr style="background:#fffbeb;"><td style="padding:5px 14px;border:1px solid #fed7aa;">Variable Interval</td><td style="padding:5px 14px;border:1px solid #fed7aa;">VI</td><td style="padding:5px 14px;border:1px solid #fed7aa;">First hit after a random interval (mean <em>T</em>) is rewarded</td></tr>
-   </tbody>
-   </table>
-   </div>
+   * - Schedule
+     - Abbreviation
+     - Rule
+   * - Fixed ratio
+     - FR
+     - Reward on every :math:`N`-th hit
+   * - Variable ratio
+     - VR
+     - Each hit rewarded with probability :math:`1/N`
+   * - Fixed interval
+     - FI
+     - The first hit after :math:`T` seconds is rewarded
+   * - Variable interval
+     - VI
+     - The first hit after a random interval (mean :math:`T`) is rewarded
 
 The inner protocol's state always advances regardless of whether the schedule
 releases a reward — so running statistics (z-score, staircase threshold, etc.)
@@ -585,12 +548,9 @@ References: :footcite:t:`ferster1957schedules`
 Transfer Protocol
 -----------------
 
-.. raw:: html
+.. admonition:: Design
 
-   <div style="background:#f0f9ff; border-left:4px solid #0ea5e9; padding:10px 16px; margin-bottom:16px; border-radius:0 8px 8px 0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:13px;">
-   <strong>Design:</strong> &nbsp; seeds running z-score statistics from a prior session file —
-   rewards from the very first window of the new session.
-   </div>
+   Seeds the running z-score statistics from a previous session's file, so rewards start from the first window.
 
 The standard :class:`~mne_rt.protocols.ZScoreProtocol` needs a warmup phase to
 estimate :math:`\hat\mu` and :math:`\hat\sigma` before rewards can be issued.

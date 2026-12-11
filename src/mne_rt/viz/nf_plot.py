@@ -157,6 +157,9 @@ class NFPlot(QMainWindow):
         modality accounts for (a linear model's intercept) is grey.
 
         .. versionadded:: 1.4.0
+    units : dict | None
+        Unit shown after each modality's value, by name, for units that
+        depend on the modality's parameters; others use the modality's own.
 
     See Also
     --------
@@ -217,6 +220,7 @@ class NFPlot(QMainWindow):
         display_smoothing: float = 0.3,
         verbose=None,
         combined: Optional[str] = None,
+        units: Optional[dict[str, str]] = None,
     ) -> None:
         from mne_rt._logging import set_log_level
 
@@ -225,6 +229,7 @@ class NFPlot(QMainWindow):
         if combined is not None and combined not in modalities:
             raise ValueError(f"combined={combined!r} is not one of the modalities {modalities}")
         self._mods = modalities
+        self._units = [(units or {}).get(m, _unit_for(m)) for m in modalities]
         self._scales = scales_dict
         self._sfreq = sfreq
         self._time_window = time_window
@@ -858,7 +863,7 @@ class NFPlot(QMainWindow):
         for i, curve in enumerate(self._curves):
             curve.setData(self._time_axis, self._buf[i])
             val = arr[i]
-            unit = _unit_for(self._mods[i])
+            unit = self._units[i]
             part = f"{_label_for(self._mods[i])}: {val:.4g}" + (f" {unit}" if unit else "")
 
             if thresholds is not None:

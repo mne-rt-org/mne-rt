@@ -13,6 +13,8 @@ from warnings import warn
 
 import numpy as np
 
+from mne_rt._logging import verbose
+
 
 class AdaptiveLMSFilter:
     """Adaptive LMS filter for real-time EOG / ECG artifact removal.
@@ -112,10 +114,22 @@ class AdaptiveLMSFilter:
         self._tail: Optional[np.ndarray] = None
         self._warned_sfreq = False
 
-    def fit(self, raw_info=None, **kwargs) -> "AdaptiveLMSFilter":
+    @verbose
+    def fit(self, raw_info=None, verbose=None, **kwargs) -> "AdaptiveLMSFilter":
         """Take the sampling frequency from ``raw_info``; no calibration is needed.
 
-        Returns ``self``.
+        Parameters
+        ----------
+        raw_info : mne.Info | None
+            Info of the stream to be filtered, for its sampling frequency.
+        verbose : bool | str | None
+            Log level for the call; see :func:`mne_rt.set_log_level`.
+        **kwargs
+            Ignored, for an interface shared with the other correctors.
+
+        Returns
+        -------
+        self : AdaptiveLMSFilter
         """
         if raw_info is not None:
             self.sfreq = float(raw_info["sfreq"])

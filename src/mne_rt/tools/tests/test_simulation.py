@@ -213,3 +213,22 @@ def test_simulate_raw_warns_when_epochs_overlap():
                 start=0.0,
                 data_type="fnirs",
             )
+
+
+@pytest.mark.parametrize("n_channels", [128, 256])
+def test_simulate_nf_session_large_montages_have_alpha_and_blinks(n_channels):
+    """biosemi128/256 have no 10-20 names, so occipital and frontal channels
+    are chosen by position: alpha strongest at the back, blinks at the front."""
+    import logging
+
+    level = logging.getLogger("mne").level
+    raw, _ = simulate_nf_session(
+        duration=4.0, sfreq=256.0, n_channels=n_channels, n_blinks=4, rng_seed=0
+    )
+    assert logging.getLogger("mne").level == level  # MNE's log level untouched
+    pos = np.array([raw.info["chs"][i]["loc"][:3] for i in range(n_channels)])
+    alpha = raw.copy().filter(8, 12, verbose=False).get_data().std(axis=1)
+    blink = raw.copy().filter(None, 3, verbose=False).get_data().std(axis=1)
+    # The strongest channels: alpha behind the head's centre, blinks in front.
+    assert pos[np.argsort(alpha)[-8:], 1].max() < 0
+    assert pos[np.argsort(blink)[-4:], 1].min() > 0

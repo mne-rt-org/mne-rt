@@ -25,9 +25,30 @@ the ``mne-rt`` shell command::
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 import textwrap
+
+
+class _ConsoleHandler(logging.Handler):
+    """Status lines to the current stdout, warnings and errors to stderr, looked
+    up when written so that redirected streams (and pytest's capture) get them."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        stream = sys.stderr if record.levelno >= logging.WARNING else sys.stdout
+        stream.write(self.format(record) + "\n")
+        stream.flush()
+
+
+# The command's own status lines: shown by default, unlike the library's INFO
+# messages, and silenced with --verbose ERROR.
+_say = logging.getLogger("mne_rt.cli")
+_say.propagate = False
+if not _say.handlers:
+    _say.addHandler(_ConsoleHandler())
+_say.setLevel(logging.INFO)
+
 
 # Top-level parser
 
@@ -819,7 +840,7 @@ def _build_protocol_from_args(args):
 
         threshold = getattr(args, "threshold", 0.0)
         protocol = ThresholdProtocol(threshold=threshold, direction=direction)
-        print(
+        _say.info(
             f"Protocol -> ThresholdProtocol(threshold={threshold}, "
             f"direction={protocol.direction!r})"
         )
@@ -836,7 +857,7 @@ def _build_protocol_from_args(args):
         zscore_threshold=zscore_threshold,
         min_std=zscore_min_std,
     )
-    print(
+    _say.info(
         f"Protocol -> ZScoreProtocol(zscore_threshold={zscore_threshold}, "
         f"warmup_windows={zscore_warmup}, min_std={zscore_min_std}, "
         f"direction={protocol.direction!r})"
@@ -888,7 +909,7 @@ def _cmd_demo(args) -> None:
 
     set_log_level(args.verbose)
 
-    print("MNE-RT Demo - simulating EEG ...")
+    _say.info("MNE-RT Demo - simulating EEG ...")
     import tempfile
     from pathlib import Path
 
@@ -934,7 +955,7 @@ def _cmd_demo(args) -> None:
     show_topo = not getattr(args, "no_topomap", False)
     do_save = not getattr(args, "no_save", True)
     if show_brain:
-        print(f"Brain activation: using {subjects_fs_dir}")
+        _say.info(f"Brain activation: using {subjects_fs_dir}")
     _check_flat_surf(getattr(args, "surf", "inflated"), subjects_fs_dir, show_brain)
 
     protocol = _build_protocol_from_args(args)
@@ -951,7 +972,7 @@ def _cmd_demo(args) -> None:
     nf.connect_to_lsl(mock_lsl=True, fname=str(fname_sim), verbose=args.verbose)
 
     # Always record a brief baseline so the report and ERD/ERS work
-    print("Recording brief baseline (10 s) ...")
+    _say.info("Recording brief baseline (10 s) ...")
     nf.record_baseline(baseline_duration=10, verbose=args.verbose)
 
     nf.record_main(
@@ -972,12 +993,12 @@ def _cmd_demo(args) -> None:
     if do_save:
         saved = nf.save()
         for kind, path in saved.items():
-            print(f"  [{kind}] -> {path}")
+            _say.info(f"  [{kind}] -> {path}")
         try:
             report_path = nf.create_report()
-            print(f"  [report] -> {report_path}")
+            _say.info(f"  [report] -> {report_path}")
         except Exception as exc:
-            print(f"  [report] skipped ({exc})")
+            _say.warning(f"  [report] skipped ({exc})")
 
 
 def _cmd_demo_erp(args) -> None:
@@ -991,7 +1012,7 @@ def _cmd_demo_erp(args) -> None:
     import mne
     import numpy as np
 
-    print("MNE-RT ERP Demo - downloading/loading MNE sample data ...")
+    _say.info("MNE-RT ERP Demo - downloading/loading MNE sample data ...")
     data_path = mne.datasets.sample.data_path()
     raw_full = mne.io.read_raw_fif(
         str(data_path) + "/MEG/sample/sample_audvis_raw.fif",
@@ -1007,7 +1028,7 @@ def _cmd_demo_erp(args) -> None:
 
     mock_path = str(Path(tempfile.mkdtemp(prefix="mne_rt_demo_erp_")) / "demo_raw.fif")
     raw_demo.save(mock_path, overwrite=True, verbose=False)
-    print(f"  Saved {raw_demo.times[-1]:.0f} s demo file -> {mock_path}")
+    _say.info(f"  Saved {raw_demo.times[-1]:.0f} s demo file -> {mock_path}")
 
     from mne_rt.viz import require_qt
 
@@ -1028,7 +1049,7 @@ def _cmd_demo_erp(args) -> None:
     show_brain = getattr(args, "brain", False)
 
     if not any([show_epoch_plot, show_topo, show_butterfly, show_compare, show_tfr, show_brain]):
-        print("All plots disabled - nothing to show.  Remove --no-* flags to enable plots.")
+        _say.warning("All plots disabled - nothing to show.  Remove --no-* flags to enable plots.")
         return
 
     inv = None
@@ -1036,14 +1057,14 @@ def _cmd_demo_erp(args) -> None:
         from mne_rt.viz import brain_plot
 
         if not (brain_plot._pyvista_available and brain_plot._pyvistaqt_available):
-            print("--brain needs PyVista:  pip install 'mne-rt[viz]'")
+            _say.error("--brain needs PyVista:  pip install 'mne-rt[viz]'")
             return
-        print("  Brain view: the sample subject's EEG inverse ...")
+        _say.info("  Brain view: the sample subject's EEG inverse ...")
         inv = mne.minimum_norm.read_inverse_operator(
             data_path / "MEG" / "sample" / "sample_audvis-eeg-oct-6-eeg-inv.fif", verbose=False
         )
 
-    print("\n-- Connecting RTEpochs ----------------------------------------------")
+    _say.info("\n-- Connecting RTEpochs ----------------------------------------------")
     from mne_rt import RTEpochs
 
     rt = RTEpochs(
@@ -1125,11 +1146,11 @@ def _cmd_demo_erp(args) -> None:
         update_times.append(dt)
         # No processEvents() here: this runs on rt.run()'s thread, and the
         # main loop below already processes the GUI's events.
-        print(f"  trial {n_accepted:3d} | {condition:<22s} | update {dt:.1f} ms")
+        _say.info(f"  trial {n_accepted:3d} | {condition:<22s} | update {dt:.1f} ms")
 
     rt.on_trial = on_trial
 
-    print(f"\n-- Collecting {args.n_trials} trials ---------------------------------------")
+    _say.info(f"\n-- Collecting {args.n_trials} trials ---------------------------------------")
     done = threading.Event()
 
     def _collect():
@@ -1146,20 +1167,22 @@ def _cmd_demo_erp(args) -> None:
         app.processEvents()
         time.sleep(0.02)
         if sentinel is not None and not sentinel.isVisible():
-            print("\n  Window closed - stopping early.")
+            _say.info("\n  Window closed - stopping early.")
             rt.stop()
             break
 
     rt.disconnect()
-    print(f"\n  Accepted: {rt.n_accepted_} trials")
+    _say.info(f"\n  Accepted: {rt.n_accepted_} trials")
     if update_times:
-        print(f"  Latency : mean={np.mean(update_times):.1f} ms  max={np.max(update_times):.1f} ms")
+        _say.info(
+            f"  Latency : mean={np.mean(update_times):.1f} ms  max={np.max(update_times):.1f} ms"
+        )
 
     if any(w.isVisible() for w in all_windows):
-        print("\nAll trials collected - close all windows to exit.")
+        _say.info("\nAll trials collected - close all windows to exit.")
         app.exec()
     else:
-        print("\nDone.")
+        _say.info("\nDone.")
 
 
 def _cmd_demo_decode(args) -> None:
@@ -1175,7 +1198,7 @@ def _cmd_demo_decode(args) -> None:
 
     mne.set_log_level("WARNING")
 
-    print(f"MNE-RT Decoding Demo - loading PhysioNet subject {args.subject} ...")
+    _say.info(f"MNE-RT Decoding Demo - loading PhysioNet subject {args.subject} ...")
     runs = [6, 10, 14]
     files = mne.datasets.eegbci.load_data(args.subject, runs, update_path=True, verbose=False)
     raws = [mne.io.read_raw_edf(f, preload=True, verbose=False) for f in files]
@@ -1196,7 +1219,7 @@ def _cmd_demo_decode(args) -> None:
         preload=True,
         verbose=False,
     )
-    print(f"Epochs: {len(epochs)}  |  left={len(epochs['left'])}  right={len(epochs['right'])}")
+    _say.info(f"Epochs: {len(epochs)}  |  left={len(epochs['left'])}  right={len(epochs['right'])}")
 
     # Hold out `--n-test-epochs` per class for the live streaming demo below;
     # everything else is used to fit and cross-validate the decoder.
@@ -1215,10 +1238,10 @@ def _cmd_demo_decode(args) -> None:
 
     decoder = RTDecode(info=epochs.info, spatial_filter="csp", n_components=args.n_components)
 
-    print("Cross-validating CSP + logistic regression ...")
+    _say.info("Cross-validating CSP + logistic regression ...")
     cv = ShuffleSplit(n_splits=5, test_size=0.2, random_state=0)
     scores = cross_val_score(decoder.pipeline, X_train, y_train, cv=cv, n_jobs=1)
-    print(f"  Cross-validated accuracy: {scores.mean():.2f} +/- {scores.std():.2f}")
+    _say.info(f"  Cross-validated accuracy: {scores.mean():.2f} +/- {scores.std():.2f}")
 
     decoder.fit(X_train, y_train, verbose=False)
 
@@ -1257,7 +1280,7 @@ def _cmd_demo_decode(args) -> None:
     proba = np.asarray(nf.nf_data.get("decode", []))
     hop_s = args.winsize * 0.5
     sfreq = epochs.info["sfreq"]
-    print(f"\nLive decode windows: {len(proba)}")
+    _say.info(f"\nLive decode windows: {len(proba)}")
     n_correct = 0
     for i, label in enumerate(test_labels):
         t0 = i * n_samples_per_epoch / sfreq
@@ -1269,20 +1292,20 @@ def _cmd_demo_decode(args) -> None:
         mean_p_right = seg.mean()
         predicted = "right" if mean_p_right >= 0.5 else "left"
         n_correct += predicted == label
-        print(
+        _say.info(
             f"  segment {i:2d} | true={label:<5s} | mean P(right)={mean_p_right:.2f} "
             f"| predicted={predicted:<5s} {'OK' if predicted == label else 'X'}"
         )
     n_segments = len(test_labels)
     if n_segments:
-        print(
+        _say.info(
             f"\nSegment-level accuracy: {n_correct}/{n_segments} ({100 * n_correct / n_segments:.0f}%)"
         )
 
     if not args.no_save:
         saved = nf.save()
         for kind, path in saved.items():
-            print(f"  [{kind}] -> {path}")
+            _say.info(f"  [{kind}] -> {path}")
 
 
 def _cmd_baseline(args) -> None:
@@ -1307,7 +1330,7 @@ def _cmd_baseline(args) -> None:
         verbose=args.verbose,
     )
     nf.record_baseline(baseline_duration=args.duration, verbose=args.verbose)
-    print(f"Baseline complete.  Data saved to: {nf.subject_dir}")
+    _say.info(f"Baseline complete.  Data saved to: {nf.subject_dir}")
 
 
 def _check_flat_surf(surf: str, subjects_fs_dir, show_brain: bool) -> None:
@@ -1345,14 +1368,11 @@ def _cmd_run(args) -> None:
     )
 
     if want_epoch_plots and not getattr(args, "stim_ch", None):
-        import sys as _sys
-
-        print(
+        _say.error(
             "ERROR: --topo / --epoch-plot / --butterfly / --compare-evoked / --tfr require "
-            "--stim-ch <CHANNEL>  (e.g. --stim-ch 'STI 014')",
-            file=_sys.stderr,
+            "--stim-ch <CHANNEL>  (e.g. --stim-ch 'STI 014')"
         )
-        _sys.exit(1)
+        sys.exit(1)
 
     artifact_correction = args.artifact_correction or False
     _check_flat_surf(args.surf, getattr(args, "subjects_fs_dir", None), args.brain)
@@ -1375,28 +1395,25 @@ def _cmd_run(args) -> None:
     )
 
     if artifact_correction == "gedai":
-        print("Fitting GEDAI denoiser from baseline ...")
+        _say.info("Fitting GEDAI denoiser from baseline ...")
         nf.record_baseline(baseline_duration=60, verbose=args.verbose)
         nf.fit_gedai()
     elif artifact_correction == "orica":
-        print("Finding the blink component of the baseline for ORICA ...")
+        _say.info("Finding the blink component of the baseline for ORICA ...")
         nf.record_baseline(baseline_duration=60, verbose=args.verbose)
         nf.get_blink_template()
         if nf.blink_template is None:
-            import sys as _sys
-
-            print(
+            _say.error(
                 "ERROR: no blink component was found in the baseline, so ORICA has "
-                "nothing to remove. Record again with blinks, or use another method.",
-                file=_sys.stderr,
+                "nothing to remove. Record again with blinks, or use another method."
             )
-            _sys.exit(1)
+            sys.exit(1)
     elif artifact_correction == "asr":
-        print("Fitting ASR denoiser from baseline ...")
+        _say.info("Fitting ASR denoiser from baseline ...")
         nf.record_baseline(baseline_duration=60, verbose=args.verbose)
         nf.fit_asr(window_len=args.winsize)
     elif artifact_correction == "maxwell":
-        print("Computing SSS/tSSS Maxwell filter from sensor geometry ...")
+        _say.info("Computing SSS/tSSS Maxwell filter from sensor geometry ...")
         nf.fit_maxwell()
 
     osc_sender = None
@@ -1408,14 +1425,14 @@ def _cmd_run(args) -> None:
             port=args.osc_port,
             prefix=args.osc_prefix,
         )
-        print(f"OSC output -> {osc_sender.target}  prefix={osc_sender.prefix}")
+        _say.info(f"OSC output -> {osc_sender.target}  prefix={osc_sender.prefix}")
 
     lsl_sender = None
     if getattr(args, "lsl_output", False):
         from mne_rt.lsl_output import LSLSender
 
         lsl_sender = LSLSender(stream_name=getattr(args, "lsl_stream_name", "MNE_RT"))
-        print(f"LSL output -> stream '{lsl_sender.stream_name}'")
+        _say.info(f"LSL output -> stream '{lsl_sender.stream_name}'")
 
     protocol = _build_protocol_from_args(args)
 
@@ -1504,7 +1521,7 @@ def _cmd_run(args) -> None:
             _epoch_done.set()
 
         threading.Thread(target=_collect_epochs, daemon=True).start()
-        print(f"Epoch plots active - stimulus channel: {args.stim_ch}")
+        _say.info(f"Epoch plots active - stimulus channel: {args.stim_ch}")
 
     try:
         nf.record_main(
@@ -1532,7 +1549,7 @@ def _cmd_run(args) -> None:
         if lsl_sender is not None:
             lsl_sender.close()
 
-    print(f"Session complete.  Data saved to: {nf.subject_dir}")
+    _say.info(f"Session complete.  Data saved to: {nf.subject_dir}")
 
 
 # Entry point
@@ -1548,6 +1565,7 @@ def main(argv=None) -> None:
     """
     parser = _build_parser()
     args = parser.parse_args(argv)
+    _say.setLevel(logging.ERROR if args.verbose == "ERROR" else logging.INFO)
 
     if args.version:
         try:
@@ -1579,10 +1597,10 @@ def main(argv=None) -> None:
     try:
         handler(args)
     except KeyboardInterrupt:
-        print("\nInterrupted.")
+        _say.info("\nInterrupted.")
         sys.exit(0)
     except Exception as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        _say.error("ERROR: %s", exc)
         raise
 
 

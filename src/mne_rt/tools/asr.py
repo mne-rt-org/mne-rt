@@ -19,7 +19,7 @@ from typing import Optional
 import numpy as np
 from scipy import linalg
 
-from mne_rt._logging import logger
+from mne_rt._logging import logger, verbose
 
 
 class ASRDenoiser:
@@ -158,11 +158,13 @@ class ASRDenoiser:
         self._T: Optional[np.ndarray] = None  # per-component RMS thresholds
         self._fitted: bool = False
 
+    @verbose
     def fit(
         self,
         data: np.ndarray,
         sfreq: float,
         window_len: float = 1.0,
+        verbose=None,
     ) -> "ASRDenoiser":
         """Calibrate from a clean resting-state baseline.
 
@@ -175,6 +177,8 @@ class ASRDenoiser:
         window_len : float, default 1.0
             Calibration window length in seconds; about the length of the
             windows :meth:`transform` will be given.
+        verbose : bool | str | None
+            Log level for the call; see :func:`mne_rt.set_log_level`.
 
         Returns
         -------
@@ -229,6 +233,12 @@ class ASRDenoiser:
         self._T = mu + self.cutoff * sigma
         self.window_len_ = win_samp / sfreq
         self._fitted = True
+        logger.info(
+            "ASR calibrated on %d of %d windows of %.2f s.",
+            int(keep.sum()),
+            len(keep),
+            self.window_len_,
+        )
         return self
 
     def transform(self, data: np.ndarray) -> np.ndarray:

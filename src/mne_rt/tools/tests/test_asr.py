@@ -196,3 +196,23 @@ def test_channel_offsets_are_not_mixed():
     out = asr.transform(window + artifact + offsets)
     left = np.linalg.norm(out - offsets - window) / np.linalg.norm(artifact)
     assert left < 0.3, left
+
+
+def test_fit_takes_verbose(caplog):
+    """The tools' fit methods take verbose= and log what they did at INFO."""
+    import logging
+
+    from mne_rt.tools import ORICA, AdaptiveLMSFilter, ASRDenoiser
+
+    rng = np.random.default_rng(0)
+    X = rng.standard_normal((4, 2000))
+    # mne_rt's logger does not propagate, so caplog listens on it directly.
+    log = logging.getLogger("mne_rt")
+    log.addHandler(caplog.handler)
+    try:
+        ASRDenoiser().fit(X, sfreq=256.0, verbose="INFO")
+        ORICA(n_channels=4, random_state=0).fit(X, n_epochs=2, verbose="INFO")
+    finally:
+        log.removeHandler(caplog.handler)
+    assert "ASR calibrated" in caplog.text and "ORICA fitted" in caplog.text
+    assert AdaptiveLMSFilter(ref_ch_idx=0).fit(verbose=False).sfreq is None

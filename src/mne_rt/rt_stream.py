@@ -2588,6 +2588,7 @@ class RTStream(ModalityMixin):
                 display_smoothing=display_smoothing,
                 # Its row shows each modality's part of it (contributions()).
                 combined=combined_name if combiner is not None else None,
+                units={m: _unit_for(m, self.mod_params_dict.get(m)) for m in _display_mods},
             )
             nf_plot.show()
 
@@ -5341,7 +5342,7 @@ class RTStream(ModalityMixin):
             # _label_for already appends the instance label, so adding it again
             # renders "Power (alpha)\n(alpha)".
             ylabel = _label_for(mod)
-            unit = _unit_for(mod)
+            unit = _unit_for(mod, (getattr(self, "mod_params_dict", {}) or {}).get(mod))
             ax.set_ylabel(f"{ylabel}\n{unit}" if unit else ylabel, fontsize=8)
             if mod == combined:
                 ax.set_facecolor("#fbfbfd")

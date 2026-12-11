@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from mne_rt._logging import logger, verbose
+
 _NONLINEARITIES = ("tanh", "pow3", "gauss")
 
 
@@ -223,7 +225,10 @@ class ORICA:
         self.W = u @ vt
         self._mixing_matrix = None
 
-    def fit(self, X: np.ndarray, n_epochs: int = 20, learning_rate: float = 0.1) -> ORICA:
+    @verbose
+    def fit(
+        self, X: np.ndarray, n_epochs: int = 20, learning_rate: float = 0.1, verbose=None
+    ) -> ORICA:
         """Fit on a calibration recording, such as a baseline.
 
         The whitening is estimated from all of ``X``, then the unmixing matrix
@@ -237,6 +242,8 @@ class ORICA:
             Passes through the data.
         learning_rate : float
             Step of each update while fitting, in ``(0, 1]``.
+        verbose : bool | str | None
+            Log level for the call; see :func:`mne_rt.set_log_level`.
 
         Returns
         -------
@@ -266,6 +273,7 @@ class ORICA:
                     running=False,
                     learning_rate=learning_rate,
                 )
+        logger.info("ORICA fitted: %d components from %d samples.", self.W.shape[0], X.shape[1])
         return self
 
     def partial_fit(self, X: np.ndarray) -> ORICA:
