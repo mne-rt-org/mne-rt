@@ -13,6 +13,9 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- **Viewers for epoch collection.** :meth:`~mne_rt.RTEpochs.run`
+  now takes ``viewers=["erp"]`` like the stream recorder;
+  ``show_erp`` still works but is deprecated.
 - **Bad channels and windows in a session.** :meth:`~mne_rt.RTStream.find_bad_channels`
   leaves channels found bad on the baseline out of the session, and ``record_main``'s
   ``track`` takes ``"bad_windows"`` (windows outside a Riemannian potato get no
@@ -1025,6 +1028,9 @@ Bug fixes
   no bound at all a minimum-version resolution selected pytest 2.0.0 (2011),
   which does not build. A new **Minimum deps** CI job installs the oldest
   versions each bound allows, so these cannot drift back into fiction.
+- **Viewers for epoch collection.** :meth:`~mne_rt.RTEpochs.run`
+  now takes ``viewers=["erp"]`` like the stream recorder;
+  ``show_erp`` still works but is deprecated.
 - **Bad channels broke every source-space window.** The cached source operator's
   columns follow the forward model's channels, which exclude ``info["bads"]`` and
   any channel without a digitised position, but it was applied to the full data
