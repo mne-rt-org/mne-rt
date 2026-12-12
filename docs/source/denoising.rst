@@ -578,6 +578,12 @@ from transient artifacts.
         bad_channels = detector.update(window)
         raw.info["bads"] = bad_channels
 
+**In a session.**  :meth:`~mne_rt.RTStream.find_bad_channels` runs it over the
+baseline and leaves the channels it finds out of the session; call it right
+after :meth:`~mne_rt.RTStream.record_baseline`, before anything is fitted.
+``record_main(track={"bad_channels": True})`` keeps it running on each window
+and reports channels that go bad mid-session (:attr:`~mne_rt.RTStream.bad_channels_found`).
+
 ----
 
 .. _denoising-riemannian-potato:
@@ -639,6 +645,11 @@ artifact when :math:`z_t > \theta` (default :math:`\theta = 3`).
             compute_nf_feature(window)
         else:
             logger.debug("Artifact detected (z=%.2f) — window skipped", z_score)
+
+**In a session.**  ``record_main(track={"bad_windows": True})`` fits it on the
+baseline and tests each window before artifact correction: a window outside the
+potato gives no feedback, does not update the z-scoring, and is saved as
+``n/a`` with a ``rejected`` column (:attr:`~mne_rt.RTStream.bad_window_rate`).
 
 **When to use.**  Any EEG or MEG setup where transient artifacts (blinks,
 muscle bursts, electrode pops) need to be excluded from the feature
