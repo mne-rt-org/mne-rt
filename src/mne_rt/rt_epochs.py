@@ -467,9 +467,7 @@ class RTEpochs:
                 requested.append("erp")
         unknown = sorted(set(requested) - {"erp"})
         if unknown:
-            raise ValueError(
-                f"Unknown viewer(s): {', '.join(unknown)}. Available: 'erp'."
-            )
+            raise ValueError(f"Unknown viewer(s): {', '.join(unknown)}. Available: 'erp'.")
         if verbose is not None:
             set_log_level(verbose)
         if not self._connected:
