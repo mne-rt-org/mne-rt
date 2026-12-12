@@ -61,9 +61,8 @@ block = dict(
     duration=15,
     modality=["sensor_power"],
     protocol=ZScoreProtocol(direction="up", warmup_windows=5, zscore_threshold=0.5),
-    track_snr=True,
-    show_nf_signal=False,
-    show_raw_signal=False,
+    track={"artifact_rate": 100.0, "snr": True},
+    viewers=[],
 )
 nf.run_blocks([block, block], rest_duration=2, verbose=False)
 
@@ -71,11 +70,10 @@ nf.run_blocks([block, block], rest_duration=2, verbose=False)
 # Quality
 # -------
 # Two measures tell whether a block is usable. The **artifact rate** is the
-# fraction of windows with a peak-to-peak amplitude over
-# ``artifact_threshold_uv`` (100 µV by default); above about 20 %, check the
-# electrodes or the participant's movement. The **SNR**, with
-# ``track_snr=True``, is each window's power in the feedback band against the
-# rest, in dB.
+# fraction of windows with a peak-to-peak amplitude over the threshold given
+# in ``track`` (100 µV by default); above about 20 %, check the electrodes or
+# the participant's movement. The **SNR**, with ``"snr"`` in ``track``, is each
+# window's power in the feedback band against the rest, in dB.
 #
 # :attr:`~mne_rt.RTStream.block_results` keeps each block's values, rewards,
 # window onsets and quality measures.
@@ -172,8 +170,7 @@ nf2.record_main(
     duration=15,
     modality=["sensor_power"],
     protocol=TransferProtocol(fname=prior, modality="sensor_power", direction="up"),
-    show_nf_signal=False,
-    show_raw_signal=False,
+    viewers=[],
     verbose=False,
 )
 rewarded = np.flatnonzero(np.asarray(nf2.reward_data["sensor_power"]) > 0)
@@ -182,7 +179,7 @@ print(f"session 02: {first}, {rewarded.size} rewarded")
 
 # %%
 # To try other settings on a session already recorded, save its raw data with
-# ``save_raw=True``, then run it again through the same pipeline with
+# ``save=("tsv", "raw")``, then run it again through the same pipeline with
 # :meth:`~mne_rt.RTStream.replay`::
 #
 #     nf.replay(fname="sub-01_ses-01_task-neurofeedback_raw.fif", modality=["erd_ers"])

@@ -97,8 +97,7 @@ nf.record_main(
         "microstates@B": {"target_state": "B"},
     },
     signal_smoothing=1.0,
-    show_nf_signal=False,
-    show_raw_signal=False,
+    viewers=[],
     verbose=False,
 )
 

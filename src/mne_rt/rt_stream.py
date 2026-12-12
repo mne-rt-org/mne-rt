@@ -57,6 +57,7 @@ from mne_lsl.lsl import local_clock
 from mne_lsl.player import PlayerLSL as Player
 from mne_lsl.stream import StreamLSL as Stream
 
+from mne_rt import _record_options
 from mne_rt._logging import logger, set_log_level, verbose
 from mne_rt._montage import builtin_montage
 from mne_rt._naming import MODALITY_SEP, osc_address_name, parse_modality, split_modality
@@ -861,8 +862,8 @@ class RTStream(ModalityMixin):
         based source localisation.
     subjects_fs_dir : str | None, default None
         FreeSurfer subjects directory.  Required when
-        ``subject_fs_id != "fsaverage"`` or when ``show_brain_activation``
-        is requested.
+        ``subject_fs_id != "fsaverage"``. The brain viewer draws the
+        ``fsaverage`` found here, or MNE's without one.
     source_space : {"surface", "volume"}, default "surface"
         Geometry of the source space built by
         :meth:`compute_inv_operator`.  ``"surface"`` is the cortical-surface
@@ -1810,42 +1811,26 @@ class RTStream(ModalityMixin):
         modality: Union[str, list[str]] = "sensor_power",
         picks: Optional[Union[str, list[str]]] = None,
         winsize: float = 1.0,
-        estimate_delays: bool = False,
+        *,
         modality_params: Optional[dict[str, Any]] = None,
-        show_raw_signal: bool = True,
-        show_nf_signal: bool = True,
-        time_window: float = 30.0,
-        show_topo: bool = False,
-        topo_bands: Optional[dict] = None,
-        show_brain_activation: bool = False,
-        brain_surf: str = "inflated",
-        brain_mode: str = "power",
-        brain_freq_range: tuple[float, float] = (8.0, 13.0),
-        zscore_normalize: bool = False,
-        zscore_warmup: int = 10,
-        zscore_alpha: float = 0.0,
-        osc_sender: Optional[Any] = None,
-        lsl_sender: Optional[Any] = None,
         protocol: Optional[Any] = None,
         combiner: Optional[Any] = None,
         combined_name: str = "combined",
         gate_conditions: Optional[list[str]] = None,
-        save_raw: bool = False,
-        save_tsv: bool = True,
+        normalize: Union[bool, dict] = False,
+        signal_smoothing: float = 0.25,
+        viewers: Optional[Union[str, list[str]]] = None,
+        viewer_options: Optional[dict[str, dict]] = None,
+        arrange_windows: bool = True,
+        track: Optional[dict] = None,
+        outputs: Optional[list] = None,
+        save: Optional[Union[str, tuple[str, ...]]] = None,
         run: Optional[int] = None,
         disconnect: bool = True,
         ref_channel: str = "Fp1",
-        signal_smoothing: float = 0.25,
-        display_smoothing: float = 0.3,
-        topo_display_smoothing: float = 1.0,
-        brain_display_smoothing: float = 0.3,
-        track_artifact_rate: bool = True,
-        artifact_threshold_uv: float = 100.0,
-        track_snr: bool = False,
-        snr_frange: Optional[tuple] = None,
-        show_connectivity: bool = False,
-        arrange_windows: bool = True,
+        estimate_delays: bool = False,
         verbose: Union[bool, str, None] = None,
+        **kwargs,
     ) -> None:
         """Stream M/EEG, extract neural features, and drive NF visualisation.
 
@@ -1890,9 +1875,6 @@ class RTStream(ModalityMixin):
             available channels.  Must be ``None`` for source-space modalities.
         winsize : float, default 1.0
             Analysis window length in seconds.
-        estimate_delays : bool, default False
-            Measure and save per-step timing (acquisition, artifact
-            correction, feature extraction).
         modality_params : dict | None, default None
             Per-modality parameter overrides.  Keys are modality names;
             values are dicts of ``{parameter: new_value}`` pairs that
@@ -1909,83 +1891,6 @@ class RTStream(ModalityMixin):
                     "source_connectivity@theta": {"frange": [4, 8]},
                     "source_connectivity@alpha": {"frange": [8, 13]},
                 },
-        show_raw_signal : bool, default True
-            Show the :class:`~mne_rt.viz.RawPlot` scrolling raw M/EEG viewer.
-        show_nf_signal : bool, default True
-            Show the :class:`~mne_rt.viz.NFPlot` real-time NF monitor.
-        time_window : float, default 30.0
-            Visible time range in seconds for the signal plot.
-        show_topo : bool, default False
-            Show the :class:`~mne_rt.viz.TopomapPlot` real-time scalp topomap
-            display.  Requires the montage to be set on the channel info.
-        topo_bands : dict | None, default None
-            Frequency bands to show in the topomap as
-            ``{label: (f_low, f_high)}``.  ``None`` uses the default
-            δ/θ/α/β/γ bands.
-        show_brain_activation : bool, default False
-            Show the :class:`~mne_rt.viz.BrainPlot` 3D brain activation
-            display (requires a fitted inverse operator). It draws the
-            ``fsaverage`` of ``subjects_fs_dir``, or MNE's without one.
-
-            .. versionchanged:: 1.4.0
-               ``subjects_fs_dir`` is no longer required.
-        brain_surf : {"inflated", "pial", "white", "sphere", "flat"}, default "inflated"
-            Cortical surface geometry for the brain display.
-            ``"pial"`` shows the true cortical folding; ``"inflated"``
-            unfolds gyri/sulci for easier label inspection.
-        brain_mode : {"power", "activation"}, default "power"
-            What the brain display starts with: ``"power"`` shows source power
-            in ``brain_freq_range``; ``"activation"`` shows mean amplitude. Its
-            window's "Display Mode" and "Custom Band" controls change it during
-            the run.
-        brain_freq_range : (float, float), default (8.0, 13.0)
-            Frequency band in Hz used to band-pass the data before computing
-            source power for the brain display.
-        zscore_normalize : bool, default False
-            Apply online z-score normalisation to each NF feature value
-            before storing and displaying it.  During the first
-            ``zscore_warmup`` windows the raw value is passed through
-            unchanged; once warmup completes, each value is normalised as
-            ``z = (x − μ) / σ`` where μ and σ are estimated from the
-            warmup windows.  If ``zscore_alpha > 0`` the statistics are
-            updated after every window with an exponential moving average
-            so the normaliser slowly tracks drift.
-
-            The estimate is scale-free: σ is used exactly as observed, whatever
-            the feature's units, so band power (~1e-13 V²/Hz) and a connectivity
-            index (~1) both come out around 1. A feature with no spread at all
-            has no z-score and yields ``0.0``. When this is enabled the plot's
-            display scales become 1.0, since the traces are no longer in native
-            units.
-
-            .. versionchanged:: 1.2.0
-                Previously σ was floored at ``1e-6``, which for power-like
-                features replaced the real spread and made z-scores several
-                orders of magnitude too small.
-        zscore_warmup : int, default 10
-            Number of windows to collect before activating normalisation.
-            The mean and standard deviation of these windows are used as
-            the initial statistics.
-
-            Longer is better: σ estimated from a handful of windows carries
-            its own sampling error, and the first analysis window of a run
-            tends to read low (the acquisition buffer is still filling), which
-            inflates σ and shrinks every later z-score. Measured on synthetic
-            EEG band power, the spread of the resulting trace was ~0.5 at
-            ``zscore_warmup=8`` and ~1.0 at 60.
-        zscore_alpha : float, default 0.0
-            EMA forgetting factor for updating μ and σ each window.
-            ``0.0`` freezes statistics after warmup (recommended for most
-            NF protocols).  Values in [0.01, 0.1] add slow adaptation.
-        osc_sender : OSCSender | None, default None
-            If provided, each computed NF value is also broadcast over OSC
-            to the configured host/port after every update cycle.
-            See :class:`~mne_rt.osc.OSCSender`.
-        lsl_sender : LSLSender | None, default None
-            If provided, each computed NF value is pushed into an LSL stream
-            outlet after every update cycle.  Faster and more reliable than
-            OSC for same-machine feedback delivery.
-            See :class:`~mne_rt.lsl_output.LSLSender`.
         protocol : Protocol instance | dict | None, default None
             Real-time NF reward protocol evaluated on every analysis window.
             Pass a single Protocol instance (e.g.
@@ -1998,7 +1903,7 @@ class RTStream(ModalityMixin):
             several different values per window.  On each
             window the protocol's ``evaluate(value)`` method is called and
             ``(crossed, magnitude)`` is recorded.  Results are accessible via
-            :attr:`reward_data` after the session.  When ``show_nf_signal=True``,
+            :attr:`reward_data` after the session.  When the ``"nf"`` viewer is shown,
             each protocol's ``current_threshold`` (fixed or adaptive) is also
             drawn live as a dashed horizontal line on the corresponding
             :class:`~mne_rt.viz.NFPlot` subplot; modalities without a
@@ -2015,9 +1920,11 @@ class RTStream(ModalityMixin):
 
             Combining features whose units differ by orders of magnitude (band
             power in V²/Hz against a dimensionless laterality index, say)
-            requires ``zscore_normalize=True``; otherwise the largest-scale
+            requires ``normalize=True``; otherwise the largest-scale
             feature dominates, and a warning is issued.
             See :mod:`mne_rt.combiners`.
+        combined_name : str, default "combined"
+            Name of the combined trace.  Must not collide with a modality name.
         gate_conditions : list of str | None, default None
             Restrict feedback to windows running one of these conditions, as
             labelled by the marker stream attached with
@@ -2026,26 +1933,40 @@ class RTStream(ModalityMixin):
             versions.  A window outside the gate still computes its features
             and is saved, but no protocol is evaluated for it and nothing is
             sent over OSC or LSL; see Notes.
-        combined_name : str, default "combined"
-            Name of the combined trace.  Must not collide with a modality name.
-        save_raw : bool, default False
-            Persist the raw pre-correction M/EEG acquired during the main
-            session to ``raw/<stem>-raw.fif``.  Off by default because FIF
-            files can be large; enable when the raw continuous signal is
-            needed for offline re-analysis or provenance.
-        run : int | None, default None
-            BIDS ``run-`` index for the output filenames, 1-based.  ``None``
-            omits the entity, which is the behaviour of earlier versions.
-            :meth:`run_blocks` sets it per block, so one block no longer
-            overwrites the previous one's files.
-        disconnect : bool, default True
-            Disconnect the stream once the session has been saved.  ``False``
-            keeps it open for a following block; see :meth:`run_blocks`.
-        save_tsv : bool, default True
-            Also write the per-window values as a BIDS ``_beh.tsv`` table with a
-            ``_beh.json`` sidecar, alongside the session JSON.  The table carries
-            an ``onset`` and ``duration`` column per window, so the trace can be
-            aligned against a stimulus log without assuming a regular grid.
+        normalize : bool | dict, default False
+            Online z-score normalisation of each NF feature value before it is
+            stored and displayed. ``True`` uses the defaults; a dict sets
+            ``"warmup"`` (int, default 10) and ``"alpha"`` (float, default 0.0)
+            and turns it on.
+
+            During the first ``warmup`` windows the raw value is passed
+            through unchanged; once warmup completes, each value is normalised
+            as ``z = (x − μ) / σ`` where μ and σ are estimated from the warmup
+            windows. If ``alpha > 0`` the statistics are updated after every
+            window with an exponential moving average so the normaliser slowly
+            tracks drift.
+
+            The estimate is scale-free: σ is used exactly as observed, whatever
+            the feature's units, so band power (~1e-13 V²/Hz) and a connectivity
+            index (~1) both come out around 1. A feature with no spread at all
+            has no z-score and yields ``0.0``. When this is enabled the plot's
+            display scales become 1.0, since the traces are no longer in native
+            units.
+
+            ``warmup`` is the number of windows whose mean and standard
+            deviation seed the statistics. Longer is better: σ estimated from a
+            handful of windows carries its own sampling error, and the first
+            analysis window of a run tends to read low (the acquisition buffer
+            is still filling), which inflates σ and shrinks every later z-score.
+            Measured on synthetic EEG band power, the spread of the resulting
+            trace was ~0.5 at ``warmup=8`` and ~1.0 at 60. ``alpha`` is the EMA
+            forgetting factor for μ and σ, in [0, 1): ``0.0`` freezes them after
+            warmup (recommended for most NF protocols); values in [0.01, 0.1]
+            add slow adaptation.
+
+            .. versionadded:: 1.4.0
+               Replaces ``zscore_normalize``, ``zscore_warmup`` and
+               ``zscore_alpha``.
         signal_smoothing : float, default 0.25
             Exponential moving average (EMA) factor applied to each NF feature
             value before it is stored and displayed.  Controls the trade-off
@@ -2059,49 +1980,44 @@ class RTStream(ModalityMixin):
             before protocol evaluation, so protocols see the smoothed value.
             A protocol's own ``smoothing`` counts the other way, as the
             previous value's weight: 0.75 there is 0.25 here.
-        display_smoothing : float, default 0.3
-            Additional EMA factor applied **only** inside the live signal
-            plot.  Does not affect stored ``nf_data`` or protocol evaluation.
-            Lower values give a smoother, slower-reacting display curve;
-            ``1.0`` disables this extra layer and shows the already
-            ``signal_smoothing``-filtered values directly.
-        topo_display_smoothing : float, default 1.0
-            EMA factor for the :class:`~mne_rt.viz.TopomapPlot` band-power maps.
-            ``1.0`` (default) disables smoothing so transient artifacts remain
-            visible for operator monitoring.  Lower values progressively
-            smooth the spatial maps across consecutive windows.
-        brain_display_smoothing : float, default 0.3
-            EMA factor for the :class:`~mne_rt.viz.BrainPlot` per-vertex
-            activation arrays.  Blends consecutive frames so the cortical
-            map transitions smoothly.  ``1.0`` disables smoothing.
-        ref_channel : str, default "Fp1"
-            Reference channel used for LMS artifact correction
-            (``artifact_correction="lms"`` only).  Ignored for all other
-            correction methods.
-        track_artifact_rate : bool, default True
-            If ``True``, count windows whose peak-to-peak amplitude exceeds
-            ``artifact_threshold_uv`` and store the fraction as
-            :attr:`artifact_rate` at the end of the session.
-        artifact_threshold_uv : float, default 100.0
-            Peak-to-peak amplitude threshold in µV used to classify a window
-            as artifactual when ``track_artifact_rate=True``.
-        track_snr : bool, default False
-            If ``True``, compute a per-window signal-to-noise ratio (band
-            power in ``snr_frange`` divided by broadband noise power, in dB)
-            and store the resulting time-series as :attr:`snr_data`.
-        snr_frange : tuple(float, float) | None, default None
-            Frequency band ``(f_low, f_high)`` in Hz used as the "signal"
-            band when ``track_snr=True``.  ``None`` defaults to the alpha
-            band ``(8.0, 13.0)``.
-        show_connectivity : bool, default False
-            Show the :class:`~mne_rt.viz.ConnectivityPlot`, an experimenter's
-            view of the pairs each connectivity modality computes
-            (``sensor_connectivity``, ``source_connectivity``,
-            ``connectivity_ratio``, ``sensor_graph``, ``source_graph``): edges
-            on the head or between ROIs on a circle, and each pair's value over
-            time. Ignored, with a warning, when no such modality runs.
+        viewers : str | list of str | None, default None
+            The live windows to open, among ``"nf"`` (:class:`~mne_rt.viz.NFPlot`,
+            the NF monitor), ``"raw"`` (:class:`~mne_rt.viz.RawPlot`, the
+            scrolling M/EEG), ``"topo"`` (:class:`~mne_rt.viz.TopomapPlot`, band
+            power on the scalp; needs a montage), ``"brain"``
+            (:class:`~mne_rt.viz.BrainPlot`, needs a fitted inverse operator;
+            it draws the ``fsaverage`` of ``subjects_fs_dir``, or MNE's without
+            one) and ``"connectivity"`` (:class:`~mne_rt.viz.ConnectivityPlot`,
+            the pairs each connectivity modality computes; ignored, with a
+            warning, when none runs). ``None`` opens ``["nf", "raw"]``; ``[]``
+            opens none, for a headless run.
 
-            .. versionadded:: 1.3.0
+            .. versionadded:: 1.4.0
+               Replaces ``show_nf_signal``, ``show_raw_signal``, ``show_topo``,
+               ``show_brain_activation`` and ``show_connectivity``.
+        viewer_options : dict | None, default None
+            Each viewer's options, as ``{viewer: {option: value}}``:
+
+            * ``"nf"``: ``"time_window"`` (s, default 30.0), the visible time
+              range; ``"smoothing"`` (default 0.3), an extra EMA factor applied
+              only in the plot (``1.0`` shows the ``signal_smoothing``-filtered
+              values as they are; stored values and protocols are unaffected).
+            * ``"topo"``: ``"bands"`` (``{label: (f_low, f_high)}``, default the
+              δ/θ/α/β/γ bands); ``"smoothing"`` (default 1.0, none, so transient
+              artifacts stay visible).
+            * ``"brain"``: ``"surf"`` (``"inflated"``, ``"pial"``, ``"white"``,
+              ``"sphere"`` or ``"flat"``; default ``"inflated"``); ``"mode"``
+              (``"power"``, source power in ``"freq_range"``, or
+              ``"activation"``, mean amplitude; its window can change it);
+              ``"freq_range"`` (Hz, default (8.0, 13.0)); ``"smoothing"``
+              (default 0.3, blending consecutive frames).
+
+            Unknown viewers or options are refused.
+
+            .. versionadded:: 1.4.0
+               Replaces ``time_window``, ``display_smoothing``, ``topo_bands``,
+               ``topo_display_smoothing``, ``brain_surf``, ``brain_mode``,
+               ``brain_freq_range`` and ``brain_display_smoothing``.
         arrange_windows : bool, default True
             Tile the windows this opens over the screen, the NF display first
             and widest, each no larger than the screen allows. ``False``
@@ -2114,8 +2030,60 @@ class RTStream(ModalityMixin):
             .. versionadded:: 1.3.0
             .. versionchanged:: 1.4.0
                A combination of windows tiled before reopens as it was left.
+        track : dict | None, default None
+            Signal-quality measures to track, as ``{measure: setting}``:
+
+            * ``"artifact_rate"``: the peak-to-peak amplitude in µV (or
+              ``True`` for 100) above which a window counts as artifactual; the
+              fraction of such windows is stored as :attr:`artifact_rate`.
+            * ``"snr"``: the "signal" band ``(f_low, f_high)`` in Hz (or
+              ``True`` for (8.0, 13.0)); each window's band power over
+              broadband noise power, in dB, is stored as :attr:`snr_data`.
+
+            ``None`` tracks the artifact rate at 100 µV; ``{}`` tracks nothing.
+
+            .. versionadded:: 1.4.0
+               Replaces ``track_artifact_rate``, ``artifact_threshold_uv``,
+               ``track_snr`` and ``snr_frange``.
+        outputs : list | None, default None
+            Where each window's NF values are sent: any number of
+            :class:`~mne_rt.osc.OSCSender` (broadcast over OSC) and
+            :class:`~mne_rt.lsl_output.LSLSender` (an LSL outlet; faster and
+            more reliable than OSC for same-machine feedback) objects.
+
+            .. versionadded:: 1.4.0
+               Replaces ``osc_sender`` and ``lsl_sender``.
+        save : str | tuple of str | None, default None
+            The files to write besides the session JSON: ``"tsv"``, the
+            per-window values as a BIDS ``_beh.tsv`` table with a ``_beh.json``
+            sidecar (an ``onset`` and ``duration`` column per window, so the
+            trace can be aligned against a stimulus log without assuming a
+            regular grid), and ``"raw"``, the pre-correction M/EEG of the
+            session as FIF (large; for offline re-analysis or provenance).
+            ``None`` saves ``("tsv",)``; ``()`` neither.
+
+            .. versionadded:: 1.4.0
+               Replaces ``save_tsv`` and ``save_raw``.
+        run : int | None, default None
+            BIDS ``run-`` index for the output filenames, 1-based.  ``None``
+            omits the entity, which is the behaviour of earlier versions.
+            :meth:`run_blocks` sets it per block, so one block no longer
+            overwrites the previous one's files.
+        disconnect : bool, default True
+            Disconnect the stream once the session has been saved.  ``False``
+            keeps it open for a following block; see :meth:`run_blocks`.
+        ref_channel : str, default "Fp1"
+            Reference channel used for LMS artifact correction
+            (``artifact_correction="lms"`` only).  Ignored for all other
+            correction methods.
+        estimate_delays : bool, default False
+            Measure and save per-step timing (acquisition, artifact
+            correction, feature extraction).
         verbose : bool | str | None, default None
             Override the instance-level verbosity for this call.
+        **kwargs
+            The parameters of 1.3 that the groups above replace, each with a
+            FutureWarning naming its replacement. They will be removed in 1.5.
 
         Raises
         ------
@@ -2152,8 +2120,8 @@ class RTStream(ModalityMixin):
         * ``beh/<stem>_beh.tsv`` — the same as a BIDS behavioural table
         * ``delays/<stem>_delays.json`` — per-step timing (only when
           ``estimate_delays=True``)
-        * ``eeg/<stem>_eeg.fif`` — pre-correction M/EEG (only when
-          ``save_raw=True``)
+        * ``eeg/<stem>_eeg.fif`` — pre-correction M/EEG (only when ``save``
+          includes ``"raw"``)
 
         where ``<stem>`` is ``sub-<ID>_ses-<session>_task-neurofeedback``, with
         ``_run-<NN>`` appended when ``run`` is given.
@@ -2165,7 +2133,7 @@ class RTStream(ModalityMixin):
             nf.record_main(
                 duration=300,
                 modality="sensor_power",
-                show_brain_activation=True,
+                viewers=["nf", "raw", "brain"],
             )
 
         Multi-modality session with custom parameters::
@@ -2174,11 +2142,44 @@ class RTStream(ModalityMixin):
                 duration=600,
                 modality=["sensor_power", "erd_ers", "laterality"],
                 modality_params={"sensor_power": {"frange": [10, 12]}},
-                show_nf_signal=True,
+                normalize=True,
+                viewers=["nf"],
             )
 
         .. versionadded:: 1.0.0
         """
+        o = _record_options.resolve(
+            viewers=viewers,
+            viewer_options=viewer_options,
+            normalize=normalize,
+            track=track,
+            outputs=outputs,
+            save=save,
+            deprecated=kwargs,
+        )
+        show_nf_signal = "nf" in o.viewers
+        show_raw_signal = "raw" in o.viewers
+        show_topo = "topo" in o.viewers
+        show_brain_activation = "brain" in o.viewers
+        show_connectivity = "connectivity" in o.viewers
+        time_window = o.viewer_options["nf"]["time_window"]
+        display_smoothing = o.viewer_options["nf"]["smoothing"]
+        topo_bands = o.viewer_options["topo"]["bands"]
+        topo_display_smoothing = o.viewer_options["topo"]["smoothing"]
+        brain_surf = o.viewer_options["brain"]["surf"]
+        brain_mode = o.viewer_options["brain"]["mode"]
+        brain_freq_range = o.viewer_options["brain"]["freq_range"]
+        brain_display_smoothing = o.viewer_options["brain"]["smoothing"]
+        zscore_normalize = o.normalize is not None
+        zscore_warmup = (o.normalize or _record_options.NORMALIZE)["warmup"]
+        zscore_alpha = (o.normalize or _record_options.NORMALIZE)["alpha"]
+        track_artifact_rate = "artifact_rate" in o.track
+        artifact_threshold_uv = o.track.get("artifact_rate", 100.0)
+        track_snr = "snr" in o.track
+        snr_frange = o.track.get("snr")
+        osc_senders, lsl_senders = o.osc, o.lsl
+        save_raw, save_tsv = "raw" in o.save, "tsv" in o.save
+
         self.duration = duration
         self.modality = modality
         self.picks = picks
@@ -2191,9 +2192,9 @@ class RTStream(ModalityMixin):
         self._sfreq = self.rec_info["sfreq"]
         self.show_nf_signal = show_nf_signal
         if zscore_alpha < 0.0 or zscore_alpha >= 1.0:
-            raise ValueError("`zscore_alpha` must be in [0, 1).")
+            raise ValueError(f"normalize's alpha must be in [0, 1), got {zscore_alpha}.")
         if zscore_warmup < 2:
-            raise ValueError("`zscore_warmup` must be ≥ 2.")
+            raise ValueError(f"normalize's warmup must be at least 2, got {zscore_warmup}.")
         if not (0.0 < signal_smoothing <= 1.0):
             raise ValueError("`signal_smoothing` must be in (0, 1].")
 
@@ -2451,7 +2452,7 @@ class RTStream(ModalityMixin):
                         "window to the next — a discontinuous signal that is hard to "
                         "interpret and harder to reward — and 0.0 whenever every feature "
                         "is negative. Use ZScoredNormCombiner to mix features of different "
-                        "scale, or keep zscore_normalize=False and feed "
+                        "scale, or keep normalize=False and feed "
                         "GeometricMeanCombiner strictly positive features.",
                         RuntimeWarning,
                         stacklevel=2,
@@ -2461,7 +2462,7 @@ class RTStream(ModalityMixin):
                     f"{type(combiner).__name__} blends its features in their native units. "
                     "If they differ in scale — band power is ~1e-11 V²/Hz while a laterality "
                     "index is ~1 — the largest one dominates the combined value. Pass "
-                    "zscore_normalize=True, or use ZScoredNormCombiner, if that applies "
+                    "normalize=True, or use ZScoredNormCombiner, if that applies "
                     "to the modalities you are combining.",
                     RuntimeWarning,
                     stacklevel=2,
@@ -2480,7 +2481,7 @@ class RTStream(ModalityMixin):
         # Built once. The OSC-safe separator can make two names collide, which the
         # send path cannot report without risking acquisition.
         _osc_names = [osc_address_name(m) for m in _display_mods]
-        _send_warned = [False, False]  # OSC, LSL — log the first failure only
+        _send_warned: set = set()  # each sender's first failure only, by id
         _raw_feed_warned = [False]
         # Timestamp of the last sample sent to the raw viewer. Every read resets
         # the stream's new-sample count, so the count alone loses whatever the
@@ -2513,7 +2514,7 @@ class RTStream(ModalityMixin):
                 "artifact correction runs on `picks` only, so they show the "
                 "uncorrected signal."
             )
-        if osc_sender is not None:
+        if osc_senders:
             if len(set(_osc_names)) != len(_osc_names):
                 _clash = sorted({n for n in _osc_names if _osc_names.count(n) > 1})
                 raise ValueError(
@@ -2554,7 +2555,7 @@ class RTStream(ModalityMixin):
         _conn_mods = [s.name for s in specs if s.base in _CONNECTIVITY_MODALITIES]
         if show_connectivity and not _conn_mods:
             logger.warning(
-                "show_connectivity: none of %s computes connectivity; no connectivity window.",
+                'The "connectivity" viewer: none of %s computes connectivity; no window.',
                 [s.name for s in specs],
             )
             show_connectivity = False
@@ -3226,28 +3227,30 @@ class RTStream(ModalityMixin):
                     except _queue.Full:
                         pass
 
-                    if osc_sender is not None and _in_gate:
+                    for osc_sender in osc_senders if _in_gate else ():
                         try:
                             osc_sender.send_all(_osc_names, _vals)
                         except Exception:
                             # Feedback delivery must never take the acquisition
                             # thread down, but silence for a whole session is worse:
                             # report the first failure, then stay quiet.
-                            if not _send_warned[0]:
-                                _send_warned[0] = True
+                            if id(osc_sender) not in _send_warned:
+                                _send_warned.add(id(osc_sender))
                                 logger.warning(
-                                    "OSC send failed; continuing without OSC feedback.",
+                                    "OSC send to %s failed; continuing without it.",
+                                    getattr(osc_sender, "target", osc_sender),
                                     exc_info=True,
                                 )
 
-                    if lsl_sender is not None and _in_gate:
+                    for lsl_sender in lsl_senders if _in_gate else ():
                         try:
                             lsl_sender.push(_display_mods, _vals)
                         except Exception:
-                            if not _send_warned[1]:
-                                _send_warned[1] = True
+                            if id(lsl_sender) not in _send_warned:
+                                _send_warned.add(id(lsl_sender))
                                 logger.warning(
-                                    "LSL push failed; continuing without LSL feedback.",
+                                    "LSL push to %r failed; continuing without it.",
+                                    getattr(lsl_sender, "stream_name", lsl_sender),
                                     exc_info=True,
                                 )
 
@@ -3764,7 +3767,7 @@ class RTStream(ModalityMixin):
             Override instance verbosity for this call.
         **record_main_kwargs
             Additional keyword arguments forwarded to :meth:`record_main`
-            (e.g. ``protocol``, ``modality_params``, ``track_snr``).
+            (e.g. ``protocol``, ``modality_params``, ``track``).
 
         Examples
         --------
@@ -3775,8 +3778,7 @@ class RTStream(ModalityMixin):
                 "sub-01/ses-01/eeg/sub-01_ses-01_task-neurofeedback_eeg.fif",
                 modality="sensor_power",
                 protocol=ZScoreProtocol(),
-                show_nf_signal=False,
-                show_raw_signal=False,
+                viewers=[],
             )
             print(f"Artifact rate: {nf.artifact_rate:.1%}")
 
@@ -3887,11 +3889,11 @@ class RTStream(ModalityMixin):
             results = nf.run_blocks(
                 blocks=[
                     {"duration": 120, "modality": "sensor_power",
-                     "show_nf_signal": False, "show_raw_signal": False},
+                     "viewers": []},
                     {"duration": 120, "modality": "sensor_power",
-                     "show_nf_signal": False, "show_raw_signal": False},
+                     "viewers": []},
                     {"duration": 120, "modality": "sensor_power",
-                     "show_nf_signal": False, "show_raw_signal": False},
+                     "viewers": []},
                 ],
                 rest_duration=30.0,
             )
@@ -4976,7 +4978,7 @@ class RTStream(ModalityMixin):
             ``"meta"`` block (subject, modalities, sfreq, duration, artifact
             correction, artifact rate, SNR, start/end timestamps) and a
             ``"data"`` block with per-modality value lists.  When
-            ``track_snr=True`` was passed to :meth:`record_main`, the
+            ``track`` of :meth:`record_main` included ``"snr"``, the
             per-window SNR series is included in ``"data"`` under the key
             ``"snr_db"``.  Reward magnitudes delivered by the protocol are
             saved under ``"reward_<modality>"`` keys (one per modality).

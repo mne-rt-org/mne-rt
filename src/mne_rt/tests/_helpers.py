@@ -48,7 +48,7 @@ def _failing_after(n_ok, exc):
     return modality
 
 
-_HEADLESS = {"show_raw_signal": False, "show_nf_signal": False}
+_HEADLESS = {"viewers": []}
 
 
 class _CountingProtocol:

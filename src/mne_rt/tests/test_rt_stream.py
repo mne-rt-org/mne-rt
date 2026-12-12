@@ -357,8 +357,7 @@ def test_record_main_with_a_bad_channel(tmp_path):
             duration=2.0,
             winsize=1.0,
             modality=["sensor_power"],
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
         assert len(nf.nf_data["sensor_power"]) > 0
     finally:
@@ -531,15 +530,13 @@ def test_filters_are_applied_once_per_connection(tmp_path, array_info):
                 duration=3.0,
                 winsize=1.0,
                 modality="sensor_power",
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             ),
             dict(
                 duration=3.0,
                 winsize=1.0,
                 modality="sensor_power",
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             ),
         ],
         rest_duration=0.0,
@@ -559,8 +556,7 @@ def test_disconnecting_clears_the_filter_flag(tmp_path, array_info):
         duration=3.0,
         winsize=1.0,
         modality="sensor_power",
-        show_raw_signal=False,
-        show_nf_signal=False,
+        viewers=[],
     )
 
     assert nf._filters_applied is False
@@ -581,8 +577,7 @@ def test_executor_survives_a_thread_that_outlives_the_join(tmp_path, array_info)
             duration=3.0,
             winsize=1.0,
             modality="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
         assert nf.executor is not None
         assert nf.executor._shutdown

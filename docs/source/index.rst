@@ -117,7 +117,7 @@ Quick start
     nf.record_main(
         duration=300,
         modality=["sensor_power", "erd_ers"],
-        show_nf_signal=True,
+        viewers=["nf", "raw"],
     )
 
 .. raw:: html

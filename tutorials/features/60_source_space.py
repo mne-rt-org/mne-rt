@@ -97,8 +97,7 @@ nf.record_main(
             "pair": occipital,
         },
     },
-    show_nf_signal=False,
-    show_raw_signal=False,
+    viewers=[],
     verbose=False,
 )
 

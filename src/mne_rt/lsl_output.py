@@ -29,7 +29,7 @@ Send alpha power into an LSL stream named ``"MNE-RT_NF"``::
 Pass to :meth:`~mne_rt.RTStream.record_main` alongside (or instead of) OSC::
 
     nf.record_main(duration=300, modality="sensor_power",
-                   lsl_sender=LSLSender())
+                   outputs=[LSLSender()])
 """
 
 from __future__ import annotations

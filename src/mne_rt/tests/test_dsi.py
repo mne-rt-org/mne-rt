@@ -152,10 +152,8 @@ def test_viewers_cover_all_channels_when_picks_is_set(tmp_path, monkeypatch):
             winsize=1.0,
             modality="sensor_power",
             picks=["O1", "O2"],
-            show_raw_signal=True,
-            show_nf_signal=False,
-            show_topo=True,
-            save_tsv=False,
+            viewers=["raw", "topo"],
+            save=(),
         )
         assert len(nf.nf_data["sensor_power"]) > 0
         assert pushed["raw"] and pushed["topo"]
@@ -232,10 +230,8 @@ def test_record_main_topomap_interpolates_bad_channels(tmp_path, monkeypatch):
             winsize=1.0,
             modality="sensor_power",
             picks=["O1", "O2"],
-            show_raw_signal=False,
-            show_nf_signal=False,
-            show_topo=True,
-            save_tsv=False,
+            viewers=["topo"],
+            save=(),
         )
         assert seen["interp"] == ["P3"]
         assert set(seen["shapes"]) == {len(DSI24_SCALP)}  # P3's row is back
@@ -454,9 +450,8 @@ def test_save_raw_with_picks_writes_the_analysed_channels(tmp_path):
             duration=2.0,
             modality="sensor_power",
             picks=["O1", "O2"],
-            save_raw=True,
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
+            save=("tsv", "raw"),
         )
         (fif,) = tmp_path.rglob("*task-neurofeedback*_eeg.fif")
         assert mne.io.read_raw_fif(fif, verbose=False).ch_names == ["O1", "O2"]
@@ -496,10 +491,8 @@ def test_record_main_topomap_with_a_type_string_picks_and_other_channel_types(
             winsize=1.0,
             modality="sensor_power",
             picks="eeg",
-            show_raw_signal=False,
-            show_nf_signal=False,
-            show_topo=True,
-            save_tsv=False,
+            viewers=["topo"],
+            save=(),
         )
         assert shapes and set(shapes) == {len(names)}
     finally:
