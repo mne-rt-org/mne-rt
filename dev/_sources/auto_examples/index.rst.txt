@@ -1,0 +1,273 @@
+:orphan:
+
+Examples
+========
+
+Each example runs a study end to end on simulated or public data, with no
+amplifier needed. New to MNE-RT? Start with the
+:doc:`tutorials <../auto_tutorials/index>`.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Neurofeedback
+-------------
+
+Closed-loop sessions: modalities, adaptive protocols and rewards.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Frontal alpha asymmetry is a well-established biomarker in clinical neuroscience, particularly in depression and attention research.">
+
+.. only:: html
+
+  .. image:: /auto_examples/neurofeedback/images/thumb/sphx_glr_ex_alpha_laterality_nf_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/neurofeedback/ex_alpha_laterality_nf`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Alpha laterality neurofeedback with real-time adaptive protocol</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Full end-to-end pipeline with MNE-RT:">
+
+.. only:: html
+
+  .. image:: /auto_examples/neurofeedback/images/thumb/sphx_glr_ex_complete_nf_session_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/neurofeedback/ex_complete_nf_session`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Complete closed-loop NF session</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Motor imagery (MI) neurofeedback trains participants to modulate the event-related desynchronisation (ERD) of the sensorimotor mu (8–12 Hz) and beta (13–30 Hz) rhythms over the motor cortex.  Imagining left-hand movement produces ERD over the contralateral (right) hemisphere (C4), and vice versa for right-hand imagery (C3).">
+
+.. only:: html
+
+  .. image:: /auto_examples/neurofeedback/images/thumb/sphx_glr_ex_motor_imagery_nf_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/neurofeedback/ex_motor_imagery_nf`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Motor imagery neurofeedback — ERD/ERS laterality</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Signal quality and artifacts
+----------------------------
+
+Bad channels, artifact correction and Maxwell filtering, window by window.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This example generates a realistic EEG recording with simulate_nf_session, injects it into a local LSL stream with PlayerLSL, and compares four artifact handling approaches applied in real time as data arrives window-by-window:">
+
+.. only:: html
+
+  .. image:: /auto_examples/artifacts/images/thumb/sphx_glr_ex_artifact_comparison_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/artifacts/ex_artifact_comparison`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Real-time artifact correction comparison</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="EEG and MEG recordings often contain disconnected, noisy, or poorly coupled channels that contaminate downstream artifact correction and NF feature extraction.  BadChannelDetector evaluates independent criteria per incoming window and uses a rolling majority-vote to flag persistently bad channels — no baseline recording is needed.">
+
+.. only:: html
+
+  .. image:: /auto_examples/artifacts/images/thumb/sphx_glr_ex_bad_channel_detection_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/artifacts/ex_bad_channel_detection`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Real-time bad channel detection</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Signal Space Separation (SSS) is the gold-standard preprocessing step for MEG data, suppressing external interference while preserving brain signals. MNE-RT&#x27;s RTMaxwellFilter pre-computes the SSS projection operator once from sensor geometry and applies it as a single matrix multiply per incoming chunk — zero added latency, numerically equivalent to offline MNE processing.">
+
+.. only:: html
+
+  .. image:: /auto_examples/artifacts/images/thumb/sphx_glr_ex_maxwell_realtime_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/artifacts/ex_maxwell_realtime`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Real-time Maxwell filtering (SSS) with LSL streaming</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Epochs and ERPs
+---------------
+
+Event-locked epochs and evoked responses, built up as trials arrive.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Demonstrates the full epoch-based real-time pipeline:">
+
+.. only:: html
+
+  .. image:: /auto_examples/epochs/images/thumb/sphx_glr_ex_erp_plots_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/epochs/ex_erp_plots`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Real-time ERP accumulation — RTEpochs + epoch visualisation</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Decoding and BCI
+----------------
+
+Decoders trained on a calibration run, then applied to each window.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Adapts MNE&#x27;s Motor imagery decoding from EEG data using the Common Spatial Pattern (CSP) tutorial to MNE-RT&#x27;s real-time architecture, using the PhysioNet EEG Motor Movement/Imagery Dataset:">
+
+.. only:: html
+
+  .. image:: /auto_examples/decoding/images/thumb/sphx_glr_ex_motor_imagery_decode_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/decoding/ex_motor_imagery_decode`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Real-time motor imagery decoding with CSP</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+   :includehidden:
+
+
+   /auto_examples/neurofeedback/index.rst
+   /auto_examples/artifacts/index.rst
+   /auto_examples/epochs/index.rst
+   /auto_examples/decoding/index.rst
+
+
+
+.. only:: html
+
+ .. rst-class:: sphx-glr-signature
+
+    `Gallery generated by Sphinx-Gallery <https://sphinx-gallery.github.io>`_

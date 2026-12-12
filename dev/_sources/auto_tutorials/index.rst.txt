@@ -1,0 +1,454 @@
+:orphan:
+
+Tutorials
+=========
+
+Short lessons, one topic each, that run on simulated data. Read them in
+order to learn how MNE-RT works; the :doc:`examples <../auto_examples/index>`
+then show complete studies.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Introduction
+------------
+
+How a session works, a first session, and what a session leaves behind.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="MNE-RT acquires M/EEG as it arrives, turns each short window of it into a number, and closes the loop by feeding that number back: to a participant as neurofeedback, to a decoder for a BCI, or to a monitor. This tutorial walks through the parts of that loop and runs a short session with each of them.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/intro/images/thumb/sphx_glr_10_overview_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/intro/10_overview`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">How a session works</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A neurofeedback session in five steps: a stream, a baseline, a closed loop with a reward, the saved results, and a look at them. A simulated recording stands in for the amplifier. The session takes about a minute; the first run also downloads MNE&#x27;s fsaverage (about 700 MB), which the simulation uses.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/intro/images/thumb/sphx_glr_20_first_session_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/intro/20_first_session`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Your first session</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="What a session leaves behind, how to tell whether it went well, and how to run a study across several blocks and sessions: the saved files, the quality measures, the report, and a protocol carried over to the next session.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/intro/images/thumb/sphx_glr_30_after_the_session_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/intro/30_after_the_session`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">After the session</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Real-time features
+------------------
+
+What each modality computes from a window, shown on signals made to move it.
+Their parameters and formulas are in :doc:`/modalities`.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Five modalities measure the power of a frequency band, the most common neurofeedback signal: alone, as a ratio of two bands, against the baseline, and between the hemispheres.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_10_band_power_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/10_band_power`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Band power</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Four modalities follow where the power is rather than how much: the dominant frequency of a band, which shifts between people, with age, and with alertness. The individual alpha frequency is the usual target.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_20_spectral_peak_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/20_spectral_peak`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Spectral peak</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Four modalities read the signal&#x27;s shape over time rather than its power in a band: how regular it is, how slow drifts move, and where a rhythm is in its cycle.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_30_time_domain_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/30_time_domain`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Time domain</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="EEG can be described as a sequence of a few scalp maps, or microstates, each lasting tens of milliseconds. The microstates modality labels every sample of a window with the closest map and feeds back one measure of one state, such as the share of time spent in it.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_40_microstates_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/40_microstates`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Microstates</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Four modalities measure how signals relate rather than how strong each one is: the coupling of two channels, the ratio of two couplings, the coupling of one rhythm&#x27;s phase to another&#x27;s amplitude, and a graph learned over all the channels.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_50_connectivity_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/50_connectivity`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Connectivity</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Scalp channels each see a mixture of many brain regions. The source-space modalities first estimate the activity of the cortex from all channels, with an inverse model, then measure it in named regions: their power, their coupling, or a graph over several of them.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_60_source_space_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/60_source_space`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Source space</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Feedback protocols
+------------------
+
+How each protocol turns a feature into rewards, shown on the same feature
+trace. Their parameters and formulas are in :doc:`/protocols`.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A protocol decides, window by window, whether the feature earned a reward. This tutorial runs the four protocols that compare the value with a level: fixed, relative to the participant&#x27;s own values, or a trend.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/protocols/images/thumb/sphx_glr_10_rewarding_a_level_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/protocols/10_rewarding_a_level`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Rewarding a level</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Feedback works best when the participant succeeds often enough to stay motivated, but not so often that the reward means nothing. Two protocols move their threshold to hold the success rate where you set it, as the signal changes.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/protocols/images/thumb/sphx_glr_20_adaptive_difficulty_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/protocols/20_adaptive_difficulty`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Adaptive difficulty</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Three protocols wrap others: one rewards two bands together, one releases only some of the rewards earned, and one replaces some with rewards earned earlier, as a sham control.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/protocols/images/thumb/sphx_glr_30_schedules_and_controls_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/protocols/30_schedules_and_controls`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Two bands, schedules and sham</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Artifact correction
+-------------------
+
+Finding bad channels and windows, and removing blinks and bursts as the data
+arrive, each shown on simulated artifacts against the clean signal.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Before correcting artifacts, find what cannot be corrected: channels that record nothing useful, and windows too disturbed to trust. Both detectors here work window by window, as the data arrive.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/artifacts/images/thumb/sphx_glr_10_bad_channels_and_windows_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/artifacts/10_bad_channels_and_windows`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Bad channels and bad windows</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Blinks are the largest artifact over the front of the head, and they fall in the low frequencies that much feedback is about. Two methods remove them as the data arrive: LMS subtracts what an EOG reference predicts, and ORICA removes the independent component that has a blink&#x27;s map.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/artifacts/images/thumb/sphx_glr_20_eye_blinks_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/artifacts/20_eye_blinks`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Eye blinks: LMS and ORICA</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Movement, electrode pops and muscle bursts are short and large, and each has a map of its own. Artifact Subspace Reconstruction (ASR) learns from a clean calibration how strong the data are allowed to be in every direction, and in each window replaces what is far stronger by what the clean directions predict.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/artifacts/images/thumb/sphx_glr_30_bursts_asr_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/artifacts/30_bursts_asr`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Bursts: Artifact Subspace Reconstruction</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+Decoding
+--------
+
+Fitting a decoder on calibration trials, checking it, and running it live as
+the feedback.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A decoder learns, from labelled calibration trials, to tell conditions apart in a window of data, and then gives a probability for each new window. Here it learns left from right motor imagery, and is checked before any session: how accurate it is, what it has learned, and how many trials and how long a window it needs.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/decoding/images/thumb/sphx_glr_10_fit_and_validate_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/decoding/10_fit_and_validate`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Fitting and validating a decoder</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A fitted decoder becomes a modality like any other: each window of the session is classified, and the probability of one class is the feedback. Here a decoder of left and right motor imagery, fitted on a calibration run, follows a participant who switches hands every few seconds.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/decoding/images/thumb/sphx_glr_20_decoding_live_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/decoding/20_decoding_live`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Decoding live</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+   :includehidden:
+
+
+   /auto_tutorials/intro/index.rst
+   /auto_tutorials/features/index.rst
+   /auto_tutorials/protocols/index.rst
+   /auto_tutorials/artifacts/index.rst
+   /auto_tutorials/decoding/index.rst
+
+
+
+.. only:: html
+
+ .. rst-class:: sphx-glr-signature
+
+    `Gallery generated by Sphinx-Gallery <https://sphinx-gallery.github.io>`_

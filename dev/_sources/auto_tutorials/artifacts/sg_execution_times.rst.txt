@@ -1,0 +1,43 @@
+
+:orphan:
+
+.. _sphx_glr_auto_tutorials_artifacts_sg_execution_times:
+
+
+Computation times
+=================
+**00:02.559** total execution time for 3 files **from auto_tutorials/artifacts**:
+
+.. container::
+
+  .. raw:: html
+
+    <style scoped>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet" />
+    </style>
+    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script type="text/javascript" class="init">
+    $(document).ready( function () {
+        $('table.sg-datatable').DataTable({order: [[1, 'desc']]});
+    } );
+    </script>
+
+  .. list-table::
+   :header-rows: 1
+   :class: table table-striped sg-datatable
+
+   * - Example
+     - Time
+     - Mem (MB)
+   * - :ref:`sphx_glr_auto_tutorials_artifacts_30_bursts_asr.py` (``30_bursts_asr.py``)
+     - 00:01.103
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_artifacts_10_bad_channels_and_windows.py` (``10_bad_channels_and_windows.py``)
+     - 00:00.736
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_artifacts_20_eye_blinks.py` (``20_eye_blinks.py``)
+     - 00:00.721
+     - 0.0

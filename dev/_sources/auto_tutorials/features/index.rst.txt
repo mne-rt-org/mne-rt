@@ -1,0 +1,141 @@
+
+
+.. _sphx_glr_auto_tutorials_features:
+
+Real-time features
+------------------
+
+What each modality computes from a window, shown on signals made to move it.
+Their parameters and formulas are in :doc:`/modalities`.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Five modalities measure the power of a frequency band, the most common neurofeedback signal: alone, as a ratio of two bands, against the baseline, and between the hemispheres.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_10_band_power_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/10_band_power`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Band power</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Four modalities follow where the power is rather than how much: the dominant frequency of a band, which shifts between people, with age, and with alertness. The individual alpha frequency is the usual target.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_20_spectral_peak_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/20_spectral_peak`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Spectral peak</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Four modalities read the signal&#x27;s shape over time rather than its power in a band: how regular it is, how slow drifts move, and where a rhythm is in its cycle.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_30_time_domain_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/30_time_domain`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Time domain</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="EEG can be described as a sequence of a few scalp maps, or microstates, each lasting tens of milliseconds. The microstates modality labels every sample of a window with the closest map and feeds back one measure of one state, such as the share of time spent in it.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_40_microstates_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/40_microstates`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Microstates</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Four modalities measure how signals relate rather than how strong each one is: the coupling of two channels, the ratio of two couplings, the coupling of one rhythm&#x27;s phase to another&#x27;s amplitude, and a graph learned over all the channels.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_50_connectivity_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/50_connectivity`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Connectivity</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Scalp channels each see a mixture of many brain regions. The source-space modalities first estimate the activity of the cortex from all channels, with an inverse model, then measure it in named regions: their power, their coupling, or a graph over several of them.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/features/images/thumb/sphx_glr_60_source_space_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/features/60_source_space`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Source space</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_tutorials/features/10_band_power
+   /auto_tutorials/features/20_spectral_peak
+   /auto_tutorials/features/30_time_domain
+   /auto_tutorials/features/40_microstates
+   /auto_tutorials/features/50_connectivity
+   /auto_tutorials/features/60_source_space
+

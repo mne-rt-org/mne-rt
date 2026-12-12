@@ -1,0 +1,86 @@
+
+
+.. _sphx_glr_auto_tutorials_intro:
+
+Introduction
+------------
+
+How a session works, a first session, and what a session leaves behind.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="MNE-RT acquires M/EEG as it arrives, turns each short window of it into a number, and closes the loop by feeding that number back: to a participant as neurofeedback, to a decoder for a BCI, or to a monitor. This tutorial walks through the parts of that loop and runs a short session with each of them.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/intro/images/thumb/sphx_glr_10_overview_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/intro/10_overview`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">How a session works</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A neurofeedback session in five steps: a stream, a baseline, a closed loop with a reward, the saved results, and a look at them. A simulated recording stands in for the amplifier. The session takes about a minute; the first run also downloads MNE&#x27;s fsaverage (about 700 MB), which the simulation uses.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/intro/images/thumb/sphx_glr_20_first_session_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/intro/20_first_session`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Your first session</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="What a session leaves behind, how to tell whether it went well, and how to run a study across several blocks and sessions: the saved files, the quality measures, the report, and a protocol carried over to the next session.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/intro/images/thumb/sphx_glr_30_after_the_session_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/intro/30_after_the_session`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">After the session</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_tutorials/intro/10_overview
+   /auto_tutorials/intro/20_first_session
+   /auto_tutorials/intro/30_after_the_session
+

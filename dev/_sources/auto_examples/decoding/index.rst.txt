@@ -1,0 +1,50 @@
+
+
+.. _sphx_glr_auto_examples_decoding:
+
+Decoding and BCI
+----------------
+
+Decoders trained on a calibration run, then applied to each window.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Adapts MNE&#x27;s Motor imagery decoding from EEG data using the Common Spatial Pattern (CSP) tutorial to MNE-RT&#x27;s real-time architecture, using the PhysioNet EEG Motor Movement/Imagery Dataset:">
+
+.. only:: html
+
+  .. image:: /auto_examples/decoding/images/thumb/sphx_glr_ex_motor_imagery_decode_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/decoding/ex_motor_imagery_decode`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Real-time motor imagery decoding with CSP</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_examples/decoding/ex_motor_imagery_decode
+

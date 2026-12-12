@@ -1,0 +1,109 @@
+
+:orphan:
+
+.. _sphx_glr_sg_execution_times:
+
+
+Computation times
+=================
+**20:43.231** total execution time for 25 files **from all galleries**:
+
+.. container::
+
+  .. raw:: html
+
+    <style scoped>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet" />
+    </style>
+    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script type="text/javascript" class="init">
+    $(document).ready( function () {
+        $('table.sg-datatable').DataTable({order: [[1, 'desc']]});
+    } );
+    </script>
+
+  .. list-table::
+   :header-rows: 1
+   :class: table table-striped sg-datatable
+
+   * - Example
+     - Time
+     - Mem (MB)
+   * - :ref:`sphx_glr_auto_examples_neurofeedback_ex_motor_imagery_nf.py` (``../../examples/neurofeedback/ex_motor_imagery_nf.py``)
+     - 02:27.327
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_neurofeedback_ex_alpha_laterality_nf.py` (``../../examples/neurofeedback/ex_alpha_laterality_nf.py``)
+     - 02:22.533
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_neurofeedback_ex_complete_nf_session.py` (``../../examples/neurofeedback/ex_complete_nf_session.py``)
+     - 02:07.347
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_intro_20_first_session.py` (``../../tutorials/intro/20_first_session.py``)
+     - 01:28.327
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_features_60_source_space.py` (``../../tutorials/features/60_source_space.py``)
+     - 01:20.780
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_artifacts_ex_artifact_comparison.py` (``../../examples/artifacts/ex_artifact_comparison.py``)
+     - 01:19.682
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_artifacts_ex_bad_channel_detection.py` (``../../examples/artifacts/ex_bad_channel_detection.py``)
+     - 01:19.201
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_epochs_ex_erp_plots.py` (``../../examples/epochs/ex_erp_plots.py``)
+     - 01:04.437
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_intro_30_after_the_session.py` (``../../tutorials/intro/30_after_the_session.py``)
+     - 00:59.441
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_features_20_spectral_peak.py` (``../../tutorials/features/20_spectral_peak.py``)
+     - 00:55.346
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_features_10_band_power.py` (``../../tutorials/features/10_band_power.py``)
+     - 00:51.066
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_decoding_20_decoding_live.py` (``../../tutorials/decoding/20_decoding_live.py``)
+     - 00:46.145
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_features_50_connectivity.py` (``../../tutorials/features/50_connectivity.py``)
+     - 00:40.359
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_features_30_time_domain.py` (``../../tutorials/features/30_time_domain.py``)
+     - 00:40.248
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_features_40_microstates.py` (``../../tutorials/features/40_microstates.py``)
+     - 00:40.218
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_intro_10_overview.py` (``../../tutorials/intro/10_overview.py``)
+     - 00:33.846
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_decoding_ex_motor_imagery_decode.py` (``../../examples/decoding/ex_motor_imagery_decode.py``)
+     - 00:32.848
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_artifacts_ex_maxwell_realtime.py` (``../../examples/artifacts/ex_maxwell_realtime.py``)
+     - 00:20.299
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_decoding_10_fit_and_validate.py` (``../../tutorials/decoding/10_fit_and_validate.py``)
+     - 00:10.365
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_artifacts_30_bursts_asr.py` (``../../tutorials/artifacts/30_bursts_asr.py``)
+     - 00:01.103
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_artifacts_10_bad_channels_and_windows.py` (``../../tutorials/artifacts/10_bad_channels_and_windows.py``)
+     - 00:00.736
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_artifacts_20_eye_blinks.py` (``../../tutorials/artifacts/20_eye_blinks.py``)
+     - 00:00.721
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_protocols_10_rewarding_a_level.py` (``../../tutorials/protocols/10_rewarding_a_level.py``)
+     - 00:00.390
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_protocols_20_adaptive_difficulty.py` (``../../tutorials/protocols/20_adaptive_difficulty.py``)
+     - 00:00.244
+     - 0.0
+   * - :ref:`sphx_glr_auto_tutorials_protocols_30_schedules_and_controls.py` (``../../tutorials/protocols/30_schedules_and_controls.py``)
+     - 00:00.221
+     - 0.0

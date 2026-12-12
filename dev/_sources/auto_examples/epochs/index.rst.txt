@@ -1,0 +1,50 @@
+
+
+.. _sphx_glr_auto_examples_epochs:
+
+Epochs and ERPs
+---------------
+
+Event-locked epochs and evoked responses, built up as trials arrive.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Demonstrates the full epoch-based real-time pipeline:">
+
+.. only:: html
+
+  .. image:: /auto_examples/epochs/images/thumb/sphx_glr_ex_erp_plots_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/epochs/ex_erp_plots`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Real-time ERP accumulation — RTEpochs + epoch visualisation</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_examples/epochs/ex_erp_plots
+
