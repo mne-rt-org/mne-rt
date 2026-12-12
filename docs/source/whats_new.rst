@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- **Sensor connectivity example.** A new gallery example tracks
+  alpha coherence between C3 and C4 on a mock stream.
 - **Bad channels and windows in a session.** :meth:`~mne_rt.RTStream.find_bad_channels`
   leaves channels found bad on the baseline out of the session, and ``record_main``'s
   ``track`` takes ``"bad_windows"`` (windows outside a Riemannian potato get no
