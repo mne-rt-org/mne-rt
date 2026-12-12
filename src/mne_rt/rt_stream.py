@@ -2039,12 +2039,30 @@ class RTStream(ModalityMixin):
             * ``"snr"``: the "signal" band ``(f_low, f_high)`` in Hz (or
               ``True`` for (8.0, 13.0)); each window's band power over
               broadband noise power, in dB, is stored as :attr:`snr_data`.
+            * ``"bad_channels"``: ``True``, or a dict of
+              :class:`~mne_rt.tools.BadChannelDetector`'s parameters. Every
+              window updates the detector; once it holds ``history_windows``
+              windows, a channel it finds bad is reported once and listed in :attr:`bad_channels_found`, with the window it
+              was found in. It stays in the analysis, as what was fitted on the
+              channels would no longer apply without it: to leave channels out,
+              call :meth:`find_bad_channels` before the session.
+            * ``"bad_windows"``: ``True``, or a dict of
+              :class:`~mne_rt.tools.RiemannianPotatoDetector`'s parameters. The
+              detector is fitted on the baseline, filtered as the windows are,
+              and tests each window before artifact correction, on the data it
+              was fitted on. A window outside
+              it is rejected: its values are recorded as NaN (``n/a`` in the
+              files), no protocol is evaluated, nothing is sent or shown, and the
+              z-scoring and smoothing skip it. The fraction is stored as
+              :attr:`bad_window_rate`, and each window's verdict as
+              :attr:`window_rejected`. Needs ``pyriemann``.
 
             ``None`` tracks the artifact rate at 100 µV; ``{}`` tracks nothing.
 
             .. versionadded:: 1.4.0
                Replaces ``track_artifact_rate``, ``artifact_threshold_uv``,
-               ``track_snr`` and ``snr_frange``.
+               ``track_snr`` and ``snr_frange``; ``"bad_channels"`` and
+               ``"bad_windows"`` are new.
         outputs : list | None, default None
             Where each window's NF values are sent: any number of
             :class:`~mne_rt.osc.OSCSender` (broadcast over OSC) and
@@ -2179,6 +2197,8 @@ class RTStream(ModalityMixin):
         snr_frange = o.track.get("snr")
         osc_senders, lsl_senders = o.osc, o.lsl
         save_raw, save_tsv = "raw" in o.save, "tsv" in o.save
+        bad_channel_params = o.track.get("bad_channels")
+        bad_window_params = o.track.get("bad_windows")
 
         self.duration = duration
         self.modality = modality
@@ -2213,6 +2233,12 @@ class RTStream(ModalityMixin):
         ref_ch_idx: Optional[int] = None
         if self.artifact_correction == "lms":
             # indexes the acquired window, which excludes bads
+            if ref_channel in self.rec_info["bads"]:
+                raise ValueError(
+                    f"LMS's reference channel {ref_channel!r} is marked bad (by "
+                    "find_bad_channels() or by hand), so it is not in the windows. Check its "
+                    "electrode, or remove it from nf.rec_info['bads'] to use it anyway."
+                )
             ref_ch_idx = self._acquired_ch_names().index(ref_channel)
             # One filter for the session, so its weights carry from window to window.
             _lms = AdaptiveLMSFilter(ref_ch_idx=ref_ch_idx, sfreq=self._sfreq)
@@ -2253,6 +2279,19 @@ class RTStream(ModalityMixin):
                 )
 
         _corr_last_ts = [None]  # the newest sample LMS or ORICA has adapted on
+
+        # Signal-quality detectors, set up before the session so a missing
+        # baseline or package stops it here rather than at its first window.
+        _channel_detector = None
+        if bad_channel_params is not None:
+            from mne_rt.tools import BadChannelDetector
+
+            _channel_detector = BadChannelDetector(
+                mne.pick_info(self.rec_info, self._analysed_picks()), **bad_channel_params
+            )
+        _potato = None
+        if bad_window_params is not None:
+            _potato = self._fit_potato(bad_window_params, winsize)
 
         # Modality preparation. A name may carry an instance label
         # ("source_connectivity@theta"): the base picks the config and method, the
@@ -2719,6 +2758,9 @@ class RTStream(ModalityMixin):
         _win_conditions: list[Optional[str]] = []
         _win_marker_counts: list[int] = []
         _win_gated: list[int] = []
+        _win_rejected: list[int] = []  # 1 where the potato rejected the window
+        _n_rejected: list[int] = [0]
+        _bad_found: dict = {}  # channel -> the window it was found bad in
 
         def _poll_markers() -> None:
             """Drain new markers into `_markers` and advance the latch.
@@ -2955,12 +2997,19 @@ class RTStream(ModalityMixin):
             _win_conditions,
             _win_marker_counts,
             _win_gated,
+            _win_rejected,
             _snr_data,
             *nf_data.values(),
             *reward_data.values(),
             *_meth_delays.values(),
         ]
-        _window_counters = [_n_short, _n_gated, _n_total_windows, _n_artifact_windows]
+        _window_counters = [
+            _n_short,
+            _n_gated,
+            _n_total_windows,
+            _n_artifact_windows,
+            _n_rejected,
+        ]
 
         def _snapshot() -> tuple[list[int], list[int]]:
             return [len(x) for x in _window_lists], [c[0] for c in _window_counters]
@@ -3123,111 +3172,153 @@ class RTStream(ModalityMixin):
                             _n_artifact_windows[0] += 1
 
                     _raw_chunks.append(data.copy())
-                    data = _gedai_clean if _gedai_clean is not None else _correct(data, _ts)
-
-                    if track_snr:
-                        from mne_rt.tools import compute_bandpower
-
-                        _sig = compute_bandpower(data, self._sfreq, _snr_frange, method="welch")
-                        _all = compute_bandpower(
-                            data, self._sfreq, (0.5, self._sfreq / 2 - 1), method="welch"
-                        )
-                        _noise = _all.mean() - _sig.mean()
-                        _snr_data.append(
-                            float(10.0 * np.log10(_sig.mean() / (abs(_noise) + 1e-300)))
-                        )
-
-                    futures = [
-                        self.executor.submit(nf_fns[i], data, **precomps[i])
-                        for i in range(len(specs))
-                    ]
-                    _crossed_map: dict = {}
-                    _conn_snap: dict = {}
-                    for m, fut in zip(mods, futures):
-                        nf_val, m_delay = fut.result()
-                        if conn_queue is not None and isinstance(nf_val, EdgeValues):
-                            _conn_snap[m] = _edge_snapshot(nf_val, time.monotonic())
-                        nf_val = _apply_zscore(m, float(nf_val))
-                        # EMA smoothing: seed on the first window, and again on the first
-                        # z-scored one, as the warm-up's values are in native units.
-                        if m not in _ema or (zscore_normalize and _z_n[m] == zscore_warmup):
-                            _ema[m] = nf_val
-                        else:
-                            nf_val = signal_smoothing * nf_val + (1.0 - signal_smoothing) * _ema[m]
-                            _ema[m] = nf_val
-                        nf_data[m].append(nf_val)
-                        if m in _proto_map:
-                            # Per modality: before its zscore_warmup windows the value is still in
-                            # native units and must not meet a z-score threshold.
-                            _m_warm = not zscore_normalize or _z_n[m] >= zscore_warmup
-                            if _in_gate and _m_warm:
-                                _crossed, _mag = evaluate_protocol(_proto_map[m], nf_val, _t_proto)
-                                reward_data[m].append(_mag if _crossed else 0.0)
-                                _crossed_map[m] = _crossed
-                            else:
-                                # Not evaluating is what "do not update" means for a
-                                # stateful protocol; the placeholder keeps this list
-                                # the same length as nf_data[m].
-                                reward_data[m].append(0.0)
-                        if estimate_delays:
-                            _meth_delays[m].append(m_delay)
-
-                    if _conn_snap:
-                        try:
-                            conn_queue.put_nowait(_conn_snap)
-                        except _queue.Full:
-                            pass  # the viewer is behind: this window is not shown
-                    _parts = None  # each modality's part of the combined value, for NFPlot
-                    if combiner is not None:
-                        # Hold at 0.0 until every feature is normalised, as ZScoredNormCombiner
-                        # does: combining during warmup would mix native units.
-                        _warm = not zscore_normalize or all(_z_n[m] >= zscore_warmup for m in mods)
-                        if _warm:
-                            _snap = {m: nf_data[m][-1] for m in mods}
-                            try:
-                                _mixed = float(combiner.combine(_snap))
-                            except Exception:
-                                # User-supplied code; a raise here would skip
-                                # done_event.set() below and hang the Qt loop.
-                                logger.exception(
-                                    "%s.combine() failed; using 0.0 for this window.",
-                                    type(combiner).__name__,
+                    if _channel_detector is not None:
+                        _found = _channel_detector.update(data)
+                        # A score over less than a full history is one window's verdict:
+                        # a transient at the start would name a channel bad for good.
+                        if _channel_detector.n_windows_ < _channel_detector.history_windows:
+                            _found = ()
+                        for _ch in _found:
+                            if _ch not in _bad_found:
+                                _bad_found[_ch] = _n_total_windows[0] - 1
+                                logger.warning(
+                                    "Channel %s looks bad from window %d on. It stays in "
+                                    "the analysis; check its electrode.",
+                                    _ch,
+                                    _n_total_windows[0] - 1,
                                 )
-                                _mixed = 0.0
-                                _snap = None  # no parts of a value not computed
-                        else:
-                            _mixed = 0.0
-                        if _warm and _snap is not None and nf_plot is not None:
-                            _parts = _combiner_parts(combiner, _snap, mods)
-                        nf_data[combined_name].append(_mixed)
-                        if _warm and _in_gate and combined_name in _proto_map:
-                            _crossed, _mag = evaluate_protocol(
-                                _proto_map[combined_name], _mixed, _t_proto
+                    # Before correction, as the potato was fitted: a corrected window's
+                    # covariance is not the baseline's (Maxwell's is not even full rank).
+                    _rejected = _potato is not None and not _potato.detect(data)[0]
+                    data = _gedai_clean if _gedai_clean is not None else _correct(data, _ts)
+                    if _potato is not None:
+                        _win_rejected.append(int(_rejected))
+                        _n_rejected[0] += _rejected
+
+                    if _rejected:
+                        # Nothing computed, sent or learned from: NaN keeps every series one
+                        # value per window, and the files write it as n/a.
+                        if track_snr:
+                            _snr_data.append(float("nan"))
+                        for m in mods:
+                            nf_data[m].append(float("nan"))
+                            if m in _proto_map:
+                                reward_data[m].append(0.0)
+                        if combiner is not None:
+                            nf_data[combined_name].append(float("nan"))
+                            if combined_name in _proto_map:
+                                reward_data[combined_name].append(0.0)
+                    else:
+                        if track_snr:
+                            from mne_rt.tools import compute_bandpower
+
+                            _sig = compute_bandpower(data, self._sfreq, _snr_frange, method="welch")
+                            _all = compute_bandpower(
+                                data, self._sfreq, (0.5, self._sfreq / 2 - 1), method="welch"
                             )
-                            reward_data[combined_name].append(_mag if _crossed else 0.0)
-                            _crossed_map[combined_name] = _crossed
-                        elif combined_name in _proto_map:
-                            reward_data[combined_name].append(0.0)
+                            _noise = _all.mean() - _sig.mean()
+                            _snr_data.append(
+                                float(10.0 * np.log10(_sig.mean() / (abs(_noise) + 1e-300)))
+                            )
 
-                    _vals = [nf_data[m][-1] for m in _display_mods]
-                    _threshs = [
-                        getattr(_proto_map[m], "current_threshold", None)
-                        if m in _proto_map
-                        else None
-                        for m in _display_mods
-                    ]
-                    _rewards = [_crossed_map.get(m) for m in _display_mods]
-                    # The parts ride with the values, ramped with them by the pump
-                    # and split off there; _vals itself goes to OSC and LSL as is.
-                    _queued = _vals
-                    if combiner is not None:
-                        _queued = _vals + (_parts or [float("nan")] * len(mods))
-                    try:
-                        nf_queue.put_nowait((_queued, _threshs, _rewards))
-                    except _queue.Full:
-                        pass
+                        futures = [
+                            self.executor.submit(nf_fns[i], data, **precomps[i])
+                            for i in range(len(specs))
+                        ]
+                        _crossed_map: dict = {}
+                        _conn_snap: dict = {}
+                        for m, fut in zip(mods, futures):
+                            nf_val, m_delay = fut.result()
+                            if conn_queue is not None and isinstance(nf_val, EdgeValues):
+                                _conn_snap[m] = _edge_snapshot(nf_val, time.monotonic())
+                            nf_val = _apply_zscore(m, float(nf_val))
+                            # EMA smoothing: seed on the first window, and again on the first
+                            # z-scored one, as the warm-up's values are in native units.
+                            if m not in _ema or (zscore_normalize and _z_n[m] == zscore_warmup):
+                                _ema[m] = nf_val
+                            else:
+                                nf_val = (
+                                    signal_smoothing * nf_val + (1.0 - signal_smoothing) * _ema[m]
+                                )
+                                _ema[m] = nf_val
+                            nf_data[m].append(nf_val)
+                            if m in _proto_map:
+                                # Per modality: before its zscore_warmup windows the value is still in
+                                # native units and must not meet a z-score threshold.
+                                _m_warm = not zscore_normalize or _z_n[m] >= zscore_warmup
+                                if _in_gate and _m_warm:
+                                    _crossed, _mag = evaluate_protocol(
+                                        _proto_map[m], nf_val, _t_proto
+                                    )
+                                    reward_data[m].append(_mag if _crossed else 0.0)
+                                    _crossed_map[m] = _crossed
+                                else:
+                                    # Not evaluating is what "do not update" means for a
+                                    # stateful protocol; the placeholder keeps this list
+                                    # the same length as nf_data[m].
+                                    reward_data[m].append(0.0)
+                            if estimate_delays:
+                                _meth_delays[m].append(m_delay)
 
-                    for osc_sender in osc_senders if _in_gate else ():
+                        if _conn_snap:
+                            try:
+                                conn_queue.put_nowait(_conn_snap)
+                            except _queue.Full:
+                                pass  # the viewer is behind: this window is not shown
+                        _parts = None  # each modality's part of the combined value, for NFPlot
+                        if combiner is not None:
+                            # Hold at 0.0 until every feature is normalised, as ZScoredNormCombiner
+                            # does: combining during warmup would mix native units.
+                            _warm = not zscore_normalize or all(
+                                _z_n[m] >= zscore_warmup for m in mods
+                            )
+                            if _warm:
+                                _snap = {m: nf_data[m][-1] for m in mods}
+                                try:
+                                    _mixed = float(combiner.combine(_snap))
+                                except Exception:
+                                    # User-supplied code; a raise here would skip
+                                    # done_event.set() below and hang the Qt loop.
+                                    logger.exception(
+                                        "%s.combine() failed; using 0.0 for this window.",
+                                        type(combiner).__name__,
+                                    )
+                                    _mixed = 0.0
+                                    _snap = None  # no parts of a value not computed
+                            else:
+                                _mixed = 0.0
+                            if _warm and _snap is not None and nf_plot is not None:
+                                _parts = _combiner_parts(combiner, _snap, mods)
+                            nf_data[combined_name].append(_mixed)
+                            if _warm and _in_gate and combined_name in _proto_map:
+                                _crossed, _mag = evaluate_protocol(
+                                    _proto_map[combined_name], _mixed, _t_proto
+                                )
+                                reward_data[combined_name].append(_mag if _crossed else 0.0)
+                                _crossed_map[combined_name] = _crossed
+                            elif combined_name in _proto_map:
+                                reward_data[combined_name].append(0.0)
+
+                        _vals = [nf_data[m][-1] for m in _display_mods]
+                        _threshs = [
+                            getattr(_proto_map[m], "current_threshold", None)
+                            if m in _proto_map
+                            else None
+                            for m in _display_mods
+                        ]
+                        _rewards = [_crossed_map.get(m) for m in _display_mods]
+                        # The parts ride with the values, ramped with them by the pump
+                        # and split off there; _vals itself goes to OSC and LSL as is.
+                        _queued = _vals
+                        if combiner is not None:
+                            _queued = _vals + (_parts or [float("nan")] * len(mods))
+                        try:
+                            nf_queue.put_nowait((_queued, _threshs, _rewards))
+                        except _queue.Full:
+                            pass
+
+                    _send = _in_gate and not _rejected
+                    for osc_sender in osc_senders if _send else ():
                         try:
                             osc_sender.send_all(_osc_names, _vals)
                         except Exception:
@@ -3242,7 +3333,7 @@ class RTStream(ModalityMixin):
                                     exc_info=True,
                                 )
 
-                    for lsl_sender in lsl_senders if _in_gate else ():
+                    for lsl_sender in lsl_senders if _send else ():
                         try:
                             lsl_sender.push(_display_mods, _vals)
                         except Exception:
@@ -3543,6 +3634,22 @@ class RTStream(ModalityMixin):
         self.window_conditions = _final[id(_win_conditions)]
         self.window_marker_counts = _final[id(_win_marker_counts)]
         self.window_gated = _final[id(_win_gated)]
+        self.window_rejected = _final[id(_win_rejected)]
+        n_rejected = _final_n[id(_n_rejected)]
+        self.n_rejected_windows = n_rejected
+        self.bad_window_rate = (
+            (n_rejected / n_tot if n_tot > 0 else 0.0) if _potato is not None else None
+        )
+        self.bad_channels_found = dict(_bad_found) if _channel_detector is not None else None
+        if _potato is not None and n_tot > 0 and n_rejected / n_tot > 0.2:
+            logger.warning(
+                "%d of %d windows (%.0f %%) were rejected as outside the baseline's "
+                "potato. Check the electrodes, or whether the baseline was recorded in "
+                "the same conditions as the session.",
+                n_rejected,
+                n_tot,
+                100 * n_rejected / n_tot,
+            )
         self.markers = list(_markers)
         self.gate_conditions = gate_conditions
         self.n_gated_windows = n_gated
@@ -4152,6 +4259,39 @@ class RTStream(ModalityMixin):
             n_components=n_components,
         )
 
+    def _analysed_picks(self) -> list[int]:
+        """Indices in ``rec_info`` of the channels a window holds, in its order."""
+        names = self.rec_info["ch_names"]
+        return [names.index(ch) for ch in self._acquired_ch_names()]
+
+    def _baseline_windows(self, winsize: float) -> np.ndarray:
+        """The filtered baseline cut into consecutive ``winsize`` windows,
+        shape (n_windows, n_channels, n_samples)."""
+        baseline = self._filtered_baseline()
+        n = int(round(winsize * float(self.raw_baseline.info["sfreq"])))
+        n_windows = baseline.shape[1] // n
+        return (
+            baseline[:, : n_windows * n].reshape(baseline.shape[0], n_windows, n).transpose(1, 0, 2)
+        )
+
+    def _fit_potato(self, params: dict, winsize: float):
+        """A RiemannianPotatoDetector fitted on the baseline's windows."""
+        from mne_rt.tools import RiemannianPotatoDetector
+
+        if getattr(self, "raw_baseline", None) is None:
+            raise RuntimeError(
+                'track={"bad_windows": ...} fits its detector on the baseline: call '
+                "record_baseline() first."
+            )
+        windows = self._baseline_windows(winsize)
+        if len(windows) < 10:
+            raise ValueError(
+                f'track={{"bad_windows": ...}} needs at least 10 baseline windows of '
+                f"{winsize} s to fit its detector; the baseline holds {len(windows)}. "
+                "Record a longer baseline."
+            )
+        return RiemannianPotatoDetector(**params).fit(windows)
+
     def _filtered_baseline(self) -> np.ndarray:
         """The baseline on the analysed channels, filtered as the session's
         windows will be (causally, by the stream, with ``bandpass_freq``), so
@@ -4442,6 +4582,100 @@ class RTStream(ModalityMixin):
                 band=band,
             )
             logger.info("GEDAI fitted in band-filter mode.")
+
+    @verbose
+    def find_bad_channels(
+        self,
+        winsize: float = 1.0,
+        detector_params: Optional[dict] = None,
+        verbose: Union[bool, str, None] = None,
+    ) -> list[str]:
+        """Find bad channels on the baseline and leave them out from here on.
+
+        Runs :class:`~mne_rt.tools.BadChannelDetector` over the baseline, cut
+        into ``winsize`` windows and filtered as the session's windows will be,
+        and marks the channels it finds bad in the stream's info. Every read of
+        the stream excludes bad channels, so they are left out of everything
+        fitted afterwards and of :meth:`record_main`'s windows.
+
+        Call it right after :meth:`record_baseline`: anything already fitted on
+        the channels (:meth:`fit_asr`, :meth:`fit_gedai`, :meth:`fit_maxwell`,
+        ORICA, a decoder, the head model) would no longer match them, so it
+        refuses then.
+
+        Parameters
+        ----------
+        winsize : float, default 1.0
+            Length of the windows the detector scores, in seconds.
+        detector_params : dict | None
+            Parameters of :class:`~mne_rt.tools.BadChannelDetector`. Unless
+            given, ``history_windows`` covers the whole baseline, so a channel
+            counts as bad when it is bad in at least half of it
+            (``min_bad_frac``).
+        verbose : bool | str | None, default None
+            Override the instance-level verbosity for this call.
+
+        Returns
+        -------
+        bads : list of str
+            The channels newly marked bad.
+
+        Notes
+        -----
+        The detector's correlation criterion needs channel positions (a
+        montage); without them only the flat, variance and high-frequency noise
+        criteria apply.
+
+        .. versionadded:: 1.4.0
+        """
+        from mne_rt.tools import BadChannelDetector
+
+        if getattr(self, "raw_baseline", None) is None:
+            raise RuntimeError(
+                "find_bad_channels() looks at the baseline: call record_baseline() first."
+            )
+        fitted = [
+            what
+            for attr, what in (
+                ("asr", "fit_asr()"),
+                ("gedai", "fit_gedai()"),
+                ("maxwell_filter", "fit_maxwell()"),
+                ("orica", "run_orica()"),
+                ("decoder", "set_decoder()"),
+                ("inv", "the head model"),
+                ("fwd", "the head model"),
+                ("src", "the head model"),
+            )
+            if getattr(self, attr, None) is not None
+        ]
+        fitted = list(dict.fromkeys(fitted))
+        if fitted:
+            raise RuntimeError(
+                f"find_bad_channels() would change the channels that {', '.join(fitted)} "
+                "used: call it right after record_baseline(), before them."
+            )
+        windows = self._baseline_windows(winsize)
+        if len(windows) < 2:
+            raise ValueError(
+                f"The baseline holds {len(windows)} window(s) of {winsize} s; "
+                "find_bad_channels() needs at least 2."
+            )
+        params = {"history_windows": len(windows), **(detector_params or {})}
+        detector = BadChannelDetector(
+            mne.pick_info(self.rec_info, self._analysed_picks()), **params
+        )
+        for window in windows:
+            detector.update(window)
+        new = [ch for ch in detector.get_bad_channels() if ch not in self.rec_info["bads"]]
+        if new:
+            self.rec_info["bads"] = list(self.rec_info["bads"]) + new
+            self.raw_baseline.info["bads"] = list(self.raw_baseline.info["bads"]) + [
+                ch for ch in new if ch not in self.raw_baseline.info["bads"]
+            ]
+            logger.info("Marked %s bad; they are left out from here on.", new)
+        else:
+            logger.info("No bad channel found on the baseline.")
+        return new
 
     @verbose
     def fit_asr(
@@ -4906,6 +5140,9 @@ class RTStream(ModalityMixin):
             windows["condition"] = conditions
             windows["n_markers"] = [int(v) for v in _take("window_marker_counts")]
             windows["gated"] = [int(v) for v in _take("window_gated")]
+        rejected = _take("window_rejected")
+        if rejected:
+            windows["rejected"] = [int(v) for v in rejected]
         return (windows, t0) if with_t0 else windows
 
     def _session_meta(self, *, start_iso: Optional[str] = None) -> dict:
@@ -4936,6 +5173,9 @@ class RTStream(ModalityMixin):
             "n_windows": {m: len(v) for m, v in nf_data.items()},
             "artifact_correction": str(self.artifact_correction),
             "artifact_rate": getattr(self, "artifact_rate", None),
+            # None when not tracked, so a reader can tell "none" from "not checked".
+            "bad_window_rate": getattr(self, "bad_window_rate", None),
+            "bad_channels_found": getattr(self, "bad_channels_found", None),
             "hop_s": float(getattr(self, "winsize", 0)) / 2.0,
             "zscore_normalize": bool(getattr(self, "_zscore_normalize", False)),
             # Unconditional: when every window is dropped this is the
@@ -5076,7 +5316,9 @@ class RTStream(ModalityMixin):
             if isinstance(v, np.ndarray):
                 return v.tolist()
             if isinstance(v, (np.floating, np.integer)):
-                return float(v)
+                v = float(v)
+            if isinstance(v, float) and not np.isfinite(v):
+                return None  # JSON has no NaN: a rejected window's value is missing
             return v
 
         # feature time-series

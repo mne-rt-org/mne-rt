@@ -13,6 +13,12 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- **Bad channels and windows in a session.** :meth:`~mne_rt.RTStream.find_bad_channels`
+  leaves channels found bad on the baseline out of the session, and ``record_main``'s
+  ``track`` takes ``"bad_windows"`` (windows outside a Riemannian potato get no
+  feedback and are saved as ``n/a``) and ``"bad_channels"`` (channels going bad are
+  reported). Missing values are now written as ``null`` in the JSON and ``n/a`` in
+  the TSV.
 - **Each condition's evoked response on the brain.**
   :class:`~mne_rt.viz.EvokedBrainPlot` draws each condition's average from
   :class:`~mne_rt.RTEpochs` through an inverse operator, exactly as

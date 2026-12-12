@@ -118,9 +118,8 @@ fig.colorbar(im, ax=ax, shrink=0.7, label="Flagged share")
 ax.set_title("Bad-channel scores", fontsize=10)
 
 # %%
-# In a session, read ``detector.update(window)`` on each window and leave the
-# channels it returns out of the feature, for example with ``picks``.
-# Interpolating them with :meth:`mne.io.Raw.interpolate_bads` is an offline
+# Channels bad from the start are best found on the baseline and left out of
+# the session (see the end of this tutorial). Interpolating them with :meth:`mne.io.Raw.interpolate_bads` is an offline
 # step: done live, it would have to be recomputed each time the list
 # changes.
 
@@ -178,8 +177,25 @@ print(f"Artifact windows caught: {caught:.0%}; clean windows flagged: {false:.0%
 
 # %%
 # Windows outside the potato are best skipped rather than corrected: the
-# feedback for them can be held at its last value. Like the bad-channel
-# detector, the potato is called on each window by the code that runs the
-# session.
+# feedback for them holds at its last value.
+#
+# In a session
+# ------------
+# :meth:`~mne_rt.RTStream.find_bad_channels`, called right after the baseline,
+# runs the bad-channel detector over it and leaves the channels it finds out of
+# everything that follows. During the session, ``track`` runs both detectors on
+# each window::
+#
+#     nf.record_baseline(baseline_duration=60)
+#     nf.find_bad_channels()
+#     nf.record_main(
+#         duration=300,
+#         track={"bad_channels": True, "bad_windows": {"threshold": 3.0}},
+#     )
+#
+# ``"bad_windows"`` fits the potato on the baseline; a window outside it gives
+# no feedback and is saved as ``n/a``, with a ``rejected`` column in the table.
+# ``"bad_channels"`` reports a channel that goes bad mid-session, which stays in
+# the analysis: what was fitted on the channels needs it.
 
 # sphinx_gallery_thumbnail_path = '_static/thumbs/10_bad_channels_and_windows.png'

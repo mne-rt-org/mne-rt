@@ -172,3 +172,20 @@ def test_the_warning_names_the_caller_s_line():
     with pytest.warns(FutureWarning) as record:
         _resolve(deprecated={"show_topo": True})
     assert record[0].filename == __file__
+
+
+@pytest.mark.parametrize(
+    "track, expected",
+    [
+        ({"bad_channels": True}, {"bad_channels": {}}),
+        ({"bad_windows": {"threshold": 2.5}}, {"bad_windows": {"threshold": 2.5}}),
+        ({"bad_windows": False}, {}),
+    ],
+)
+def test_the_detectors_take_true_or_their_parameters(track, expected):
+    assert _resolve(track=track).track == expected
+
+
+def test_the_detectors_refuse_anything_else():
+    with pytest.raises(TypeError, match="True or a dict"):
+        _resolve(track={"bad_windows": 3.0})

@@ -23,7 +23,9 @@ VIEWER_OPTIONS = {
     "connectivity": {},
 }
 NORMALIZE = {"warmup": 10, "alpha": 0.0}
-TRACK = {"artifact_rate": 100.0, "snr": (8.0, 13.0)}
+TRACK = {"artifact_rate": 100.0, "snr": (8.0, 13.0), "bad_channels": {}, "bad_windows": {}}
+#: The detectors' entries take True or a dict of the detector's parameters.
+_DETECTORS = ("bad_channels", "bad_windows")
 DEFAULT_TRACK = {"artifact_rate": 100.0}
 SAVE = ("raw", "tsv")
 DEFAULT_SAVE = ("tsv",)
@@ -203,6 +205,13 @@ def resolve(
         given["snr"] = deprecated.get("snr_frange") or given.get("snr", True)
     else:
         given.pop("snr", None)
+    for k in _DETECTORS:
+        v = given.get(k)
+        if v is not None and not isinstance(v, (bool, dict)):
+            raise TypeError(
+                f"track[{k!r}] takes True or a dict of the detector's parameters, "
+                f"got {type(v).__name__}."
+            )
     tracked = {
         k: TRACK[k] if v is True or v is None else v for k, v in given.items() if v is not False
     }

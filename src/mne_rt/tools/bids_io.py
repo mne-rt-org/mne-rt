@@ -292,7 +292,7 @@ _TIME_COLUMNS = ("onset", "duration")
 #: Trial-level columns, written next to the timing they describe and ahead of
 #: the features. Each appears only when the session recorded it, so a run with
 #: no marker stream produces the same table as before.
-_MARKER_COLUMNS = ("condition", "n_markers", "gated")
+_MARKER_COLUMNS = ("condition", "n_markers", "gated", "rejected")
 
 
 def _nf_columns(*, nf_data, windows=None, reward=None, snr=None):
@@ -390,7 +390,7 @@ def write_nf_beh_tsv(
                     row.append("n/a")
                     continue
                 val = vals[i]
-                if val is None:
+                if val is None or (isinstance(val, float) and not np.isfinite(val)):
                     # BIDS spells a missing value "n/a"; str(None) would write
                     # the literal word "None" into the table.
                     row.append("n/a")
@@ -485,6 +485,16 @@ def _column_descriptions(columns: list, meta: dict) -> dict:
                     "feature value is still recorded."
                 ),
                 "Levels": {"0": "feedback delivered", "1": "feedback withheld"},
+            }
+        elif col == "rejected":
+            descriptions[col] = {
+                "LongName": "Window rejected",
+                "Description": (
+                    "1 when the window was outside the baseline's Riemannian potato, so "
+                    "its values are n/a, no protocol was evaluated and no feedback was "
+                    "given."
+                ),
+                "Levels": {"0": "window used", "1": "window rejected"},
             }
         elif col == "snr_db":
             descriptions[col] = {
