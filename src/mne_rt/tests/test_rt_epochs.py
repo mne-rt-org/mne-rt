@@ -415,6 +415,19 @@ def test_a_new_run_starts_with_no_bad_epochs(rec):
     assert rt.bad_epochs == []  # the marks were on the last run's epochs
 
 
+def test_run_rejects_unknown_viewer():
+    with pytest.raises(ValueError, match="Unknown viewer"):
+        _rt().run(viewers=["nope"])
+
+
+def test_run_show_erp_is_deprecated():
+    with (
+        pytest.warns(DeprecationWarning, match="show_erp is deprecated"),
+        pytest.raises(ValueError, match="Unknown viewer"),
+    ):
+        _rt().run(viewers=["nope"], show_erp=True)
+
+
 def test_a_mock_rtepochs_refuses_a_stream_name(rec):
     with pytest.raises(ValueError, match="mock_lsl=True"):
         _rt().connect_to_lsl(mock_lsl=True, fname="x.fif", stream_name="X")
