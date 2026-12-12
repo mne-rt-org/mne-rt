@@ -488,7 +488,9 @@ html[data-theme="dark"] .doc-table td {
   gap: 0.9rem;
   margin-bottom: 2.5rem;
 }
-/* As on mne.tools: a faded, zoomed clip behind each card, shown on hover. */
+/* As on mne.tools: a faded clip behind each card. On hover (or keyboard
+   focus) the card lifts, its clip comes into full view and zooms in a little,
+   and a one-line summary fades in over it. */
 .home-card {
   position: relative;
   display: block;
@@ -500,6 +502,7 @@ html[data-theme="dark"] .doc-table td {
   background: var(--pst-color-surface);
   color: var(--pst-color-text-base) !important;
   text-decoration: none !important;
+  transition: transform 250ms ease-out, box-shadow 250ms ease-out;
 }
 .home-card:nth-child(1) { --home-accent: var(--home-c1); }
 .home-card:nth-child(2) { --home-accent: var(--home-c2); }
@@ -514,9 +517,8 @@ html[data-theme="dark"] .doc-table td {
   height: 100%;
   object-fit: cover;
   opacity: 0.13;
-  transform: scale(1.5);
-  transform-origin: 40% 30%;
-  transition: opacity 400ms ease-out, transform 400ms ease-out;
+  transform: scale(1.02);
+  transition: opacity 400ms ease-out, transform 1200ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .home-card-body {
   position: relative;
@@ -529,8 +531,42 @@ html[data-theme="light"] .home-card-media {
   filter: invert(1) hue-rotate(180deg);
   opacity: 0.2;
 }
-.home-card:hover .home-card-media { opacity: 1 !important; transform: scale(1); filter: none; }
-.home-card:hover .home-card-body { opacity: 0; }
+.home-card-hint {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2.2rem 1.1rem 0.8rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #fff;
+  background: linear-gradient(to top, rgba(10, 12, 20, 0.85), rgba(10, 12, 20, 0));
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 250ms ease-out 60ms, transform 250ms ease-out 60ms;
+}
+.home-card-hint strong {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 650;
+  margin-bottom: 0.1rem;
+}
+.home-card:hover,
+.home-card:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+}
+.home-card:hover .home-card-media,
+.home-card:focus-visible .home-card-media {
+  opacity: 1 !important;
+  transform: scale(1.08);
+  filter: none;
+}
+.home-card:hover .home-card-body,
+.home-card:focus-visible .home-card-body { opacity: 0; }
+.home-card:hover .home-card-hint,
+.home-card:focus-visible .home-card-hint { opacity: 1; transform: none; }
 .home-card-title {
   display: block;
   font-size: 0.95rem;
@@ -543,9 +579,36 @@ html[data-theme="light"] .home-card-media {
   line-height: 1.5;
   color: var(--pst-color-text-muted);
 }
+/* No hover on touch screens, and no motion when it is turned off: the summary
+   sits under the card's text instead, and nothing moves. */
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .home-card { height: auto; min-height: 150px; }
+  .home-card-hint {
+    position: relative;
+    margin-top: -0.3rem;
+    padding: 0 1.1rem 0.9rem;
+    font-weight: 600;
+    color: var(--home-accent);
+    background: none;
+    opacity: 1;
+    transform: none;
+  }
+  .home-card-hint strong { display: none; }
+  .home-card:hover .home-card-body,
+  .home-card:focus-visible .home-card-body { opacity: 1; }
+  .home-card:hover .home-card-media,
+  .home-card:focus-visible .home-card-media { opacity: 0.13 !important; }
+  html[data-theme="light"] .home-card:hover .home-card-media,
+  html[data-theme="light"] .home-card:focus-visible .home-card-media {
+    filter: invert(1) hue-rotate(180deg);
+    opacity: 0.2 !important;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .home-card-media { display: none; }
-  .home-card:hover .home-card-body { opacity: 1; }
+  .home-card,
+  .home-card:hover,
+  .home-card:focus-visible { transform: none; transition: none; }
 }
 section.home-section > h1,
 section.home-section > h2 {

@@ -180,7 +180,11 @@ Documentation
 - **A version switcher.** The documentation is published for each version, as
   MNE's is: ``stable/``, ``dev/`` and one folder per release.
 - A new front page: short, with a card per area over a loop of its viewer, and
-  logos that suit both light and dark mode.
+  logos that suit both light and dark mode. On hover, a card's loop comes into view
+  and zooms in, with a one-line summary over it.
+- :doc:`get_started`: from installing MNE-RT to a first session and its saved
+  results, in five steps, linked from the front page. ``mne-rt demo`` now runs
+  after a pip install too, on a simulated recording.
 - **Tutorials**, as MNE's: short lessons that run on simulated data, starting
   with an :ref:`introduction <tut-overview>` that replaces the User Guide, and
   :ref:`real-time features <sphx_glr_auto_tutorials_features>`, each modality

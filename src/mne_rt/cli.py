@@ -925,10 +925,13 @@ def _cmd_demo(args) -> None:
     _pkg_root = Path(__file__).parent.parent.parent  # repo root
     fname_sim = _pkg_root / "data" / "simulated" / "pericalcarine-lh_10Hz_1-raw.fif"
     if not fname_sim.is_file():
-        raise FileNotFoundError(
-            f"Demo simulation file not found: {fname_sim}\n"
-            "Re-run from the MNE-RT repository root or reinstall the package."
-        )
+        # A pip install ships no recordings: simulate one (sensor space, no download).
+        from mne_rt.tools import simulate_nf_session
+
+        raw = simulate_nf_session(duration=300.0, rng_seed=0, verbose=False)[0]
+        fname_sim = tmp / "demo-raw.fif"
+        raw.save(fname_sim, verbose=False)
+        _say.info("No bundled recording here; using a simulated one.")
 
     # Resolve FreeSurfer subjects directory: explicit arg -> env vars -> known paths
     subjects_fs_dir = getattr(args, "subjects_fs_dir", None)
