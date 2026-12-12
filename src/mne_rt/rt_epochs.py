@@ -267,20 +267,6 @@ class RTEpochs:
                 stream_name="ANT", event_stream_name="psychopy_markers"
             )
         """
-        requested = [viewers] if isinstance(viewers, str) else list(viewers or [])
-        if show_erp is not None:
-            warnings.warn(
-                "show_erp is deprecated, use viewers=['erp'] instead",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            if show_erp and "erp" not in requested:
-                requested.append("erp")
-        unknown = sorted(set(requested) - {"erp"})
-        if unknown:
-            raise ValueError(
-                f"Unknown viewer(s): {', '.join(unknown)}. Available: 'erp'."
-            )
         if verbose is not None:
             set_log_level(verbose)
 
