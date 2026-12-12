@@ -112,9 +112,7 @@ nf.record_main(
     modality=["laterality"],
     winsize=1.0,
     protocol=proto,
-    show_nf_signal=False,
-    show_raw_signal=False,
-    show_topo=False,
+    viewers=[],
     verbose=False,
 )
 

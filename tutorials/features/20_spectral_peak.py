@@ -76,8 +76,7 @@ nf.record_main(
     winsize=2.0,
     signal_smoothing=1.0,
     modality_params={m: band for m in modalities},
-    show_nf_signal=False,
-    show_raw_signal=False,
+    viewers=[],
     verbose=False,
 )
 

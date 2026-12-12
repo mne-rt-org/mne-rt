@@ -29,7 +29,7 @@ Send alpha power to SuperCollider on localhost::
 Or pass it to :meth:`~mne_rt.RTStream.record_main`::
 
     nf.record_main(duration=300, modality="sensor_power",
-                   osc_sender=OSCSender(port=9000))
+                   outputs=[OSCSender(port=9000)])
 
 Classes
 -------

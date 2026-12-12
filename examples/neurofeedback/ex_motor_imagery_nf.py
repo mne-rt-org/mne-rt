@@ -210,9 +210,7 @@ nf.record_main(
     winsize=2.0,
     signal_smoothing=0.3,
     protocol=protocol,
-    show_nf_signal=False,
-    show_raw_signal=False,
-    show_topo=False,
+    viewers=[],
     verbose=False,
 )
 

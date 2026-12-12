@@ -148,7 +148,7 @@ def test_run_blocks_runs_every_block(tmp_path, array_info):
     clobbered block N-1's JSON, TSV and raw. And every block's result is kept:
     only three of nine were captured, the rest overwritten and lost.
     """
-    nf = _two_block_session(tmp_path, array_info, show_raw_signal=False, show_nf_signal=False)
+    nf = _two_block_session(tmp_path, array_info, viewers=[])
 
     assert len(nf.block_nf_data) == 2
     for block in nf.block_nf_data:
@@ -185,15 +185,13 @@ def test_run_blocks_keeps_the_stream_up_until_the_last_block(tmp_path, array_inf
                 duration=3.0,
                 winsize=1.0,
                 modality="sensor_power",
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             ),
             dict(
                 duration=3.0,
                 winsize=1.0,
                 modality="sensor_power",
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             ),
         ],
         rest_duration=0.0,
@@ -212,8 +210,7 @@ def test_single_session_filenames_are_unchanged(tmp_path, array_info):
         duration=3.0,
         winsize=1.0,
         modality="sensor_power",
-        show_raw_signal=False,
-        show_nf_signal=False,
+        viewers=[],
     )
 
     names = [p.name for p in pathlib.Path(nf.subject_dir).rglob("*_beh.json")]
@@ -231,8 +228,7 @@ def test_run_blocks_records_the_run_index_it_actually_wrote(tmp_path, array_info
                 winsize=1.0,
                 modality="sensor_power",
                 run=7,
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             )
         ],
         rest_duration=0.0,
@@ -252,8 +248,7 @@ def test_block_results_carry_the_delay_traces(tmp_path, array_info):
                 winsize=1.0,
                 modality="sensor_power",
                 estimate_delays=True,
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             )
         ],
         rest_duration=0.0,

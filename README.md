@@ -86,8 +86,7 @@ nf.record_main(
     duration=300,
     modality=["sensor_power", "erd_ers"],
     protocol=ZScoreProtocol(direction="up", zscore_threshold=0.5),
-    show_nf_signal=True,
-    show_topo=True,
+    viewers=["nf", "raw", "topo"],
 )
 nf.save()                           # BIDS-compatible JSON + TSV
 ```

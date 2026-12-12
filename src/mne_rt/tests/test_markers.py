@@ -41,9 +41,8 @@ def _gated_session(tmp_path, array_info, *, codes, onsets, duration=12.0, wait=0
         duration=duration,
         winsize=1.0,
         modality="sensor_power",
-        show_raw_signal=False,
-        show_nf_signal=False,
         **kwargs,
+        viewers=[],
     )
     return nf
 
@@ -165,8 +164,7 @@ def test_gate_conditions_without_a_marker_stream_is_refused(tmp_path, array_info
                 duration=1.0,
                 modality="sensor_power",
                 gate_conditions=["speech"],
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             )
     finally:
         nf.stream.disconnect()
@@ -183,8 +181,7 @@ def test_gate_condition_that_can_never_match_is_refused(tmp_path, array_info):
                 duration=1.0,
                 modality="sensor_power",
                 gate_conditions=["speach"],
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             )
     finally:
         nf.stream.disconnect()
@@ -264,8 +261,7 @@ def test_a_marker_read_after_its_window_is_counted_in_the_next(tmp_path, array_i
         duration=8.0,
         winsize=1.0,
         modality="sensor_power",
-        show_raw_signal=False,
-        show_nf_signal=False,
+        viewers=[],
     )
 
     counts = nf.window_marker_counts
@@ -304,8 +300,7 @@ def test_gating_mutes_the_protocol_and_the_senders(tmp_path, array_info):
         duration=10.0,
         gate_conditions=["speech"],
         protocol={"sensor_power": proto},
-        osc_sender=osc,
-        lsl_sender=lsl,
+        outputs=[osc, lsl],
     )
 
     n_windows = len(nf.nf_data["sensor_power"])
@@ -338,7 +333,7 @@ def test_ungated_session_is_unchanged(tmp_path, array_info):
         onsets=[0.2, 5.0],
         duration=8.0,
         protocol={"sensor_power": proto},
-        osc_sender=osc,
+        outputs=[osc],
     )
 
     n_windows = len(nf.nf_data["sensor_power"])
@@ -364,10 +359,8 @@ def test_warmup_no_longer_rewards_native_units(tmp_path, array_info):
         winsize=1.0,
         modality="sensor_power",
         protocol={"sensor_power": proto},
-        zscore_normalize=True,
-        zscore_warmup=6,
-        show_raw_signal=False,
-        show_nf_signal=False,
+        viewers=[],
+        normalize={"warmup": 6},
     )
 
     n_windows = len(nf.nf_data["sensor_power"])
@@ -451,8 +444,7 @@ def test_no_marker_stream_leaves_the_table_unchanged(tmp_path, array_info):
         duration=4.0,
         winsize=1.0,
         modality="sensor_power",
-        show_raw_signal=False,
-        show_nf_signal=False,
+        viewers=[],
     )
 
     assert nf.window_conditions == []

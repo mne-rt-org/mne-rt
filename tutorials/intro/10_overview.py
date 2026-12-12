@@ -133,7 +133,7 @@ nf.record_baseline(baseline_duration=5, verbose=False)
 # Several modalities can run at once. A **combiner** from
 # :mod:`mne_rt.combiners` reduces them to one value per window, saved and
 # shown as one more trace, ``combined``. As the modalities have different
-# units, ``zscore_normalize=True`` puts each on the same scale first.
+# units, ``normalize=True`` z-scores each first, putting them on one scale.
 #
 # The **analysis window** (``winsize``) is the length of signal behind each
 # value: short windows react fast but are noisy, long ones are stable but
@@ -147,16 +147,15 @@ nf.record_main(
     duration=20,
     modality=["sensor_power", "laterality"],
     winsize=1.0,
-    zscore_normalize=True,
     combiner=WeightedSumCombiner(weights={"sensor_power": 0.5, "laterality": 0.5}),
-    show_nf_signal=False,
-    show_raw_signal=False,
+    normalize=True,
+    viewers=[],
     verbose=False,
 )
 
 # %%
 # Every window's values are in :attr:`~mne_rt.RTStream.nf_data`, by name.
-# The first 10 windows (``zscore_warmup``) set each modality's mean and
+# The first 10 windows (``normalize``'s warmup) set each modality's mean and
 # spread; the 9 before the last of them are shown as computed, not
 # normalised, and are left out here. Laterality follows the alpha rhythm from one
 # side to the other, while the total alpha power stays about level, so the combined

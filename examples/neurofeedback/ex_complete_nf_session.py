@@ -16,9 +16,8 @@ Full end-to-end pipeline with MNE-RT:
 The three interactive windows — :class:`~mne_rt.viz.SignalPlot` (NF signal),
 :class:`~mne_rt.viz.TopomapPlot` (scalp topomap), and
 :class:`~mne_rt.viz.BrainPlot` (3D brain) — open automatically during
-``record_main`` when ``show_nf_signal=True``, ``show_topo=True``, and
-``show_brain_activation=True`` respectively.  This example runs headlessly
-for documentation purposes.
+``record_main`` when its ``viewers`` include ``"nf"``, ``"topo"`` and
+``"brain"``.  This example runs headlessly for documentation purposes.
 
 .. admonition:: Interactive session
 
@@ -27,9 +26,7 @@ for documentation purposes.
         nf.record_main(
             duration=100,
             modality=["sensor_power", "erd_ers", "laterality", "spectral_centroid"],
-            show_nf_signal=True,
-            show_topo=True,
-            show_brain_activation=True,     # requires subjects_fs_dir
+            viewers=["nf", "raw", "topo", "brain"],  # "brain" needs an inverse operator
         )
 
 """
@@ -148,9 +145,9 @@ nf.record_baseline(baseline_duration=10, verbose=False)
 # Run the closed-loop NF loop
 # ----------------------------
 # Four sensor-space modalities are computed in parallel on each 1-second window
-# with 50 % overlap.  ``track_snr=True`` stores a per-window broadband SNR
-# estimate; ``track_artifact_rate=True`` keeps a running fraction of rejected
-# windows.  Both are included in the saved JSON and TSV automatically.
+# with 50 % overlap.  ``track`` stores a per-window SNR estimate (``"snr"``)
+# and the fraction of windows over 100 µV (``"artifact_rate"``).  Both are
+# included in the saved JSON and TSV automatically.
 #
 # ``signal_smoothing=0.25`` applies a light exponential moving average (EMA)
 # to each modality trace so the NF signal plots are smooth without hiding
@@ -166,12 +163,9 @@ nf.record_main(
     modality=["sensor_power", "erd_ers", "laterality", "spectral_centroid"],
     winsize=winsize,
     signal_smoothing=0.25,
-    track_snr=True,
-    track_artifact_rate=True,
-    show_nf_signal=False,
-    show_raw_signal=False,
-    show_topo=False,
-    save_raw=True,
+    track={"snr": True, "artifact_rate": 100.0},
+    viewers=[],
+    save=("tsv", "raw"),
     verbose=False,
 )
 
@@ -185,7 +179,7 @@ nf.record_main(
 #   correction, **artifact_rate** (fraction of rejected windows), start/end
 #   timestamps.
 # * ``"data"`` — per-modality value lists, plus ``"snr_db"`` when
-#   ``track_snr=True`` was used.
+#   ``track`` included ``"snr"``.
 #
 # Passing ``bids_tsv=True`` additionally writes a tab-separated
 # ``*_beh.tsv`` alongside the JSON — one column per modality plus ``snr_db``

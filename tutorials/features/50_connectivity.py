@@ -80,8 +80,7 @@ nf.record_main(
     winsize=2.0,
     signal_smoothing=1.0,
     modality_params={"sensor_connectivity": {"channels": [["C3", "C4"]]}},
-    show_nf_signal=False,
-    show_raw_signal=False,
+    viewers=[],
     verbose=False,
 )
 

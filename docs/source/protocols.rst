@@ -37,7 +37,7 @@ pass the value through from whatever they wrap.
 it rewards a *trend*, not a level.
 
 When a protocol is passed to :meth:`~mne_rt.RTStream.record_main` (or
-:meth:`~mne_rt.RTStream.replay`) with ``show_nf_signal=True``,
+:meth:`~mne_rt.RTStream.replay`) with the ``"nf"`` viewer shown,
 ``current_threshold`` is read on every analysis window and drawn as a
 dashed horizontal line on the corresponding :class:`~mne_rt.viz.NFPlot`
 subplot — updating live for adaptive protocols.  The line can be toggled

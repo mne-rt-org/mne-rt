@@ -50,6 +50,11 @@ if not _say.handlers:
 _say.setLevel(logging.INFO)
 
 
+def _viewers(**shown: bool) -> list[str]:
+    """record_main's ``viewers`` from the command's show/hide flags."""
+    return [name for name, on in shown.items() if on]
+
+
 # Top-level parser
 
 
@@ -980,12 +985,9 @@ def _cmd_demo(args) -> None:
         modality=args.modality,
         winsize=args.winsize,
         signal_smoothing=args.smoothing,
-        show_nf_signal=not args.no_nf,
-        show_raw_signal=not args.no_raw,
-        show_topo=show_topo,
-        show_brain_activation=show_brain,
-        brain_surf=getattr(args, "surf", "inflated"),
-        save_raw=do_save,
+        viewers=_viewers(nf=not args.no_nf, raw=not args.no_raw, topo=show_topo, brain=show_brain),
+        viewer_options={"brain": {"surf": getattr(args, "surf", "inflated")}},
+        save=("tsv", "raw") if do_save else ("tsv",),
         protocol=protocol,
         verbose=args.verbose,
     )
@@ -1270,10 +1272,8 @@ def _cmd_demo_decode(args) -> None:
         duration=duration,
         modality=["decode"],
         winsize=args.winsize,
-        show_nf_signal=not args.no_nf,
-        show_raw_signal=False,
-        show_topo=False,
-        save_raw=not args.no_save,
+        viewers=_viewers(nf=not args.no_nf),
+        save=("tsv",) if args.no_save else ("tsv", "raw"),
         verbose=args.verbose,
     )
 
@@ -1529,14 +1529,15 @@ def _cmd_run(args) -> None:
             modality=args.modality,
             winsize=args.winsize,
             signal_smoothing=args.smoothing,
-            show_nf_signal=not args.no_nf,
-            show_raw_signal=not args.no_raw,
-            show_topo=args.topomap,
-            show_brain_activation=args.brain,
-            brain_surf=args.surf,
-            show_connectivity=args.connectivity,
-            osc_sender=osc_sender,
-            lsl_sender=lsl_sender,
+            viewers=_viewers(
+                nf=not args.no_nf,
+                raw=not args.no_raw,
+                topo=args.topomap,
+                brain=args.brain,
+                connectivity=args.connectivity,
+            ),
+            viewer_options={"brain": {"surf": args.surf}},
+            outputs=[s for s in (osc_sender, lsl_sender) if s is not None],
             protocol=protocol,
             verbose=args.verbose,
         )

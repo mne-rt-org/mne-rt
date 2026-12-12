@@ -77,7 +77,7 @@ class FeatureCombiner:
     saved, broadcast over OSC/LSL, and can drive its own protocol.
 
     Only :class:`ZScoredNormCombiner` normalises internally.  For the others,
-    use ``record_main(zscore_normalize=True)`` when mixing features whose units
+    use ``record_main(normalize=True)`` when mixing features whose units
     differ in scale, or one will dominate the result.
     """
 

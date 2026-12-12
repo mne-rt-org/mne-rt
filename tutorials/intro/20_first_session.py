@@ -73,17 +73,16 @@ nf.record_baseline(baseline_duration=10, verbose=False)
 # is half a standard deviation above its running mean. The first 5 windows
 # only set the mean.
 #
-# Without ``show_*=False``, the live viewers open: the feedback and the raw
-# signal (``show_topo=True`` adds a topomap).
+# ``viewers=[]`` runs it without windows. By default the live viewers open,
+# the feedback and the raw signal; ``viewers=["nf", "raw", "topo"]`` adds a
+# topomap.
 
 nf.record_main(
     duration=40,
     modality=["sensor_power"],
     winsize=1.0,
     protocol=ZScoreProtocol(direction="up", warmup_windows=5, zscore_threshold=0.5),
-    show_nf_signal=False,
-    show_raw_signal=False,
-    show_topo=False,
+    viewers=[],
     verbose=False,
 )
 

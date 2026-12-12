@@ -229,8 +229,8 @@ class ConnectivityPlot(QMainWindow):
 
     Notes
     -----
-    :meth:`~mne_rt.RTStream.record_main` opens it with
-    ``show_connectivity=True`` and feeds it every window. It shows the
+    :meth:`~mne_rt.RTStream.record_main` opens it when its ``viewers``
+    include ``"connectivity"`` and feeds it every window. It shows the
     configured pairs only: computing every pair would cost the real-time loop
     more than the feedback does.
 

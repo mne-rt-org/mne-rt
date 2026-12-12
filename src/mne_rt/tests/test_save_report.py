@@ -393,9 +393,8 @@ def _timed_session(tmp_path, array_info, **kwargs):
             duration=4.0,
             winsize=1.0,
             modality="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
             **kwargs,
+            viewers=[],
         )
     finally:
         nf.save(bids_tsv=True)
@@ -465,8 +464,7 @@ def test_non_integral_winsize_still_produces_windows(tmp_path, array_info):
             duration=3.0,
             winsize=1.501,  # 1.501 * 256 = 384.256
             modality="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
     finally:
         nf.save()
@@ -485,8 +483,7 @@ def test_short_window_count_is_saved_even_with_no_windows(tmp_path, array_info):
             duration=2.0,
             winsize=float(nf.bufsize) + 5.0,
             modality="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
     finally:
         nf.save()

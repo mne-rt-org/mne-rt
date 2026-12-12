@@ -68,8 +68,7 @@ nf.record_main(
     duration=30,
     modality=modalities,
     winsize=1.0,
-    show_nf_signal=False,
-    show_raw_signal=False,
+    viewers=[],
     verbose=False,
 )
 

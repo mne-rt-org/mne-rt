@@ -35,8 +35,7 @@ def test_connect_to_array_record_main_end_to_end(tmp_path, array_info):
         returned = nf.record_main(
             duration=2.0,
             modality="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
         assert returned is None
         assert len(nf.nf_data["sensor_power"]) > 0
@@ -227,8 +226,7 @@ def test_microstates_record_main_save_and_report(tmp_path, array_info):
                     "target_state": 1,
                 }
             },
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
         values = np.asarray(nf.nf_data["microstates"])
         assert values.size > 0 and np.all((values >= 0) & (values <= 1))
@@ -279,8 +277,7 @@ def test_microstates_with_individual_maps_fitted_on_the_baseline(tmp_path, array
             duration=3.0,
             modality="microstates",
             modality_params={"microstates": {"templates": model, "target_state": "target"}},
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
         values = np.asarray(nf.nf_data["microstates"])
         assert values.size > 0
@@ -326,8 +323,7 @@ def test_causal_gedai_record_main_uses_sensai_and_delayed_windows(tmp_path, arra
                 duration=3.0,
                 winsize=0.5,
                 modality="sensor_power",
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             )
         assert len(nf.nf_data["sensor_power"]) > 0
         assert update.call_count > len(nf.nf_data["sensor_power"])
@@ -371,7 +367,7 @@ def test_decode_modality_without_decoder_raises(tmp_path, array_info):
     try:
         nf.connect_to_array(data, array_info, n_repeat=np.inf)
         with pytest.raises(RuntimeError, match="set_decoder"):
-            nf.record_main(duration=1.0, modality="decode", show_nf_signal=False)
+            nf.record_main(duration=1.0, modality="decode", viewers=["raw"])
     finally:
         nf.save()
 
@@ -383,7 +379,7 @@ def test_connect_to_array_decode_modality_end_to_end(tmp_path, array_info):
     try:
         nf.connect_to_array(data, array_info, n_repeat=np.inf)
         nf.set_decoder(decoder)
-        nf.record_main(duration=2.0, modality="decode", show_nf_signal=False)
+        nf.record_main(duration=2.0, modality="decode", viewers=["raw"])
         assert len(nf.nf_data["decode"]) > 0
         assert all(0.0 <= v <= 1.0 for v in nf.nf_data["decode"])
     finally:
@@ -401,10 +397,8 @@ def _run_with_combiner(tmp_path, array_info, combiner, duration=2.0, **kwargs):
             winsize=1.0,
             modality=["sensor_power", "hjorth"],
             combiner=combiner,
-            zscore_normalize=True,
-            zscore_warmup=2,
-            show_raw_signal=False,
-            **{"show_nf_signal": False, **kwargs},
+            normalize={"warmup": 2},
+            **{"viewers": [], **kwargs},
         )
     finally:
         nf.save()
@@ -437,7 +431,7 @@ def test_nfplot_gets_each_modality_s_part_of_the_combined_value(tmp_path, array_
     monkeypatch.setattr(viz.NFPlot, "push", _push)
     # Long enough for windows past the z-score warm-up on a slow runner, where
     # two seconds sometimes gave none.
-    _run_with_combiner(tmp_path, array_info, combiner, duration=5.0, show_nf_signal=True)
+    _run_with_combiner(tmp_path, array_info, combiner, duration=5.0, viewers=["nf"])
 
     assert computed  # once warmed up, every window
     for mixed, parts in computed:
@@ -470,9 +464,8 @@ def test_osc_and_lsl_get_the_values_alone_with_a_combiner(tmp_path, array_info):
         tmp_path,
         array_info,
         WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 1.0}),
-        show_nf_signal=True,
-        osc_sender=osc,
-        lsl_sender=lsl,
+        viewers=["nf"],
+        outputs=[osc, lsl],
     )
     assert osc.sends and lsl.sends
     assert all(len(v) == 3 for v in osc.sends + lsl.sends)  # two modalities and the combined
@@ -484,7 +477,7 @@ def test_combiner_adds_a_combined_trace(tmp_path, array_info):
 
     Held at zero, against a scale discontinuity at the end of warmup:
     _apply_zscore passes values through in their native units until each
-    modality has `zscore_warmup` windows behind it. Combining then would mix
+    modality has `normalize`'s warmup windows behind it. Combining then would mix
     V²/Hz with a dimensionless index, and the combined trace would jump by
     orders of magnitude the moment normalisation engaged — fitting any attached
     protocol's baseline on meaningless numbers.
@@ -502,7 +495,7 @@ def test_combiner_adds_a_combined_trace(tmp_path, array_info):
     assert len(nf.nf_data["sensor_power"]) == len(nf.nf_data["combined"])
     assert len(nf.nf_data["hjorth"]) == len(nf.nf_data["combined"])
 
-    warm = 2 - 1  # zscore_warmup=2 in the helper; normalised from that index on
+    warm = 2 - 1  # a warmup of 2 in the helper; normalised from that index on
     power = np.asarray(nf.nf_data["sensor_power"])[warm:]
     hjorth = np.asarray(nf.nf_data["hjorth"])[warm:]
     combined = np.asarray(nf.nf_data["combined"])[warm:]
@@ -528,17 +521,15 @@ def test_geometric_mean_with_zscoring_warns(tmp_path, array_info):
                 winsize=1.0,
                 modality=["sensor_power", "hjorth"],
                 combiner=GeometricMeanCombiner(features=["sensor_power", "hjorth"]),
-                zscore_normalize=True,
-                zscore_warmup=2,
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
+                normalize={"warmup": 2},
             )
     finally:
         nf.save()
 
 
 def test_zscored_norm_combiner_does_not_warn(tmp_path, array_info, recwarn):
-    """It normalises internally, so advising zscore_normalize would be wrong."""
+    """It normalises internally, so advising normalize would be wrong."""
     from mne_rt import ZScoredNormCombiner
 
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
@@ -550,13 +541,11 @@ def test_zscored_norm_combiner_does_not_warn(tmp_path, array_info, recwarn):
             winsize=1.0,
             modality=["sensor_power", "hjorth"],
             combiner=ZScoredNormCombiner(features=["sensor_power", "hjorth"], warmup=2),
-            zscore_normalize=False,
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
     finally:
         nf.save()
-    assert not [w for w in recwarn if "zscore_normalize" in str(w.message)]
+    assert not [w for w in recwarn if "normalize=True" in str(w.message)]
 
 
 def test_a_failing_combiner_does_not_hang_the_session(tmp_path, array_info):
@@ -577,8 +566,7 @@ def test_a_failing_combiner_does_not_hang_the_session(tmp_path, array_info):
             winsize=1.0,
             modality=["sensor_power"],
             combiner=_Exploding(),
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
     finally:
         nf.save()
@@ -601,8 +589,7 @@ def test_reserved_combined_names_rejected(tmp_path, array_info, name):
             modality=["sensor_power"],
             combiner=WeightedSumCombiner(weights={"sensor_power": 1.0}),
             combined_name=name,
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
 
 
@@ -629,8 +616,7 @@ def test_combiner_must_expose_combine(tmp_path, array_info):
             duration=1.0,
             modality=["sensor_power"],
             combiner=object(),
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
 
 
@@ -646,8 +632,7 @@ def test_combined_name_collision_rejected(tmp_path, array_info):
             modality=["sensor_power"],
             combiner=WeightedSumCombiner(weights={"sensor_power": 1.0}),
             combined_name="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
 
 
@@ -662,8 +647,7 @@ def test_combiner_requiring_an_inactive_modality_is_rejected(tmp_path, array_inf
             duration=1.0,
             modality=["sensor_power"],
             combiner=WeightedSumCombiner(weights={"sensor_power": 1.0, "laterality": 1.0}),
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
 
 
@@ -675,15 +659,13 @@ def test_combiner_without_zscore_warns_about_scale(tmp_path, array_info):
     data = _make_array_data(array_info, duration=10.0)
     nf.connect_to_array(data, array_info, n_repeat=np.inf)
     try:
-        with pytest.warns(RuntimeWarning, match="zscore_normalize"):
+        with pytest.warns(RuntimeWarning, match="normalize=True"):
             nf.record_main(
                 duration=1.0,
                 winsize=1.0,
                 modality=["sensor_power", "hjorth"],
                 combiner=WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 1.0}),
-                zscore_normalize=False,
-                show_raw_signal=False,
-                show_nf_signal=False,
+                viewers=[],
             )
     finally:
         nf.save()
@@ -699,9 +681,7 @@ def _run_instanced(tmp_path, array_info, modality, **kwargs):
             duration=2.0,
             winsize=1.0,
             modality=modality,
-            show_raw_signal=False,
-            show_nf_signal=False,
-            **kwargs,
+            **{"viewers": [], **kwargs},
         )
     finally:
         nf.save()
@@ -772,8 +752,7 @@ def test_duplicate_instance_names_rejected(tmp_path, array_info):
         nf.record_main(
             duration=1.0,
             modality=["sensor_power@a", "sensor_power@a"],
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
 
 
@@ -791,7 +770,7 @@ def test_malformed_instance_names_rejected(tmp_path, array_info, name, match):
     data = _make_array_data(array_info)
     nf.connect_to_array(data, array_info, n_repeat=np.inf)
     with pytest.raises(ValueError, match=match):
-        nf.record_main(duration=1.0, modality=[name], show_raw_signal=False, show_nf_signal=False)
+        nf.record_main(duration=1.0, modality=[name], viewers=[])
 
 
 def test_picks_rejected_for_instanced_source_modality(tmp_path, array_info):
@@ -803,8 +782,7 @@ def test_picks_rejected_for_instanced_source_modality(tmp_path, array_info):
             duration=1.0,
             modality=["source_connectivity@theta"],
             picks=array_info["ch_names"][:4],
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
 
 
@@ -833,8 +811,7 @@ def test_protocol_validation_happens_before_resources_are_created(tmp_path, arra
             duration=1.0,
             modality=["sensor_power@alpha", "sensor_power@theta"],
             protocol={"sensor_power": _CountingProtocol()},
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
     assert getattr(nf, "executor", None) is None
 
@@ -855,8 +832,7 @@ def test_a_two_value_protocol_is_refused_before_the_session(tmp_path, array_info
             duration=1.0,
             modality="sensor_power",
             protocol=proto,
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
     assert getattr(nf, "executor", None) is None
 
@@ -870,8 +846,7 @@ def test_protocol_keyed_by_unknown_modality_rejected(tmp_path, array_info):
             duration=1.0,
             modality=["sensor_power@alpha"],
             protocol={"hjorth": _CountingProtocol()},
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
 
 
@@ -888,8 +863,7 @@ def test_combiner_over_two_instances(tmp_path, array_info):
             "sensor_power@theta": {"frange": [4, 8]},
         },
         combiner=combiner,
-        zscore_normalize=True,
-        zscore_warmup=2,
+        normalize={"warmup": 2},
     )
     assert "combined" in nf.nf_data
     assert len(nf.nf_data["combined"]) == len(nf.nf_data["sensor_power@alpha"])
@@ -906,8 +880,7 @@ def test_combiner_naming_an_instanced_base_suggests_the_instances(tmp_path, arra
             duration=1.0,
             modality=["sensor_power@alpha", "sensor_power@theta"],
             combiner=WeightedSumCombiner(weights={"sensor_power": 1.0}),
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
 
 
@@ -921,8 +894,7 @@ def test_instanced_names_round_trip_through_save(tmp_path, array_info):
             winsize=1.0,
             modality=["sensor_power@alpha", "sensor_power@theta"],
             protocol={"sensor_power@alpha": _CountingProtocol(threshold=-1e30)},
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
         )
     finally:
         nf.save(bids_tsv=True)
@@ -957,7 +929,7 @@ def test_osc_addresses_are_sanitised_and_distinct(tmp_path, array_info):
         tmp_path,
         array_info,
         ["sensor_power@alpha", "sensor_power@theta"],
-        osc_sender=sender,
+        outputs=[sender],
     )
     assert sender.sent
     for names in sender.sent:
@@ -985,10 +957,7 @@ def _zscored_session(tmp_path, array_info, **kwargs):
             duration=12.0,
             winsize=1.0,
             modality="sensor_power",
-            zscore_normalize=True,
-            show_raw_signal=False,
-            show_nf_signal=False,
-            **kwargs,
+            **{"viewers": [], "normalize": True, **kwargs},
         )
     finally:
         nf.save()
@@ -1001,7 +970,7 @@ def test_zscored_trace_is_on_the_order_of_one(tmp_path, array_info):
     Before this was fixed the "z-scores" came out ~1e-8. The loose bound is
     deliberate — the point is the order of magnitude, not the exact spread.
     """
-    nf = _zscored_session(tmp_path, array_info, zscore_warmup=4)
+    nf = _zscored_session(tmp_path, array_info, normalize={"warmup": 4})
     z = np.asarray(nf.nf_data["sensor_power"][4:])
     assert len(z) > 2
     assert np.max(np.abs(z)) > 0.1  # would be ~1e-8 under the old floor
@@ -1021,10 +990,8 @@ def test_zscore_state_is_kept_after_the_warmup_buffer_is_dropped(tmp_path, array
             winsize=1.0,
             modality=["sensor_power", "hjorth"],
             combiner=WeightedSumCombiner(weights={"sensor_power": 0.5, "hjorth": 0.5}),
-            zscore_normalize=True,
-            zscore_warmup=3,
-            show_raw_signal=False,
-            show_nf_signal=False,
+            viewers=[],
+            normalize={"warmup": 3},
         )
     finally:
         nf.save()
@@ -1035,12 +1002,12 @@ def test_zscore_state_is_kept_after_the_warmup_buffer_is_dropped(tmp_path, array
 
 
 def test_adaptive_zscore_tracks_variance_not_absolute_deviation(tmp_path, array_info):
-    """With zscore_alpha > 0 the running spread must stay a variance.
+    """With normalize's alpha > 0 the running spread must stay a variance.
 
     Exponentially averaging ``abs(delta)`` instead gives the mean absolute
     deviation (~0.798 sigma for Gaussian input), inflating z by ~25%.
     """
-    nf = _zscored_session(tmp_path, array_info, zscore_warmup=4, zscore_alpha=0.05)
+    nf = _zscored_session(tmp_path, array_info, normalize={"warmup": 4, "alpha": 0.05})
     z = np.asarray(nf.nf_data["sensor_power"][4:])
     assert np.all(np.isfinite(z))
     assert np.max(np.abs(z)) > 0.1
@@ -1067,10 +1034,8 @@ def test_display_scales_follow_the_zscored_units(tmp_path, array_info):
             duration=2.0,
             winsize=1.0,
             modality="sensor_power",
-            zscore_normalize=True,
-            zscore_warmup=2,
-            show_raw_signal=False,
-            show_nf_signal=True,
+            viewers=["nf"],
+            normalize={"warmup": 2},
         )
     finally:
         monkey.undo()
@@ -1098,9 +1063,8 @@ def _tiled_session(tmp_path, monkeypatch, **kwargs):
             duration=1.0,
             winsize=0.5,
             modality="sensor_power",
-            show_nf_signal=True,
-            show_raw_signal=True,
             **kwargs,
+            viewers=["nf", "raw"],
         )
     finally:
         nf.save()
@@ -1196,10 +1160,8 @@ def _conn_session(tmp_path, monkeypatch, modality):
             duration=4.0,
             winsize=1.0,
             modality=modality,
-            show_nf_signal=False,
-            show_raw_signal=False,
-            show_connectivity=True,
             arrange_windows=False,
+            viewers=["connectivity"],
         )
     finally:
         nf.save()
@@ -1253,9 +1215,8 @@ def test_lms_correction_removes_blinks_in_a_session(tmp_path, array_info, monkey
         nf.record_main(
             duration=30.0,
             modality="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
-            save_tsv=False,
+            viewers=[],
+            save=(),
         )
     finally:
         nf.disconnect()
@@ -1280,9 +1241,8 @@ def test_orica_correction_refuses_what_it_cannot_do(tmp_path, array_info):
     kwargs = dict(
         duration=2.0,
         modality="sensor_power",
-        show_raw_signal=False,
-        show_nf_signal=False,
-        save_tsv=False,
+        viewers=[],
+        save=(),
     )
     names = array_info["ch_names"]
     try:
@@ -1315,9 +1275,8 @@ def test_gedai_correction_refuses_a_session_without_a_blink_template(tmp_path, a
             nf.record_main(
                 duration=2.0,
                 modality="sensor_power",
-                show_raw_signal=False,
-                show_nf_signal=False,
-                save_tsv=False,
+                viewers=[],
+                save=(),
             )
     finally:
         nf.disconnect()
@@ -1357,9 +1316,8 @@ def test_orica_correction_removes_blinks_in_a_session(tmp_path, array_info, monk
         nf.record_main(
             duration=20.0,
             modality="sensor_power",
-            show_raw_signal=False,
-            show_nf_signal=False,
-            save_tsv=False,
+            viewers=[],
+            save=(),
         )
     finally:
         nf.disconnect()
@@ -1386,12 +1344,10 @@ def test_smoothing_restarts_on_the_first_z_scored_value(tmp_path, array_info, fa
             duration=8.0,
             winsize=1.0,
             modality="sensor_power",
-            zscore_normalize=True,
-            zscore_warmup=5,
             signal_smoothing=0.25,
-            show_raw_signal=False,
-            show_nf_signal=False,
-            save_tsv=False,
+            viewers=[],
+            normalize={"warmup": 5},
+            save=(),
         )
     finally:
         nf.disconnect()
@@ -1400,3 +1356,60 @@ def test_smoothing_restarts_on_the_first_z_scored_value(tmp_path, array_info, fa
     assert values[0] > 100  # warm-up: native units
     # From the first z-score on, z units only: a leak would carry 0.75 of ~100s.
     assert np.all(np.abs(values[4:]) < 50)
+
+
+def test_record_main_still_takes_the_names_of_1_3(tmp_path, array_info):
+    """The old names run a session as before, with a FutureWarning, until 1.5."""
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=10.0), array_info, n_repeat=np.inf)
+    try:
+        with pytest.warns(FutureWarning, match="show_nf_signal -> viewers"):
+            nf.record_main(
+                duration=2.0,
+                modality="sensor_power",
+                show_nf_signal=False,
+                show_raw_signal=False,
+                save_tsv=False,
+                track_snr=True,
+            )
+        assert len(nf.nf_data["sensor_power"]) > 0
+        assert len(nf.snr_data) == len(nf.nf_data["sensor_power"])
+    finally:
+        nf.save()
+
+
+def test_record_main_refuses_an_unknown_keyword(tmp_path, array_info):
+    nf = _make_rt_stream(tmp_path)
+    nf.connect_to_array(_make_array_data(array_info, duration=5.0), array_info, n_repeat=np.inf)
+    try:
+        with pytest.raises(TypeError, match="show_everything"):
+            nf.record_main(duration=1.0, show_everything=True)
+    finally:
+        nf.save()
+
+
+def test_each_failing_output_is_reported(tmp_path, array_info, monkeypatch):
+    """Several senders of one kind: each one's first failure is logged."""
+    from mne_rt import rt_stream
+
+    class _Broken:
+        def __init__(self, name):
+            self.target = name
+
+        def send_all(self, names, values):
+            raise OSError("unreachable")
+
+    logged = []
+    monkeypatch.setattr(rt_stream.logger, "warning", lambda msg, *a, **k: logged.append(msg % a))
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=10.0), array_info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=3.0, modality="sensor_power", viewers=[], outputs=[_Broken("a"), _Broken("b")]
+        )
+    finally:
+        nf.save()
+    failures = [m for m in logged if "OSC send to" in m]
+    assert sorted(failures) == ["OSC send to a failed; continuing without it."] + [
+        "OSC send to b failed; continuing without it."
+    ]

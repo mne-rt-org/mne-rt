@@ -134,6 +134,10 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.record_main` groups its options: ``viewers`` and
+  ``viewer_options``, ``normalize``, ``track``, ``outputs`` and ``save`` replace 24
+  separate parameters, which still work with a FutureWarning until 1.5. Parameters
+  after ``winsize`` are keyword-only.
 - ``mne-rt`` commands report through a logger rather than ``print``, silenced with
   ``--verbose ERROR``; the ``fit`` methods of ASR, ORICA and LMS take ``verbose=``.
 - ``hjorth`` reports complexity, or mobility in Hz with ``measure="mobility"``, rather

@@ -171,10 +171,7 @@ nf.record_main(
     duration=duration,
     modality=["decode"],
     winsize=WINSIZE,
-    show_nf_signal=False,
-    show_raw_signal=False,
-    show_topo=False,
-    save_raw=False,
+    viewers=[],
     verbose=False,
 )
 

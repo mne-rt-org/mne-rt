@@ -791,7 +791,7 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
          nf.record_main(
              duration=300,
              modality=["sensor_connectivity", "source_connectivity"],
-             show_connectivity=True,
+             viewers=["nf", "connectivity"],
          )
 
       From the command line: ``mne-rt run ... --connectivity``. See
