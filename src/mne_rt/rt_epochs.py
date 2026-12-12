@@ -13,7 +13,7 @@ Typical workflow
         tmin=-0.2, tmax=0.8,
     )
     rt.connect_to_lsl()
-    rt.run(n_trials=80, show_erp=True)
+    rt.run(n_trials=80, viewers=["erp"])
 
 Events may instead arrive on a separate LSL marker stream -- what a PsychoPy
 paradigm publishes -- in which case ``event_channels`` names a channel of
@@ -33,6 +33,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+import warnings
 from collections import defaultdict
 from typing import Callable, Optional, Sequence, Union
 
@@ -121,7 +122,7 @@ class RTEpochs:
     ...     tmin=-0.2, tmax=0.5,
     ... )
     >>> rt.connect_to_lsl(mock_lsl=True, fname="sample_raw.fif")
-    >>> rt.run(n_trials=20, show_erp=True)
+    >>> rt.run(n_trials=20, viewers=["erp"])
 
     .. versionadded:: 1.0.0
     """
@@ -266,6 +267,20 @@ class RTEpochs:
                 stream_name="ANT", event_stream_name="psychopy_markers"
             )
         """
+        requested = [viewers] if isinstance(viewers, str) else list(viewers or [])
+        if show_erp is not None:
+            warnings.warn(
+                "show_erp is deprecated, use viewers=['erp'] instead",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            if show_erp and "erp" not in requested:
+                requested.append("erp")
+        unknown = sorted(set(requested) - {"erp"})
+        if unknown:
+            raise ValueError(
+                f"Unknown viewer(s): {', '.join(unknown)}. Available: 'erp'."
+            )
         if verbose is not None:
             set_log_level(verbose)
 
@@ -422,7 +437,8 @@ class RTEpochs:
     def run(
         self,
         n_trials: int = 100,
-        show_erp: bool = False,
+        viewers: Sequence[str] | None = None,
+        show_erp: bool | None = None,
         erp_update_every: int = 1,
         poll_interval: float = 0.05,
         verbose: Union[bool, str, None] = None,
@@ -437,7 +453,11 @@ class RTEpochs:
         ----------
         n_trials : int, default 100
             Stop after this many accepted epochs.
-        show_erp : bool, default False
+        viewers : sequence of str | None
+            Viewer names to open while collecting, e.g. ``["erp"]``
+            for the live ERP viewer. Unknown names raise ``ValueError``.
+        show_erp : bool | None
+            Deprecated, use ``viewers=["erp"]`` instead.
             Open an :class:`~mne_rt.viz.TopoPlot` that redraws every
             ``erp_update_every`` accepted epochs.
         erp_update_every : int, default 1
@@ -450,6 +470,20 @@ class RTEpochs:
         -------
         self : RTEpochs
         """
+        requested = [viewers] if isinstance(viewers, str) else list(viewers or [])
+        if show_erp is not None:
+            warnings.warn(
+                "show_erp is deprecated, use viewers=['erp'] instead",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            if show_erp and "erp" not in requested:
+                requested.append("erp")
+        unknown = sorted(set(requested) - {"erp"})
+        if unknown:
+            raise ValueError(
+                f"Unknown viewer(s): {', '.join(unknown)}. Available: 'erp'."
+            )
         if verbose is not None:
             set_log_level(verbose)
         if not self._connected:
@@ -457,7 +491,7 @@ class RTEpochs:
 
         es = self.epochs_stream_
         erp_plot = None
-        if show_erp:
+        if "erp" in requested:
             from mne_rt.viz.topo_plot import TopoPlot
 
             erp_plot = TopoPlot(
@@ -652,7 +686,7 @@ class RTEpochs:
 
         Examples
         --------
-        >>> rt.run(n_trials=50, show_erp=True)
+        >>> rt.run(n_trials=50, viewers=["erp"])
         >>> epochs = rt.get_epochs()
         >>> epochs.plot_image()
         """
