@@ -263,3 +263,28 @@ def test_lms_says_when_its_reference_is_marked_bad(tmp_path, array_info):
     finally:
         nf.rec_info["bads"] = []
         nf.save()
+
+
+def test_artifact_rate_uses_peak_to_peak_amplitude(tmp_path, array_info):
+    """A constant offset is not an artifact; a swing around zero is."""
+    rng = np.random.default_rng(0)
+    n_ch = len(array_info["ch_names"])
+    n = int(4 * SFREQ)
+    t = np.arange(n) / SFREQ
+
+    def rate(data, session):
+        nf = _make_rt_stream(tmp_path, session=session)
+        try:
+            nf.connect_to_array(data, array_info, n_repeat=np.inf)
+            nf.record_main(duration=4.0, viewers=[], track={"artifact_rate": 100.0})
+            return nf.artifact_rate
+        finally:
+            nf.save()
+
+    # By absolute value the offset session would score 1.0 and the swing 0.0;
+    # the offset's first window may still flag from the filter's step response.
+    offset = 150e-6 + 1e-6 * rng.standard_normal((n_ch, n))
+    assert rate(offset, "01") < 0.5
+
+    swing = 60e-6 * np.sin(2 * np.pi * 10 * t) + 1e-6 * rng.standard_normal((n_ch, n))
+    assert rate(swing, "02") == 1.0

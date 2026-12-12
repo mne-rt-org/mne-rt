@@ -3168,7 +3168,7 @@ class RTStream(ModalityMixin):
 
                     _n_total_windows[0] += 1
                     if track_artifact_rate:
-                        if np.any(np.abs(data) > _artifact_threshold_raw):
+                        if np.any(np.ptp(data, axis=1) > _artifact_threshold_raw):
                             _n_artifact_windows[0] += 1
 
                     _raw_chunks.append(data.copy())
