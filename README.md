@@ -19,6 +19,7 @@
 </p>
 
 <p align="center">
+  <a href="https://mne-rt-org.github.io/mne-rt/dev/get_started.html">Get started</a> ·
   <a href="https://mne-rt-org.github.io/mne-rt/stable/install.html">Install</a> ·
   <a href="https://mne-rt-org.github.io/mne-rt/stable/tutorial.html">Tutorials</a> ·
   <a href="https://mne-rt-org.github.io/mne-rt/stable/auto_examples/index.html">Examples</a> ·

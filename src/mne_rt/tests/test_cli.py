@@ -411,3 +411,26 @@ def test_run_without_stim_ch_exits_with_an_error(capsys, tmp_path):
         )
     assert exc.value.code == 1
     assert "--stim-ch" in capsys.readouterr().err
+
+
+def test_demo_simulates_a_recording_after_a_pip_install(parser, monkeypatch, tmp_path):
+    """A pip install has no bundled recording: the demo makes one instead."""
+    import mne
+
+    from mne_rt import RTStream, cli
+
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "site-packages" / "mne_rt" / "cli.py"))
+    played = {}
+
+    class _Stop(Exception):
+        pass
+
+    def connect(self, *args, fname=None, **kwargs):
+        played["fname"] = fname
+        raise _Stop
+
+    monkeypatch.setattr(RTStream, "connect_to_lsl", connect)
+    with pytest.raises(_Stop):
+        cli._cmd_demo(parser.parse_args(["demo", "--no-save"]))
+    raw = mne.io.read_raw_fif(played["fname"], verbose=False)
+    assert len(raw.ch_names) == 64 and raw.get_montage() is not None
