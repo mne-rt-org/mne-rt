@@ -4293,22 +4293,23 @@ class RTStream(ModalityMixin):
         return RiemannianPotatoDetector(**params).fit(windows)
 
     def _filtered_baseline(self) -> np.ndarray:
-        """The baseline on the analysed channels, filtered as the session's
-        windows will be (causally, by the stream, with ``bandpass_freq``), so
-        what is fitted on it matches what it is applied to."""
+        """Apply the session's causal band-pass and notch filters to the analysed channels."""
         baseline = self._baseline_data()
-        if self.bandpass_freq is None:
-            return baseline
-        return mne.filter.filter_data(
-            baseline,
-            float(self.raw_baseline.info["sfreq"]),
-            self.bandpass_freq[0],
-            self.bandpass_freq[1],
+        sfreq = float(self.raw_baseline.info["sfreq"])
+        # Match the causal IIR settings used by StreamLSL.filter and notch_filter.
+        options = dict(
             method="iir",
             iir_params=dict(order=4, ftype="butter", output="sos"),
             phase="forward",
             verbose=False,
         )
+        if self.bandpass_freq is not None:
+            baseline = mne.filter.filter_data(baseline, sfreq, *self.bandpass_freq, **options)
+        if self.notch_freq is not None:
+            freqs = self.notch_freq if isinstance(self.notch_freq, list) else [self.notch_freq]
+            for freq in freqs:
+                baseline = mne.filter.notch_filter(baseline, sfreq, freq, **options)
+        return baseline
 
     def _blink_template_on_analysed(self, method: str) -> np.ndarray:
         """The blink template on the analysed channels, in their order; refused

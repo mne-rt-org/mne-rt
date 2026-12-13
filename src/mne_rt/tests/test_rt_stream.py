@@ -15,6 +15,39 @@ from mne_rt.tests._helpers import _make_array_data, _make_baseline_raw, _make_rt
 pytestmark = pytest.mark.usefixtures("fast_clock")
 
 
+@pytest.mark.parametrize(
+    "bandpass, notch, suppressed",
+    [
+        (None, None, ()),
+        ((5, 140), None, (1,)),
+        (None, 50.0, (50,)),
+        ((5, 140), [50.0, 100.0], (1, 50, 100)),
+    ],
+)
+def test_filtered_baseline(tmp_path, bandpass, notch, suppressed):
+    import mne
+
+    sfreq = 500
+    freqs = (1, 10, 50, 100)
+    t = np.arange(10 * sfreq) / sfreq
+    signal = sum(np.sin(2 * np.pi * freq * t) for freq in freqs) * 1e-6
+    signal[:sfreq] = 0  # A causal filter cannot respond before the signal starts.
+    nf = _make_rt_stream(tmp_path, bandpass_freq=bandpass, notch_freq=notch)
+    nf.raw_baseline = mne.io.RawArray(
+        [signal], mne.create_info(["Cz"], sfreq, "eeg"), verbose=False
+    )
+
+    filtered = nf._filtered_baseline()[0]
+
+    np.testing.assert_array_equal(filtered[:sfreq], 0)
+    np.testing.assert_array_equal(nf.raw_baseline.get_data()[0], signal)
+    # The final second spans whole cycles, after filter transients have settled.
+    amplitudes = 2 * np.abs(np.fft.rfft(filtered[-sfreq:])) / sfreq
+    for freq in freqs:
+        expected = 0 if freq in suppressed else 1e-6
+        assert amplitudes[freq] == pytest.approx(expected, abs=0.05e-6)
+
+
 def test_valid_instantiation(subjects_dir):
     from mne_rt import RTStream as RTStream
 
