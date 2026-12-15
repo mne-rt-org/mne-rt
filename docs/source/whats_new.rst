@@ -13,9 +13,6 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
-- **Viewers for epoch collection.** :meth:`~mne_rt.RTEpochs.run`
-  now takes ``viewers=["erp"]`` like the stream recorder;
-  ``show_erp`` still works but is deprecated.
 - **Bad channels and windows in a session.** :meth:`~mne_rt.RTStream.find_bad_channels`
   leaves channels found bad on the baseline out of the session, and ``record_main``'s
   ``track`` takes ``"bad_windows"`` (windows outside a Riemannian potato get no
@@ -143,6 +140,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :meth:`~mne_rt.RTEpochs.run` takes ``viewers=["erp"]``, as ``record_main``
+  does; ``show_erp`` is deprecated and will be removed in 1.5.
 - :meth:`~mne_rt.RTStream.record_main` groups its options: ``viewers`` and
   ``viewer_options``, ``normalize``, ``track``, ``outputs`` and ``save`` replace 24
   separate parameters, which still work with a FutureWarning until 1.5. Parameters

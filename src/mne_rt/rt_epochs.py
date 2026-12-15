@@ -49,6 +49,7 @@ except ImportError:
     _mne_lsl_available = False
 
 from mne_rt._logging import logger, set_log_level
+from mne_rt._record_options import _caller_level
 
 
 class RTEpochs:
@@ -423,11 +424,12 @@ class RTEpochs:
     def run(
         self,
         n_trials: int = 100,
-        viewers: Sequence[str] | None = None,
         show_erp: bool | None = None,
         erp_update_every: int = 1,
         poll_interval: float = 0.05,
         verbose: Union[bool, str, None] = None,
+        *,
+        viewers: Sequence[str] | None = None,
     ) -> "RTEpochs":
         """Run the epoch accumulation loop.
 
@@ -439,32 +441,39 @@ class RTEpochs:
         ----------
         n_trials : int, default 100
             Stop after this many accepted epochs.
-        viewers : sequence of str | None
-            Viewer names to open while collecting, e.g. ``["erp"]``
-            for the live ERP viewer. Unknown names raise ``ValueError``.
-        show_erp : bool | None
-            Deprecated, use ``viewers=["erp"]`` instead.
-            Open an :class:`~mne_rt.viz.TopoPlot` that redraws every
-            ``erp_update_every`` accepted epochs.
+        show_erp : bool | None, default None
+            Open the ``"erp"`` viewer.
+
+            .. deprecated:: 1.4.0
+               Use ``viewers=["erp"]``; removed in 1.5.
         erp_update_every : int, default 1
             ERP redraw cadence in number of accepted epochs.
         poll_interval : float, default 0.05
             Seconds to sleep between polling :attr:`n_new_epochs`.
-        verbose : bool or str or None
+        verbose : bool | str | None, default None
+            The log level for this call.
+        viewers : str | sequence of str | None, default None
+            Viewers to open while collecting: ``"erp"`` opens a
+            :class:`~mne_rt.viz.TopoPlot` that redraws every
+            ``erp_update_every`` accepted epochs.
+
+            .. versionadded:: 1.4.0
 
         Returns
         -------
         self : RTEpochs
         """
-        requested = [viewers] if isinstance(viewers, str) else list(viewers or [])
+        requested = [viewers] if isinstance(viewers, str) else list(dict.fromkeys(viewers or []))
         if show_erp is not None:
             warnings.warn(
-                "show_erp is deprecated, use viewers=['erp'] instead",
-                DeprecationWarning,
-                stacklevel=2,
+                "show_erp is deprecated and will be removed in 1.5; use viewers=['erp'].",
+                FutureWarning,
+                stacklevel=_caller_level(),
             )
             if show_erp and "erp" not in requested:
                 requested.append("erp")
+            elif not show_erp and "erp" in requested:
+                requested.remove("erp")
         unknown = sorted(set(requested) - {"erp"})
         if unknown:
             raise ValueError(f"Unknown viewer(s): {', '.join(unknown)}. Available: 'erp'.")

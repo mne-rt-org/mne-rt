@@ -118,7 +118,7 @@ rt.on_trial = on_trial
 done = threading.Event()
 
 def _collect():
-    rt.run(n_trials=N_TRIALS, show_erp=False)
+    rt.run(n_trials=N_TRIALS)
     done.set()
 
 print(f"Collecting {N_TRIALS} trials …")
