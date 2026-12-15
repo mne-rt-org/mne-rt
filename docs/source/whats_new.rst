@@ -136,11 +136,10 @@ Bug fixes
   ``TypeError`` and wrote nothing; it records again.
 - :class:`~mne_rt.OSCSender`'s docs said ``python-osc`` comes with MNE-RT; it is
   the ``osc`` extra, ``pip install "mne-rt[osc]"``.
-
-- ``record_main``'s ``"artifact_rate"`` tracking now flags a window by its
-  peak-to-peak amplitude, as documented, not by absolute value: a constant
-  offset no longer counts as an artifact, and a large swing around zero now
-  does.
+- :meth:`~mne_rt.RTStream.record_main`'s ``"artifact_rate"`` flags a window by its
+  peak-to-peak amplitude, as documented, so rates can be higher than in 1.3 at the
+  same threshold. EOG, ECG, stim and other non-brain channels are no longer counted,
+  and MEG uses MNE's usual limits rather than the µV threshold.
 
 API changes
 ^^^^^^^^^^^
