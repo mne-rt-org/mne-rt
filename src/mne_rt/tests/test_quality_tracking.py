@@ -317,10 +317,11 @@ def test_artifact_rate_leaves_non_brain_channels_out(tmp_path, array_info, caplo
     nf = _make_rt_stream(tmp_path, session="02")
     try:
         nf.connect_to_array(data, info, n_repeat=np.inf)
-        with caplog.at_level(logging.WARNING, logger="mne_rt"):
-            nf.record_main(duration=2.0, picks=["EOG1"], viewers=[], track={"artifact_rate": 100.0})
+        logging.getLogger("mne_rt").addHandler(caplog.handler)  # it does not propagate
+        nf.record_main(duration=2.0, picks=["EOG1"], viewers=[], track={"artifact_rate": 100.0})
         assert "not tracked" in caplog.text
     finally:
+        logging.getLogger("mne_rt").removeHandler(caplog.handler)
         nf.save()
 
 
@@ -349,9 +350,10 @@ def test_artifact_rate_says_meg_keeps_its_own_limits(tmp_path, caplog):
     nf = _make_rt_stream(tmp_path, montage=None, data_type="meg")
     try:
         nf.connect_to_array(data, info, n_repeat=np.inf)
-        with caplog.at_level(logging.WARNING, logger="mne_rt"):
-            nf.record_main(duration=2.0, viewers=[], track={"artifact_rate": 50.0})
+        logging.getLogger("mne_rt").addHandler(caplog.handler)  # it does not propagate
+        nf.record_main(duration=2.0, viewers=[], track={"artifact_rate": 50.0})
         assert "MEG channels use 4000 fT" in caplog.text
         assert nf.artifact_rate == 0.0
     finally:
+        logging.getLogger("mne_rt").removeHandler(caplog.handler)
         nf.save()
