@@ -2034,8 +2034,11 @@ class RTStream(ModalityMixin):
             Signal-quality measures to track, as ``{measure: setting}``:
 
             * ``"artifact_rate"``: the peak-to-peak amplitude in µV (or
-              ``True`` for 100) above which a window counts as artifactual; the
-              fraction of such windows is stored as :attr:`artifact_rate`.
+              ``True`` for 100) above which a window counts as artifactual;
+              magnetometers use 4000 fT and gradiometers 4000 fT/cm, and
+              non-brain channels (EOG, ECG, EMG, stim, fNIRS and the like) are
+              not checked. The fraction of such windows is stored as
+              :attr:`artifact_rate`.
             * ``"snr"``: the "signal" band ``(f_low, f_high)`` in Hz (or
               ``True`` for (8.0, 13.0)); each window's band power over
               broadband noise power, in dB, is stored as :attr:`snr_data`.
@@ -2736,7 +2739,36 @@ class RTStream(ModalityMixin):
         # Artifact rate tracking
         _n_total_windows: list[int] = [0]
         _n_artifact_windows: list[int] = [0]
-        _artifact_threshold_raw = artifact_threshold_uv * 1e-6  # V for EEG, T for MEG
+        # Each channel's peak-to-peak against the limit for its type: MNE's usual
+        # limits for MEG, the µV setting for the rest (untyped streams arrive as
+        # misc), except non-brain channels, which a threshold in volts misjudges.
+        _non_brain = set(
+            "eog ecg emg stim resp bio gsr temperature chpi syst exci ias ref_meg hbo hbr "
+            "fnirs_cw_amplitude fnirs_od fnirs_fd_ac_amplitude fnirs_fd_phase eyegaze pupil".split()
+        )
+        _all_types = self.rec_info.get_channel_types()
+        _ch_types = [_all_types[r] for r in _pick_rows]
+        _artifact_limits = np.array(
+            [
+                {"mag": 4e-12, "grad": 4e-10}.get(
+                    t, np.inf if t in _non_brain else artifact_threshold_uv * 1e-6
+                )
+                for t in _ch_types
+            ]
+        )
+        if track_artifact_rate:
+            if not np.isfinite(_artifact_limits).any():
+                logger.warning(
+                    "The artifact rate is not tracked (it stays at 0): it leaves out EOG, "
+                    "ECG, stim and other non-brain channels, and this session analyses "
+                    "only those."
+                )
+            elif artifact_threshold_uv != 100.0 and set(_ch_types) <= {"mag", "grad"} | _non_brain:
+                logger.warning(
+                    "The artifact rate's threshold of %g µV applies to EEG-like channels; "
+                    "MEG channels use 4000 fT (magnetometers) and 4000 fT/cm (gradiometers).",
+                    artifact_threshold_uv,
+                )
 
         # SNR tracking
         _snr_data: list[float] = []
@@ -3168,7 +3200,7 @@ class RTStream(ModalityMixin):
 
                     _n_total_windows[0] += 1
                     if track_artifact_rate:
-                        if np.any(np.abs(data) > _artifact_threshold_raw):
+                        if np.any(np.ptp(data, axis=1) > _artifact_limits):
                             _n_artifact_windows[0] += 1
 
                     _raw_chunks.append(data.copy())

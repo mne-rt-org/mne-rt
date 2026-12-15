@@ -263,3 +263,95 @@ def test_lms_says_when_its_reference_is_marked_bad(tmp_path, array_info):
     finally:
         nf.rec_info["bads"] = []
         nf.save()
+
+
+def test_artifact_rate_uses_peak_to_peak_amplitude(tmp_path, array_info):
+    """A constant offset is not an artifact; a swing around zero is."""
+    rng = np.random.default_rng(0)
+    n_ch = len(array_info["ch_names"])
+    n = int(6 * SFREQ)
+    t = np.arange(n) / SFREQ
+
+    def rate(data, session):
+        nf = _make_rt_stream(tmp_path, session=session)
+        try:
+            nf.connect_to_array(data, array_info, n_repeat=np.inf)
+            nf.record_main(duration=6.0, viewers=[], track={"artifact_rate": 100.0})
+            return nf.artifact_rate
+        finally:
+            nf.save()
+
+    # By absolute value the offset session would score 1.0 and the swing 0.0.
+    offset = 150e-6 + 1e-6 * rng.standard_normal((n_ch, n))
+    assert rate(offset, "01") < 0.5
+
+    swing = 60e-6 * np.sin(2 * np.pi * 10 * t) + 1e-6 * rng.standard_normal((n_ch, n))
+    assert rate(swing, "02") == 1.0
+
+
+def test_artifact_rate_leaves_non_brain_channels_out(tmp_path, array_info, caplog):
+    """EOG blinks and stim pulses are not EEG artifacts; a session with no EEG
+    or MEG channel says its rate is not tracked."""
+    import mne
+
+    n = int(6 * SFREQ)
+    t = np.arange(n) / SFREQ
+    info = mne.create_info(
+        array_info["ch_names"] + ["EOG1", "STI"],
+        SFREQ,
+        ["eeg"] * len(array_info["ch_names"]) + ["eog", "stim"],
+    )
+    info.set_montage(array_info.get_montage())
+    data = 1e-6 * np.random.default_rng(0).standard_normal((len(info["ch_names"]), n))
+    data[-2] = 300e-6 * np.sin(2 * np.pi * 0.5 * t)  # blinks
+    data[-1] = 5.0 * (np.arange(n) % int(SFREQ) == 0)  # a trigger every second
+
+    nf = _make_rt_stream(tmp_path)
+    try:
+        nf.connect_to_array(data, info, n_repeat=np.inf)
+        nf.record_main(duration=6.0, viewers=[], track={"artifact_rate": 100.0})
+        assert nf.artifact_rate == 0.0
+    finally:
+        nf.save()
+
+    nf = _make_rt_stream(tmp_path, session="02")
+    try:
+        nf.connect_to_array(data, info, n_repeat=np.inf)
+        with caplog.at_level(logging.WARNING, logger="mne_rt"):
+            nf.record_main(duration=2.0, picks=["EOG1"], viewers=[], track={"artifact_rate": 100.0})
+        assert "not tracked" in caplog.text
+    finally:
+        nf.save()
+
+
+def test_artifact_rate_still_checks_untyped_channels(tmp_path):
+    """Streams without channel types arrive as misc: still checked in µV."""
+    import mne
+
+    n = int(6 * SFREQ)
+    info = mne.create_info([f"X{i}" for i in range(4)], SFREQ, "misc")
+    data = 300e-6 * np.sin(2 * np.pi * 10 * np.arange(n) / SFREQ) * np.ones((4, 1))
+    nf = _make_rt_stream(tmp_path, montage=None)
+    try:
+        nf.connect_to_array(data, info, n_repeat=np.inf)
+        nf.record_main(duration=4.0, viewers=[], track={"artifact_rate": 100.0})
+        assert nf.artifact_rate == 1.0
+    finally:
+        nf.save()
+
+
+def test_artifact_rate_says_meg_keeps_its_own_limits(tmp_path, caplog):
+    import mne
+
+    n = int(4 * SFREQ)
+    info = mne.create_info([f"MEG{i:03d}" for i in range(4)], SFREQ, "mag")
+    data = 1e-13 * np.random.default_rng(0).standard_normal((4, n))
+    nf = _make_rt_stream(tmp_path, montage=None, data_type="meg")
+    try:
+        nf.connect_to_array(data, info, n_repeat=np.inf)
+        with caplog.at_level(logging.WARNING, logger="mne_rt"):
+            nf.record_main(duration=2.0, viewers=[], track={"artifact_rate": 50.0})
+        assert "MEG channels use 4000 fT" in caplog.text
+        assert nf.artifact_rate == 0.0
+    finally:
+        nf.save()
