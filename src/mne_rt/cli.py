@@ -1159,7 +1159,7 @@ def _cmd_demo_erp(args) -> None:
     done = threading.Event()
 
     def _collect():
-        rt.run(n_trials=args.n_trials, show_erp=False)
+        rt.run(n_trials=args.n_trials)
         done.set()
 
     threading.Thread(target=_collect, daemon=True).start()
@@ -1520,7 +1520,7 @@ def _cmd_run(args) -> None:
         _epoch_done = threading.Event()
 
         def _collect_epochs():
-            rt_epochs.run(n_trials=999_999, show_erp=False)
+            rt_epochs.run(n_trials=999_999)
             _epoch_done.set()
 
         threading.Thread(target=_collect_epochs, daemon=True).start()

@@ -415,6 +415,62 @@ def test_a_new_run_starts_with_no_bad_epochs(rec):
     assert rt.bad_epochs == []  # the marks were on the last run's epochs
 
 
+def test_run_rejects_unknown_viewer():
+    with pytest.raises(ValueError, match="Unknown viewer"):
+        _rt().run(viewers=["nope"])
+
+
+def test_run_show_erp_is_deprecated():
+    with (
+        pytest.warns(FutureWarning, match="show_erp is deprecated") as record,
+        pytest.raises(ValueError, match="Unknown viewer"),
+    ):
+        _rt().run(viewers=["nope"], show_erp=True)
+    assert record[0].filename == __file__  # names the caller's line
+
+
+@pytest.mark.parametrize(
+    "kwargs, opened",
+    [
+        ({}, False),
+        ({"viewers": ["erp"]}, True),
+        ({"viewers": "erp"}, True),
+        ({"show_erp": True}, True),
+        ({"show_erp": False, "viewers": ["erp"]}, False),
+        ({"show_erp": False, "viewers": ["erp", "erp"]}, False),
+    ],
+)
+def test_run_opens_the_erp_viewer(rec, monkeypatch, kwargs, opened):
+    import warnings
+
+    from mne_rt.viz import topo_plot
+
+    shown = []
+
+    class _Plot:
+        def __init__(self, **kwargs):
+            pass
+
+        def show(self):
+            shown.append(True)
+
+        def update(self, *args):
+            pass
+
+    monkeypatch.setattr(topo_plot, "TopoPlot", _Plot)
+    rt = _rt(event_channels="STI 014").connect_to_lsl(stream_name="eeg")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FutureWarning)
+        rt.run(n_trials=1, poll_interval=0.0, **kwargs)
+    assert shown == ([True] if opened else [])
+
+
+def test_run_keeps_show_erp_positional(rec):
+    rt = _rt(event_channels="STI 014").connect_to_lsl(stream_name="eeg")
+    with pytest.warns(FutureWarning, match="show_erp"):
+        rt.run(1, False, 1, 0.0, "WARNING")
+
+
 def test_a_mock_rtepochs_refuses_a_stream_name(rec):
     with pytest.raises(ValueError, match="mock_lsl=True"):
         _rt().connect_to_lsl(mock_lsl=True, fname="x.fif", stream_name="X")

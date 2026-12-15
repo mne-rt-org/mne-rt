@@ -144,6 +144,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :meth:`~mne_rt.RTEpochs.run` takes ``viewers=["erp"]``, as ``record_main``
+  does; ``show_erp`` is deprecated and will be removed in 1.5.
 - :meth:`~mne_rt.RTStream.record_main` groups its options: ``viewers`` and
   ``viewer_options``, ``normalize``, ``track``, ``outputs`` and ``save`` replace 24
   separate parameters, which still work with a FutureWarning until 1.5. Parameters
