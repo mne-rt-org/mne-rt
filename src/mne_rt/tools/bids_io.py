@@ -292,7 +292,7 @@ _TIME_COLUMNS = ("onset", "duration")
 #: Trial-level columns, written next to the timing they describe and ahead of
 #: the features. Each appears only when the session recorded it, so a run with
 #: no marker stream produces the same table as before.
-_MARKER_COLUMNS = ("condition", "n_markers", "gated", "rejected")
+_MARKER_COLUMNS = ("condition", "n_markers", "gated", "paused", "rejected")
 
 
 def _nf_columns(*, nf_data, windows=None, reward=None, snr=None):
@@ -485,6 +485,15 @@ def _column_descriptions(columns: list, meta: dict) -> dict:
                     "feature value is still recorded."
                 ),
                 "Levels": {"0": "feedback delivered", "1": "feedback withheld"},
+            }
+        elif col == "paused":
+            descriptions[col] = {
+                "LongName": "Feedback paused",
+                "Description": (
+                    "1 when the operator had paused the feedback, so no protocol was "
+                    "evaluated and nothing was sent. The feature value is still recorded."
+                ),
+                "Levels": {"0": "feedback delivered", "1": "feedback paused"},
             }
         elif col == "rejected":
             descriptions[col] = {

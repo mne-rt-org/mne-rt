@@ -1523,3 +1523,182 @@ def test_latency_is_not_measured_across_unsynchronised_clocks(tmp_path, short_mo
         nf.save()
         player.stop()
     assert nf.latencies == {"sample_to_read": [], "sample_to_output": []}
+
+
+def _operator_session(tmp_path, monkeypatch, act, *, viewers=("operator",), blocks=None):
+    """A session whose operator panel calls ``act(panel, elapsed)`` on each
+    update; returns the stream, what was sent, and what NFPlot was given."""
+    import mne
+
+    from mne_rt.protocols import ThresholdProtocol
+
+    class _Spy(viz.OperatorPanel):
+        def update(self, *, elapsed, **kw):
+            super().update(elapsed=elapsed, **kw)
+            act(self, elapsed)
+
+    class _NF(viz.NFPlot):
+        pushed: list = []
+        banner: list = []
+
+        def push(self, new_vals, *a, **kw):
+            _NF.pushed.append(list(new_vals))
+            super().push(new_vals, *a, **kw)
+
+        def set_feedback_paused(self, paused):
+            _NF.banner.append(paused)
+            super().set_feedback_paused(paused)
+
+    class _Sender:
+        def __init__(self):
+            self.sends = 0
+
+        def send_all(self, names, values):
+            self.sends += 1
+
+        push = send_all
+
+    monkeypatch.setattr(viz, "OperatorPanel", _Spy)
+    monkeypatch.setattr(viz, "NFPlot", _NF)
+    sender = _Sender()
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, duration=60.0), info, n_repeat=np.inf)
+    kwargs = dict(
+        winsize=1.0,
+        modality="sensor_power",
+        protocol=ThresholdProtocol(threshold=0.0),
+        viewers=list(viewers),
+        outputs=[sender],
+        save=("tsv",),
+    )
+    if blocks is None:
+        nf.record_main(duration=20.0, **kwargs)
+    else:
+        nf.run_blocks([dict(duration=8.0, **kwargs) for _ in range(blocks)], rest_duration=0)
+    return nf, sender, _NF
+
+
+def test_the_operator_panel_pauses_marks_notes_and_ends_the_session(tmp_path, monkeypatch):
+    import json
+
+    def act(panel, elapsed):
+        if elapsed > 1.5 and not panel._paused:
+            panel.markRequested.emit("blink")
+            panel.noteAdded.emit("participant moved")
+            panel._toggle_pause()
+        elif elapsed > 3.0 and not panel._ended:
+            panel.endRequested.emit()
+            panel.set_ended()
+
+    nf, sender, nfplot = _operator_session(tmp_path, monkeypatch, act, viewers=("nf", "operator"))
+    saved = nf.save()
+    kinds = [k for _, k, _ in nf.operator_events]
+    assert kinds == ["mark", "note", "pause", "end"]
+    assert nf.operator_events[0][2] == "blink"
+    t_pause = nf.operator_events[2][0]
+    onsets = np.asarray(nf.window_onsets)
+    assert onsets[-1] - onsets[0] < 10.0  # ended well before the 20 s
+    paused = onsets > t_pause + 0.6  # windows starting after the pause took effect
+    assert paused.any()
+    rewards = np.asarray(nf.reward_data["sensor_power"])
+    assert not rewards[paused].any()  # threshold 0: every window before was rewarded
+    assert rewards[~paused].any()
+    assert sender.sends < len(onsets)
+    payload = json.loads(Path(saved["nf_data"]).read_text())
+    assert payload["operator"]["kind"] == kinds
+    assert np.array_equal(np.asarray(nf.window_paused, bool), np.asarray(nf.window_paused) > 0)
+    assert nf.n_paused_windows == int(np.sum(nf.window_paused)) > 0
+    assert nf.n_gated_windows == 0  # a pause is not the gate
+    assert nfplot.banner == [True]
+    # NFPlot showed a gap, not the signal, while paused.
+    assert np.isnan(nfplot.pushed[-1]).all() and np.isfinite(nfplot.pushed[0]).all()
+
+
+def test_closing_the_operator_panel_resumes_the_feedback(tmp_path, monkeypatch):
+    def act(panel, elapsed):
+        if elapsed > 1.5 and not panel._paused:
+            panel._toggle_pause()
+        elif elapsed > 2.5 and panel.isVisible():
+            panel.close()
+
+    nf, _, _ = _operator_session(tmp_path, monkeypatch, act, viewers=("nf", "operator"))
+    assert [k for _, k, _ in nf.operator_events] == ["pause", "resume"]
+    t_resume = nf.operator_events[1][0]
+    onsets = np.asarray(nf.window_onsets)
+    rewards = np.asarray(nf.reward_data["sensor_power"])
+    assert rewards[onsets > t_resume + 0.6].all()  # threshold 0: rewarded again
+
+
+def test_ending_from_the_panel_returns_with_nfplot_closed(tmp_path, monkeypatch):
+    import time
+
+    from qtpy.QtCore import QTimer
+
+    panels, guards = [], []
+
+    def act(panel, elapsed):
+        if elapsed > 1.0:
+            for w in QApplication.topLevelWidgets():
+                if isinstance(w, viz.NFPlot) and w.isVisible():
+                    w.close()
+        if elapsed > 2.0 and not panel._ended:
+            panel.endRequested.emit()
+            panel.set_ended()
+            panels.append(panel)
+            # Bounds the test if the fix breaks: the call would wait for this window.
+            guard = QTimer(panel)
+            guard.setSingleShot(True)
+            guard.timeout.connect(panel.close)
+            guard.start(8000)
+            guards.append(guard)
+
+    from qtpy.QtWidgets import QApplication
+
+    t0 = time.monotonic()
+    nf, _, _ = _operator_session(tmp_path, monkeypatch, act, viewers=("nf", "operator"))
+    for guard in guards:
+        guard.stop()
+    assert time.monotonic() - t0 < 7.0
+    assert [k for _, k, _ in nf.operator_events] == ["end"]
+    panels[0].close()  # after the session: nothing left to stop, no error
+
+
+def test_ending_from_the_panel_ends_every_block(tmp_path, monkeypatch):
+    def act(panel, elapsed):
+        if elapsed > 1.5 and not panel._ended:
+            panel.endRequested.emit()
+            panel.set_ended()
+
+    nf, _, _ = _operator_session(tmp_path, monkeypatch, act, blocks=3)
+    assert len(nf.block_results) == 1
+    assert [k for _, k, _ in nf.block_results[0]["operator_events"]] == ["end"]
+
+
+def test_a_pause_hides_the_combined_trace_too(tmp_path, monkeypatch, array_info):
+    from mne_rt.combiners import WeightedSumCombiner
+
+    pushed = []
+
+    class _NF(viz.NFPlot):
+        def push(self, new_vals, *a, **kw):
+            pushed.append(list(new_vals))
+            super().push(new_vals, *a, **kw)
+
+    class _Spy(viz.OperatorPanel):
+        def update(self, *, elapsed, **kw):
+            super().update(elapsed=elapsed, **kw)
+            if elapsed > 2.0 and not self._paused:
+                self._toggle_pause()
+
+    monkeypatch.setattr(viz, "NFPlot", _NF)
+    monkeypatch.setattr(viz, "OperatorPanel", _Spy)
+    _run_with_combiner(
+        tmp_path,
+        array_info,
+        WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 1.0}),
+        duration=6.0,
+        viewers=["nf", "operator"],
+    )
+    assert np.isfinite(pushed[0]).any()
+    assert np.isnan(pushed[-1]).all()

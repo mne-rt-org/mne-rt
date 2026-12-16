@@ -13,6 +13,9 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.OperatorPanel` is the experimenter's window during a session: its state, each
+  channel's signal quality, and controls to pause the feedback, mark events, add notes and end it
+  (``viewers=[..., "operator"]``, ``mne-rt run --operator``); paused windows get a ``paused`` column.
 - :class:`~mne_rt.viz.PSDPlot` shows each window's power spectrum over the baseline's, averaged
   and for each channel clicked on a scalp map, with the range, band and smoothing set live and each peak read out (``viewers=[..., "psd"]``, ``mne-rt run --psd``).
 - ``record_main(estimate_delays=True)`` measures each window's end-to-end latency in

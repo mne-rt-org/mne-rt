@@ -615,6 +615,12 @@ def _add_run_parser(sub):
         help="Show the live power spectrum (PSDPlot), over the baseline's.",
     )
     p.add_argument(
+        "--operator",
+        action="store_true",
+        help="Open the operator panel: session state, signal quality, and controls to "
+        "pause the feedback, mark events, add notes and end the session.",
+    )
+    p.add_argument(
         "--brain",
         action="store_true",
         help="Show the 3-D brain activation display.",
@@ -1664,6 +1670,7 @@ def _cmd_run(args) -> None:
                 psd=args.psd,
                 brain=args.brain,
                 connectivity=args.connectivity,
+                operator=args.operator,
             ),
             viewer_options={"brain": {"surf": args.surf}},
             outputs=[s for s in (osc_sender, lsl_sender) if s is not None],

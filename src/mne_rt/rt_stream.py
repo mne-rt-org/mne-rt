@@ -82,7 +82,15 @@ from mne_rt.tools.orica import ORICA
 from mne_rt.viz._brain_data import N_ICO5, to_display
 
 if TYPE_CHECKING:  # the viewers need Qt: imported where record_main opens them
-    from mne_rt.viz import BrainPlot, ConnectivityPlot, NFPlot, PSDPlot, RawPlot, TopomapPlot
+    from mne_rt.viz import (
+        BrainPlot,
+        ConnectivityPlot,
+        NFPlot,
+        OperatorPanel,
+        PSDPlot,
+        RawPlot,
+        TopomapPlot,
+    )
 
 # The report's axis labels come from the same tables the live NF window uses, so
 # the two cannot describe the same modality differently.
@@ -2508,7 +2516,11 @@ class RTStream(ModalityMixin):
             the NF monitor), ``"raw"`` (:class:`~mne_rt.viz.RawPlot`, the
             scrolling M/EEG), ``"topo"`` (:class:`~mne_rt.viz.TopomapPlot`, band
             power on the scalp; needs a montage), ``"psd"``
-            (:class:`~mne_rt.viz.PSDPlot`, the power spectrum), ``"brain"``
+            (:class:`~mne_rt.viz.PSDPlot`, the power spectrum), ``"operator"``
+            (:class:`~mne_rt.viz.OperatorPanel`, the experimenter's window: the
+            session's state, each channel's signal quality, and controls to
+            pause the feedback, mark events, add notes and end the session,
+            saved as ``"operator"`` in the session's JSON), ``"brain"``
             (:class:`~mne_rt.viz.BrainPlot`, needs a fitted inverse operator;
             it draws the ``fsaverage`` of ``subjects_fs_dir``, or MNE's without
             one) and ``"connectivity"`` (:class:`~mne_rt.viz.ConnectivityPlot`,
@@ -2534,6 +2546,8 @@ class RTStream(ModalityMixin):
               the first modality's ``frange``); ``"log"`` (default True, power
               in dB); ``"smoothing"`` (default 0.5). The baseline's spectrum is
               drawn under the windows'.
+            * ``"operator"``: ``"marks"`` (up to 9 labels for one-click marks,
+              on the keys 1 to 9; default ``("blink", "movement", "talking")``).
             * ``"brain"``: ``"surf"`` (``"inflated"``, ``"pial"``, ``"white"``,
               ``"sphere"`` or ``"flat"``; default ``"inflated"``); ``"mode"``
               (``"power"``, source power in ``"freq_range"``, or
@@ -2718,6 +2732,8 @@ class RTStream(ModalityMixin):
         show_brain_activation = "brain" in o.viewers
         show_connectivity = "connectivity" in o.viewers
         show_psd = "psd" in o.viewers
+        show_operator = "operator" in o.viewers
+        self._operator_ended = False
         psd_options = o.viewer_options["psd"]
         time_window = o.viewer_options["nf"]["time_window"]
         display_smoothing = o.viewer_options["nf"]["smoothing"]
@@ -3143,6 +3159,7 @@ class RTStream(ModalityMixin):
             or show_topo
             or show_connectivity
             or show_psd
+            or show_operator
         )
         app = None
 
@@ -3244,6 +3261,21 @@ class RTStream(ModalityMixin):
             )
             conn_plot.show()
 
+        # The operator's marks and notes, (stream time, kind, text), and the
+        # pause it asks for, which withholds feedback as a closed gate does.
+        _op_events: list[tuple[float, str, str]] = []
+        _op_paused = threading.Event()
+        op_panel: Optional[OperatorPanel] = None
+        if show_operator:
+            op_panel = viz.OperatorPanel(
+                self._acquired_ch_names(),
+                self._acquired_info(),
+                duration=duration,
+                modalities=list(_display_mods),
+                marks=tuple(o.viewer_options["operator"]["marks"]),
+            )
+            op_panel.show()
+
         if needs_qt and arrange_windows:
             # Tiled over the screen, the participant's NF window first, instead
             # of each at its own size wherever the window manager put it.
@@ -3255,6 +3287,7 @@ class RTStream(ModalityMixin):
                     brain_plot.plotter.app_window if brain_plot is not None else None,
                     raw_plot,
                     conn_plot,
+                    op_panel,
                 ]
             )
 
@@ -3330,6 +3363,9 @@ class RTStream(ModalityMixin):
 
         # Artifact rate tracking
         _n_total_windows: list[int] = [0]
+        _op_t_start: list = [None]  # what the operator panel reads, from the thread
+        _op_condition: list = [None]
+        _op_quality: list = [None]
         _n_artifact_windows: list[int] = [0]
         # Each channel's peak-to-peak against the limit for its type: MNE's usual
         # limits for MEG, the µV setting for the rest (untyped streams arrive as
@@ -3379,6 +3415,8 @@ class RTStream(ModalityMixin):
         _win_conditions: list[Optional[str]] = []
         _win_marker_counts: list[int] = []
         _win_gated: list[int] = []
+        _win_paused: list[int] = []  # by the operator panel; only when it is open
+        _n_paused = [0]
         _win_rejected: list[int] = []  # 1 where the potato rejected the window
         _win_artifact: list[int] = []  # 1 where the artifact-rate limit was crossed
         _n_rejected: list[int] = [0]
@@ -3575,6 +3613,7 @@ class RTStream(ModalityMixin):
             _win_conditions,
             _win_marker_counts,
             _win_gated,
+            _win_paused,
             _win_rejected,
             _win_artifact,
             _snr_data,
@@ -3585,6 +3624,7 @@ class RTStream(ModalityMixin):
         _window_counters = [
             _n_short,
             _n_gated,
+            _n_paused,
             _n_total_windows,
             _n_artifact_windows,
             _n_rejected,
@@ -3611,6 +3651,7 @@ class RTStream(ModalityMixin):
             # record_main spinning forever with nothing saved.
             try:
                 t_start = _now()
+                _op_t_start[0] = t_start
                 # 50 % overlap: advance by half a window each step so consecutive
                 # NF estimates share data → smooth, correlated curve updates.
                 _hop = max(1, self.window_size_s // 2)
@@ -3741,9 +3782,16 @@ class RTStream(ModalityMixin):
                             "last one labels the window.",
                             _n_in_span,
                         )
+                    _op_condition[0] = _condition
                     _in_gate = gate_conditions is None or _condition in gate_conditions
                     if not _in_gate:
                         _n_gated[0] += 1
+                    # Read once, so a window is withheld whole or not at all.
+                    _paused_now = _op_paused.is_set()
+                    _feedback_on = _in_gate and not _paused_now
+                    if op_panel is not None:
+                        _win_paused.append(int(_paused_now))
+                        _n_paused[0] += _paused_now
                     if _marker_stream is not None:
                         # Only when a marker stream is attached: appending
                         # placeholders otherwise would add three all-empty
@@ -3753,6 +3801,13 @@ class RTStream(ModalityMixin):
                         _win_gated.append(0 if _in_gate else 1)
 
                     _n_total_windows[0] += 1
+                    if op_panel is not None:
+                        # 0 good, 1 flat (under a thousandth of the artifact limit),
+                        # 2 noisy (over it); channels without a limit count as good.
+                        _ptp = np.ptp(data, axis=1)
+                        _lim = np.where(np.isfinite(_artifact_limits), _artifact_limits, np.inf)
+                        _flat = np.isfinite(_lim) & (_ptp < _lim * 1e-3)
+                        _op_quality[0] = np.where(_ptp > _lim, 2, np.where(_flat, 1, 0))
                     if track_artifact_rate:
                         _flagged = bool(np.any(np.ptp(data, axis=1) > _artifact_limits))
                         _n_artifact_windows[0] += _flagged
@@ -3833,7 +3888,7 @@ class RTStream(ModalityMixin):
                                 # Per modality: before its zscore_warmup windows the value is still in
                                 # native units and must not meet a z-score threshold.
                                 _m_warm = not zscore_normalize or _z_n[m] >= zscore_warmup
-                                if _in_gate and _m_warm:
+                                if _feedback_on and _m_warm:
                                     _crossed, _mag = evaluate_protocol(
                                         _proto_map[m], nf_val, _t_proto
                                     )
@@ -3877,7 +3932,7 @@ class RTStream(ModalityMixin):
                             if _warm and _snap is not None and nf_plot is not None:
                                 _parts = _combiner_parts(combiner, _snap, mods)
                             nf_data[combined_name].append(_mixed)
-                            if _warm and _in_gate and combined_name in _proto_map:
+                            if _warm and _feedback_on and combined_name in _proto_map:
                                 _crossed, _mag = evaluate_protocol(
                                     _proto_map[combined_name], _mixed, _t_proto
                                 )
@@ -3899,12 +3954,15 @@ class RTStream(ModalityMixin):
                         _queued = _vals
                         if combiner is not None:
                             _queued = _vals + (_parts or [float("nan")] * len(mods))
+                        if _paused_now:
+                            # The participant's display shows a gap, not the signal.
+                            _queued = [float("nan")] * len(_queued)
                         try:
                             nf_queue.put_nowait((_queued, _threshs, _rewards))
                         except _queue.Full:
                             pass
 
-                    _send = _in_gate and not _rejected
+                    _send = _feedback_on and not _rejected
                     if _track_latency and _t_end > 0.0:
                         _lat_read.append(_t_read - _t_end)
                     for osc_sender in osc_senders if _send else ():
@@ -3994,6 +4052,38 @@ class RTStream(ModalityMixin):
             _latest_threshs: list = [None] * len(_display_mods)
             _latest_rewards: list = [None] * len(_display_mods)
 
+            _finished = [False]
+
+            def _finish() -> None:
+                """Stop every pump and quit the event loop, once."""
+                if _finished[0]:
+                    return
+                _finished[0] = True
+                for _t in (
+                    signal_timer,
+                    topo_timer,
+                    psd_timer,
+                    brain_timer,
+                    raw_timer,
+                    conn_timer,
+                    done_timer,
+                ):
+                    if _t is not None:
+                        _t.stop()
+                if op_timer is not None and op_timer.isActive():
+                    op_timer.stop()
+                    _pump_operator()  # its last state, then shown as over
+                    op_panel.set_ended()
+                QTimer.singleShot(600, app.quit)
+
+            # The end of the run, watched apart from any window: with NFPlot
+            # closed its pump no longer runs, and the call would wait for the
+            # last window to be closed by hand.
+            done_timer = QTimer()
+            done_timer.setInterval(100)
+            done_timer.timeout.connect(lambda: _finish() if done_event.is_set() else None)
+            done_timer.start()
+
             def _pump_signal() -> None:
                 """Fast timer (~30 fps) — signal plot only.
 
@@ -4029,18 +4119,7 @@ class RTStream(ModalityMixin):
                     )
 
                 if done_event.is_set():
-                    signal_timer.stop()
-                    if topo_timer is not None:
-                        topo_timer.stop()
-                    if psd_timer is not None:
-                        psd_timer.stop()
-                    if brain_timer is not None:
-                        brain_timer.stop()
-                    if raw_timer is not None:
-                        raw_timer.stop()
-                    if conn_timer is not None:
-                        conn_timer.stop()
-                    QTimer.singleShot(600, app.quit)
+                    _finish()
 
             signal_timer = QTimer()
             signal_timer.setInterval(33)  # ~30 fps
@@ -4072,6 +4151,65 @@ class RTStream(ModalityMixin):
                 conn_timer.timeout.connect(_pump_conn)
                 conn_timer.start()
                 conn_plot.closed.connect(conn_timer.stop)
+
+            # The operator panel: what the session is doing, ~4 times a second, and
+            # what the operator asks for, acted on here on the main thread.
+            op_timer: Optional[QTimer] = None
+            if op_panel is not None:
+                _op_warned = [False]
+
+                def _pump_operator() -> None:
+                    try:
+                        t0 = _op_t_start[0]
+                        op_panel.update(
+                            elapsed=0.0 if t0 is None else _now() - t0,
+                            n_windows=_n_total_windows[0],
+                            values=[nf_data[m][-1] if nf_data[m] else None for m in _display_mods],
+                            thresholds=[
+                                getattr(_proto_map.get(m), "current_threshold", None)
+                                for m in _display_mods
+                            ],
+                            rewards=reward_data,
+                            n_markers=len(_markers),
+                            condition=_op_condition[0],
+                            quality=_op_quality[0],
+                        )
+                    except Exception:
+                        if not _op_warned[0]:
+                            _op_warned[0] = True
+                            logger.warning("Operator panel update failed.", exc_info=True)
+
+                def _op_event(kind: str, text: str = "") -> None:
+                    _op_events.append((float(_now()), kind, text))
+                    logger.info("Operator: %s%s", kind, f" ({text})" if text else "")
+
+                def _op_pause(paused: bool) -> None:
+                    (_op_paused.set if paused else _op_paused.clear)()
+                    _op_event("pause" if paused else "resume")
+                    if nf_plot is not None:
+                        nf_plot.set_feedback_paused(paused)
+
+                def _op_closed() -> None:
+                    if op_timer is not None:  # None once the session is over
+                        op_timer.stop()
+                    # No control would be left to resume it; at the end, nothing to resume.
+                    if _op_paused.is_set() and not done_event.is_set():
+                        _op_pause(False)
+
+                def _op_end() -> None:
+                    _op_event("end")
+                    self._operator_ended = True
+                    stop_event.set()
+
+                op_panel.pauseToggled.connect(_op_pause)
+                op_panel.markRequested.connect(lambda label: _op_event("mark", label))
+                op_panel.noteAdded.connect(lambda text: _op_event("note", text))
+                op_panel.endRequested.connect(_op_end)
+                op_timer = QTimer()
+                op_timer.setInterval(250)
+                op_timer.timeout.connect(_pump_operator)
+                op_timer.start()
+                op_panel.closed.connect(_op_closed)
 
             # Topomap timer (~5 fps) — matplotlib redraws are slower than
             # pyqtgraph so we use a separate slower timer.
@@ -4253,6 +4391,8 @@ class RTStream(ModalityMixin):
         self.window_conditions = _final[id(_win_conditions)]
         self.window_marker_counts = _final[id(_win_marker_counts)]
         self.window_gated = _final[id(_win_gated)]
+        self.window_paused = _final[id(_win_paused)]
+        self.n_paused_windows = _final_n[id(_n_paused)]
         self.window_rejected = _final[id(_win_rejected)]
         self.window_artifact = _final[id(_win_artifact)]
         n_rejected = _final_n[id(_n_rejected)]
@@ -4300,12 +4440,13 @@ class RTStream(ModalityMixin):
         self.artifact_rate = n_artifact / n_tot if n_tot > 0 else 0.0
         self.n_artifact_windows = n_artifact
         self.n_total_windows = n_tot
+        self.operator_events = list(_op_events)
         self.snr_data = _final[id(_snr_data)] if track_snr else []
 
         # Before saving, so a save that raises cannot leave them on screen. All
         # of them, not just the neurofeedback trace: leaving the others open
         # means a second block stacks a fresh set of windows on top of the last.
-        for _w in (nf_plot, raw_plot, topo_plot, psd_plot, conn_plot):
+        for _w in (nf_plot, raw_plot, topo_plot, psd_plot, conn_plot, op_panel):
             if _w is not None:
                 try:
                     _w.close()
@@ -4327,8 +4468,9 @@ class RTStream(ModalityMixin):
         # returns: the acquisition thread's closures read these variables (and
         # take None as no viewer), and one that outlived the join, or a failed
         # save's traceback, would otherwise keep them alive.
-        nf_plot = raw_plot = topo_plot = psd_plot = brain_plot = conn_plot = None
+        nf_plot = raw_plot = topo_plot = psd_plot = brain_plot = conn_plot = op_panel = None
         signal_timer = conn_timer = topo_timer = psd_timer = brain_timer = raw_timer = None
+        op_timer = done_timer = None
         _paced = shedder = None
 
         try:
@@ -4702,8 +4844,15 @@ class RTStream(ModalityMixin):
                         "method_delays": {
                             k: list(v) for k, v in getattr(self, "method_delays", {}).items()
                         },
+                        "operator_events": list(getattr(self, "operator_events", [])),
                     }
                 )
+                if getattr(self, "_operator_ended", False):
+                    # Ended from the operator panel: the whole sequence, not one block.
+                    logger.info("run_blocks: ended by the operator after block %d.", i + 1)
+                    if not _last and end_disconnected:
+                        self._disconnect()
+                    break
 
                 if not _last and post_rest > 0:
                     logger.info("run_blocks: rest period %.0f s …", post_rest)
@@ -5796,6 +5945,9 @@ class RTStream(ModalityMixin):
             windows["condition"] = conditions
             windows["n_markers"] = [int(v) for v in _take("window_marker_counts")]
             windows["gated"] = [int(v) for v in _take("window_gated")]
+        paused = _take("window_paused")
+        if paused:
+            windows["paused"] = [int(v) for v in paused]
         rejected = _take("window_rejected")
         if rejected:
             windows["rejected"] = [int(v) for v in rejected]
@@ -6007,6 +6159,14 @@ class RTStream(ModalityMixin):
                 payload["markers"] = {
                     "onset_lsl": [_ser(t) for t, _ in _markers],
                     "code": [int(c) for _, c in _markers],
+                }
+            # The operator panel's pauses, marks, notes and end, on the same clock.
+            _op = list(getattr(self, "operator_events", []) or [])
+            if _op:
+                payload["operator"] = {
+                    "onset_lsl": [_ser(t) for t, _, _ in _op],
+                    "kind": [k for _, k, _ in _op],
+                    "text": [x for _, _, x in _op],
                 }
 
             snr = getattr(self, "snr_data", [])
@@ -6232,6 +6392,7 @@ class RTStream(ModalityMixin):
             name: np.asarray(flags[:n_rows], dtype=bool)
             for name, flags in (
                 ("withheld by the gate", getattr(self, "window_gated", None)),
+                ("paused by the operator", getattr(self, "window_paused", None)),
                 ("rejected (bad window)", getattr(self, "window_rejected", None)),
                 ("over the artifact limit", getattr(self, "window_artifact", None)),
             )

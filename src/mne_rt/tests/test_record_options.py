@@ -75,6 +75,9 @@ def test_groups_are_filled_in():
         (dict(viewer_options={"psd": {"fmin": 40, "fmax": 30}}), "fmin"),
         (dict(viewer_options={"psd": {"band": (13, 8)}}), "band"),
         (dict(viewer_options={"psd": {"smoothing": 0}}), "smoothing"),
+        (dict(viewer_options={"operator": {"marks": "blink"}}), "marks"),
+        (dict(viewer_options={"operator": {"marks": ["blink", ""]}}), "marks"),
+        (dict(viewer_options={"operator": {"marks": [str(k) for k in range(10)]}}), "at most 9"),
     ],
 )
 def test_unknown_names_are_refused(kwargs, match):

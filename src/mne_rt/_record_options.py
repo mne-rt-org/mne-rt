@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 from warnings import warn
 
-VIEWERS = ("nf", "raw", "topo", "psd", "brain", "connectivity")
+VIEWERS = ("nf", "raw", "topo", "psd", "brain", "connectivity", "operator")
 DEFAULT_VIEWERS = ("nf", "raw")
 VIEWER_OPTIONS = {
     "nf": {"time_window": 30.0, "smoothing": 0.3},
@@ -22,6 +22,7 @@ VIEWER_OPTIONS = {
     "psd": {"fmin": 1.0, "fmax": 45.0, "band": None, "log": True, "smoothing": 0.5},
     "brain": {"surf": "inflated", "mode": "power", "freq_range": (8.0, 13.0), "smoothing": 0.3},
     "connectivity": {},
+    "operator": {"marks": ("blink", "movement", "talking")},
 }
 NORMALIZE = {"warmup": 10, "alpha": 0.0}
 TRACK = {"artifact_rate": 100.0, "snr": (8.0, 13.0), "bad_channels": {}, "bad_windows": {}}
@@ -172,6 +173,15 @@ def resolve(
         )
     if psd["band"] is not None and not (len(psd["band"]) == 2 and psd["band"][0] < psd["band"][1]):
         raise ValueError(f'viewer_options["psd"]: band must be (f_low, f_high), got {psd["band"]}.')
+    marks = options["operator"]["marks"]
+    if isinstance(marks, str) or not all(isinstance(m, str) and m.strip() for m in marks):
+        raise ValueError(
+            f'viewer_options["operator"]: marks must be a list of labels, got {marks!r}.'
+        )
+    if len(marks) > 9:
+        raise ValueError(
+            f'viewer_options["operator"]: at most 9 marks (keys 1 to 9), got {len(marks)}.'
+        )
     if not 0.0 < psd["smoothing"] <= 1.0:
         raise ValueError(
             f'viewer_options["psd"]: smoothing must be in (0, 1], got {psd["smoothing"]}.'

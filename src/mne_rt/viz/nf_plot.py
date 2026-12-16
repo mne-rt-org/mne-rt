@@ -280,7 +280,16 @@ class NFPlot(QMainWindow):
         root.setContentsMargins(8, 8, 4, 8)
         root.setSpacing(6)
 
-        root.addWidget(self._build_plot_widget(), stretch=5)
+        self._glw = self._build_plot_widget()
+        root.addWidget(self._glw, stretch=5)
+        # Shown over the traces while the operator has paused the feedback.
+        self._pause_banner = QLabel("Feedback paused", self._glw)
+        self._pause_banner.setStyleSheet(
+            "background-color: rgba(26, 26, 46, 220); color: #ffb74d; font-size: 22px;"
+            "font-weight: bold; padding: 10px 24px; border: 1px solid #ffb74d;"
+            "border-radius: 8px;"
+        )
+        self._pause_banner.hide()
         root.addWidget(self._build_control_panel(), stretch=0)
 
         self._status = self.statusBar()
@@ -929,6 +938,39 @@ class NFPlot(QMainWindow):
         self._parts_buf = np.roll(self._parts_buf, -1, axis=1)
         self._parts_buf[:, -1] = col
         self._update_parts()
+
+    def set_feedback_paused(self, paused: bool) -> None:
+        """Show, over the traces, that the feedback is paused, or hide it.
+
+        :meth:`~mne_rt.RTStream.record_main` calls it when the
+        :class:`~mne_rt.viz.OperatorPanel` pauses or resumes the feedback; the
+        traces show a gap meanwhile.
+
+        Parameters
+        ----------
+        paused : bool
+            Whether the feedback is paused.
+
+        Notes
+        -----
+        .. versionadded:: 1.4.0
+        """
+        self._pause_banner.setVisible(bool(paused))
+        self._place_banner()
+
+    def _place_banner(self) -> None:
+        self._pause_banner.adjustSize()
+        g = self._glw.geometry()
+        self._pause_banner.move(
+            (g.width() - self._pause_banner.width()) // 2,
+            (g.height() - self._pause_banner.height()) // 2,
+        )
+        self._pause_banner.raise_()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        if self._pause_banner.isVisible():
+            self._place_banner()
 
     def closeEvent(self, event) -> None:
         self.closed.emit()
