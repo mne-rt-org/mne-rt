@@ -93,6 +93,7 @@
    modalities
    decoding
    protocols
+   latency
    whats_new
 
 .. rst-class:: home-section

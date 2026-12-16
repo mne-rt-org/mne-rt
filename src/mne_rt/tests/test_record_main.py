@@ -946,6 +946,10 @@ def test_per_instance_delays_are_recorded(tmp_path, array_info):
     )
     assert set(nf.method_delays) == {"sensor_power@alpha", "sensor_power@theta"}
     assert all(v for v in nf.method_delays.values())
+    read = np.asarray(nf.latencies["sample_to_read"])
+    out = np.asarray(nf.latencies["sample_to_output"])
+    assert read.size and read.size == out.size  # every window was sent
+    assert np.all(read >= 0) and np.all(out >= read)
 
 
 def _zscored_session(tmp_path, array_info, **kwargs):
@@ -1476,3 +1480,44 @@ def test_the_psd_viewer_is_refused_before_any_window(
     finally:
         nf._disconnect()
     assert opened == []
+
+
+@pytest.mark.real_time
+def test_latency_on_a_live_stream_is_measured_and_saved(tmp_path, short_mock_fif):
+    """On a mock LSL stream the samples are stamped when pushed, so these are
+    real ages: small next to the hop on an unloaded machine."""
+    import json
+
+    nf = _make_rt_stream(tmp_path, montage=None)
+    try:
+        nf.connect_to_lsl(mock_lsl=True, fname=str(short_mock_fif), timeout=15.0)
+        nf.record_main(
+            duration=5.0, modality="sensor_power", winsize=1.0, viewers=[], estimate_delays=True
+        )
+    finally:
+        saved = nf.save()
+    out = np.asarray(nf.latencies["sample_to_output"])
+    assert out.size >= 5
+    assert np.median(out) < 0.25  # chunks of 10 samples at 256 Hz, plus the loop
+    latency = json.loads(saved["delays"].read_text())["latency"]
+    assert latency["sample_to_output"]["n"] == out.size
+
+
+def test_latency_is_not_measured_across_unsynchronised_clocks(tmp_path, short_mock_fif):
+    """A live stream without clocksync may be stamped on another machine's clock."""
+    import uuid
+
+    from mne_lsl.player import PlayerLSL
+
+    name = f"latency-{uuid.uuid4().hex[:8]}"
+    player = PlayerLSL(short_mock_fif, chunk_size=10, name=name, source_id=name).start()
+    nf = _make_rt_stream(tmp_path, montage=None)
+    try:
+        nf.connect_to_lsl(stream_name=name, timeout=15.0)
+        nf.record_main(
+            duration=2.0, modality="sensor_power", winsize=1.0, viewers=[], estimate_delays=True
+        )
+    finally:
+        nf.save()
+        player.stop()
+    assert nf.latencies == {"sample_to_read": [], "sample_to_output": []}
