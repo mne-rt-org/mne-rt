@@ -56,6 +56,7 @@ from mne.minimum_norm import (
 from mne_lsl.lsl import local_clock
 from mne_lsl.player import PlayerLSL as Player
 from mne_lsl.stream import StreamLSL as Stream
+from scipy.signal import sosfilt, sosfilt_zi
 
 from mne_rt import _record_options
 from mne_rt._logging import logger, set_log_level, verbose
@@ -883,10 +884,10 @@ class RTStream(ModalityMixin):
         extraction, as ``(l_freq, h_freq)`` in Hz.  ``None`` disables
         band-pass filtering.  Example: ``(1.0, 40.0)`` for a standard
         EEG band-pass.
-    notch_freq : float | list[float] | None, default None
-        One or more frequencies (Hz) to suppress with an IIR notch filter.
-        ``None`` disables notch filtering.  Example: ``50`` or ``[50, 100]``
-        for 50 Hz power-line interference and its harmonic.
+    notch_freq : float | sequence of float | None, default None
+        One or more frequencies (Hz) to suppress with an IIR notch filter,
+        stored as a list. ``None`` disables notch filtering.  Example: ``50``
+        or ``[50, 100]`` for 50 Hz power-line interference and its harmonic.
     artifact_correction : {False, "lms", "orica", "gedai", "asr", "maxwell"}, default False
         Real-time artifact correction strategy applied sample-by-sample
         inside the acquisition loop.
@@ -1017,10 +1018,13 @@ class RTStream(ModalityMixin):
                     "`bandpass_freq` must be a (l_freq, h_freq) tuple with 0 < l_freq < h_freq."
                 )
         if notch_freq is not None:
-            _nf = notch_freq if isinstance(notch_freq, list) else [notch_freq]
-            if not all(isinstance(f, (int, float)) and f > 0 for f in _nf):
+            try:
+                notch_freq = [float(f) for f in np.atleast_1d(notch_freq)]
+            except (TypeError, ValueError):
+                notch_freq = []
+            if not notch_freq or not all(np.isfinite(f) and f > 0 for f in notch_freq):
                 raise ValueError(
-                    "`notch_freq` must be a positive float or list of positive floats."
+                    "`notch_freq` must be a positive float or a sequence of positive floats."
                 )
         if artifact_correction not in self._VALID_ARTIFACT_METHODS:
             raise ValueError(
@@ -1773,6 +1777,11 @@ class RTStream(ModalityMixin):
             overwrite=True,
         )
         self.raw_baseline = raw_baseline
+        # After a record_main on this connection the stream already filters; kept
+        # with this Raw, so a baseline set by hand later is filtered.
+        self._prefiltered_baseline = (
+            raw_baseline if getattr(self, "_filters_applied", False) else None
+        )
 
     def set_decoder(self, decoder: RTDecode) -> None:
         """Attach a fitted decoder for the ``"decode"`` modality.
@@ -2689,10 +2698,8 @@ class RTStream(ModalityMixin):
         if not getattr(self, "_filters_applied", False):
             if self.bandpass_freq is not None:
                 self.stream.filter(l_freq=self.bandpass_freq[0], h_freq=self.bandpass_freq[1])
-            if self.notch_freq is not None:
-                _freqs = self.notch_freq if isinstance(self.notch_freq, list) else [self.notch_freq]
-                for _f in _freqs:
-                    self.stream.notch_filter(freqs=_f)
+            for freq in self._notch_freqs():
+                self.stream.notch_filter(freqs=freq)
             self._filters_applied = True
 
         # Thread-safe queues between acquisition thread and UI
@@ -4292,23 +4299,49 @@ class RTStream(ModalityMixin):
             )
         return RiemannianPotatoDetector(**params).fit(windows)
 
+    def _notch_freqs(self) -> list:
+        """``notch_freq`` as a list of floats, however it was set."""
+        if self.notch_freq is None:
+            return []
+        return [float(f) for f in np.atleast_1d(self.notch_freq)]
+
     def _filtered_baseline(self) -> np.ndarray:
-        """Apply the session's causal band-pass and notch filters to the analysed channels."""
+        """The baseline on the analysed channels, filtered as the session's stream
+        filters its windows (band-pass, then each notch), so what is fitted on it
+        matches what it is applied to."""
         baseline = self._baseline_data()
+        if getattr(self, "_prefiltered_baseline", None) is self.raw_baseline:
+            return baseline
         sfreq = float(self.raw_baseline.info["sfreq"])
-        # Match the causal IIR settings used by StreamLSL.filter and notch_filter.
-        options = dict(
-            method="iir",
-            iir_params=dict(order=4, ftype="butter", output="sos"),
-            phase="forward",
-            verbose=False,
-        )
-        if self.bandpass_freq is not None:
-            baseline = mne.filter.filter_data(baseline, sfreq, *self.bandpass_freq, **options)
-        if self.notch_freq is not None:
-            freqs = self.notch_freq if isinstance(self.notch_freq, list) else [self.notch_freq]
-            for freq in freqs:
-                baseline = mne.filter.notch_filter(baseline, sfreq, freq, **options)
+        notch = self._notch_freqs()
+        if isinstance(getattr(self, "stream", None), ArrayStream):
+            # ArrayStream filters its whole array zero-phase.
+            if self.bandpass_freq is not None:
+                baseline = mne.filter.filter_data(
+                    baseline, sfreq, *self.bandpass_freq, verbose=False
+                )
+            if notch:
+                baseline = mne.filter.notch_filter(baseline, sfreq, notch, verbose=False)
+            return baseline
+        # As StreamLSL.filter and notch_filter design them (a notch is a band-stop
+        # of width f / 200 plus a 1 Hz transition), each started at the data's level.
+        bands = [tuple(self.bandpass_freq)] if self.bandpass_freq is not None else []
+        bands += [(f + f / 400 + 0.5, f - f / 400 - 0.5) for f in notch]
+        start = baseline[:, : max(1, int(0.1 * sfreq))].mean(axis=1)
+        for l_freq, h_freq in bands:
+            sos = mne.filter.create_filter(
+                None,
+                sfreq,
+                l_freq,
+                h_freq,
+                method="iir",
+                iir_params=dict(order=4, ftype="butter", output="sos"),
+                phase="forward",
+                verbose=False,
+            )["sos"]
+            zi = sosfilt_zi(sos)[:, np.newaxis, :] * start[np.newaxis, :, np.newaxis]
+            baseline, _ = sosfilt(sos, baseline, zi=zi, axis=-1)
+            start = baseline[:, : max(1, int(0.1 * sfreq))].mean(axis=1)
         return baseline
 
     def _blink_template_on_analysed(self, method: str) -> np.ndarray:

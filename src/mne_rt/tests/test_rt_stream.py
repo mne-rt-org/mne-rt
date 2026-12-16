@@ -22,6 +22,8 @@ pytestmark = pytest.mark.usefixtures("fast_clock")
         ((5, 140), None, (1,)),
         (None, 50.0, (50,)),
         ((5, 140), [50.0, 100.0], (1, 50, 100)),
+        (None, (50, 100), (50, 100)),
+        (None, np.array([50.0, 100.0]), (50, 100)),
     ],
 )
 def test_filtered_baseline(tmp_path, bandpass, notch, suppressed):
@@ -48,6 +50,52 @@ def test_filtered_baseline(tmp_path, bandpass, notch, suppressed):
         assert amplitudes[freq] == pytest.approx(expected, abs=0.05e-6)
 
 
+def _baseline_of(nf, signal, sfreq=500):
+    import mne
+
+    nf.raw_baseline = mne.io.RawArray(
+        np.atleast_2d(signal), mne.create_info(["Cz"], sfreq, "eeg"), verbose=False
+    )
+
+
+def test_filtered_baseline_starts_at_the_data_level(tmp_path):
+    """An electrode offset does not ring through the filters, as on the stream."""
+    sfreq = 500
+    t = np.arange(10 * sfreq) / sfreq
+    signal = 5e-3 + 1e-6 * np.sin(2 * np.pi * 10 * t)
+    nf = _make_rt_stream(tmp_path, notch_freq=50.0)
+    nf.notch_freq = 50.0  # set by hand after construction, as a float
+    _baseline_of(nf, signal)
+    filtered = nf._filtered_baseline()[0]
+    assert np.ptp(filtered - 5e-3) < 3e-6
+
+
+def test_filtered_baseline_is_not_filtered_twice(tmp_path):
+    """A baseline recorded through the stream's own filters is returned as is."""
+    nf = _make_rt_stream(tmp_path, bandpass_freq=(1.0, 40.0), notch_freq=50.0)
+    signal = np.random.default_rng(0).standard_normal(5000) * 1e-6
+    _baseline_of(nf, signal)
+    nf._prefiltered_baseline = nf.raw_baseline
+    np.testing.assert_array_equal(nf._filtered_baseline()[0], signal)
+    _baseline_of(nf, signal)  # one set by hand afterwards is filtered
+    assert not np.allclose(nf._filtered_baseline()[0], signal)
+
+
+def test_filtered_baseline_on_an_array_stream_is_zero_phase(tmp_path, monkeypatch):
+    """ArrayStream filters its array zero-phase, so the baseline is too."""
+    import mne
+
+    from mne_rt.rt_stream import ArrayStream
+
+    sfreq = 500
+    signal = np.random.default_rng(1).standard_normal(10 * sfreq) * 1e-6
+    nf = _make_rt_stream(tmp_path, notch_freq=(50, 100))
+    _baseline_of(nf, signal, sfreq)
+    monkeypatch.setattr(nf, "stream", object.__new__(ArrayStream), raising=False)
+    expected = mne.filter.notch_filter(signal[np.newaxis], sfreq, [50.0, 100.0], verbose=False)
+    np.testing.assert_allclose(nf._filtered_baseline(), expected)
+
+
 def test_valid_instantiation(subjects_dir):
     from mne_rt import RTStream as RTStream
 
@@ -69,6 +117,9 @@ def test_valid_instantiation(subjects_dir):
         {"session": ""},
         {"data_type": "fnirs"},
         {"artifact_correction": "invalid_method"},
+        {"notch_freq": -50},
+        {"notch_freq": [50, 0]},
+        {"notch_freq": []},
     ],
     ids=lambda o: next(iter(o)),
 )

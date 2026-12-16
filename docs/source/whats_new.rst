@@ -50,9 +50,10 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
-- Baseline calibration now applies the session's notch frequencies, including when
-  no band-pass is configured. This suppresses line noise in the baseline used for
-  artifact correction and bad-channel and bad-window detection.
+- The baseline that ASR, GEDAI, ORICA and the bad-channel and bad-window detectors are
+  fitted on is filtered exactly as the session's windows are: notch included, without a
+  start-up transient, and not twice when recorded after a session. ``notch_freq`` accepts
+  any sequence, such as a tuple or an array.
 - :meth:`~mne_rt.RTStream.fit_gedai` warns when multiband GEDAI is used with a session
   filter narrower than 4-30 Hz, where its calibration was not checked.
 - :func:`~mne_rt.tools.simulate_nf_session` with 128 or 256 channels puts alpha at the
