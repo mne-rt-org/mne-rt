@@ -13,6 +13,10 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- **Calibrating a decoder in the session.** :meth:`~mne_rt.RTStream.record_calibration`
+  cuts a cued run into labelled epochs and :meth:`~mne_rt.RTStream.fit_decoder` fits,
+  cross-validates and attaches a decoder; :func:`mne_rt.viz.check_decoder` shows the
+  result with buttons to start feedback or calibrate again.
 - **Bad channels and windows in a session.** :meth:`~mne_rt.RTStream.find_bad_channels`
   leaves channels found bad on the baseline out of the session, and ``record_main``'s
   ``track`` takes ``"bad_windows"`` (windows outside a Riemannian potato get no

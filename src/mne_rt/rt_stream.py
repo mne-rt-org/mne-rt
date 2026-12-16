@@ -235,6 +235,84 @@ def _session_timing(stream) -> tuple:
     return local_clock, time.sleep
 
 
+class _MarkerReader:
+    """Reads each marker of a marker stream once, in time order.
+
+    A stream's ``get_data`` returns its whole buffer every time; the high-water
+    mark (a timestamp, and how many markers at it were already read) is what
+    stops a marker being read twice. Equal timestamps are legitimate (a pushed
+    chunk, or the ``monotize`` flag), so they are told apart by count.
+    """
+
+    def __init__(self, stream: Any, ch: int, labels: dict) -> None:
+        self.stream = stream
+        self.ch = int(ch)
+        self.labels = dict(labels)
+        self.hwm = 0.0  # 0.0 also skips the buffer's zero-fill
+        self.hwm_n = 0
+        self.start_time: Optional[float] = None  # of the marker mark_start() returns
+        self._warned_failed = False
+        self._warned_overflow = False
+
+    def label(self, code: int) -> str:
+        """The condition a code stands for; an unlabelled code is its own label."""
+        return self.labels.get(code, str(code))
+
+    def mark_start(self) -> Optional[str]:
+        """Skip every marker already in the buffer; return the last one's label.
+
+        That label is the condition running as a run starts, so a paradigm that
+        announced the block before the run began is not treated as silent.
+        """
+        last = None
+        for ts, code in self.poll(check_overflow=False):
+            last, self.start_time = self.label(code), ts
+        return last
+
+    def poll(self, check_overflow: bool = True) -> list:
+        """The markers that arrived since the last call, as ``(timestamp, code)``."""
+        if self.stream is None:
+            return []
+        try:
+            # Before get_data, which resets the counter to zero.
+            n_new = int(getattr(self.stream, "n_new_samples", 0))
+            mdata, mts = self.stream.get_data()
+        except Exception:
+            # A raise here would end the caller's acquisition loop.
+            if not self._warned_failed:
+                self._warned_failed = True
+                logger.warning(
+                    "Reading the marker stream failed; continuing without markers.",
+                    exc_info=True,
+                )
+            return []
+        if check_overflow and n_new >= mts.size and mts.size and not self._warned_overflow:
+            self._warned_overflow = True
+            logger.warning(
+                "The marker buffer (%d) filled between polls, so markers were "
+                "overwritten before they could be read. Increase `bufsize` on "
+                "connect_marker_stream().",
+                mts.size,
+            )
+        mark, seen_at_mark = self.hwm, self.hwm_n
+        n_at_mark = 0
+        new = []
+        for i in range(mts.size):
+            ts = float(mts[i])
+            if ts <= 0.0 or ts < mark:  # preallocated, never written; or read
+                continue
+            if ts == mark:
+                n_at_mark += 1
+                if n_at_mark <= seen_at_mark:
+                    continue
+            new.append((ts, int(round(float(mdata[self.ch, i])))))
+            if ts > self.hwm:
+                self.hwm, self.hwm_n = ts, 1
+            elif ts == self.hwm:
+                self.hwm_n += 1
+        return new
+
+
 # Start of the name of the stream a mock player publishes; its annotations
 # stream is "<name>-annotations", with the same source_id.
 _MOCK_STREAM_NAME = "MNE-RT-mock"
@@ -1783,6 +1861,304 @@ class RTStream(ModalityMixin):
             raw_baseline if getattr(self, "_filters_applied", False) else None
         )
 
+    @verbose
+    def record_calibration(
+        self,
+        duration: float,
+        conditions: Optional[Sequence[str]] = None,
+        winsize: float = 1.0,
+        step: Optional[float] = None,
+        discard: float = 0.5,
+        verbose: Union[bool, str, None] = None,
+    ) -> mne.EpochsArray:
+        """Record a cued calibration run and cut it into labelled epochs.
+
+        While the paradigm sends its cues on the marker stream, ``duration``
+        seconds are recorded and cut into windows of ``winsize`` seconds, each
+        labelled with the condition running. A window is kept when one
+        condition runs throughout it, it starts at least ``discard`` seconds
+        after that condition's marker, and the condition is one of
+        ``conditions``. The epochs are filtered as the session's windows will
+        be, so a decoder fitted on them (:meth:`fit_decoder`) sees what it will
+        be applied to; artifact correction is not applied to them.
+
+        Parameters
+        ----------
+        duration : float
+            Length of the run in seconds.
+        conditions : sequence of str | None, default None
+            Conditions to keep, as labelled in the marker stream's ``marker_id``.
+            ``None`` keeps every condition that ``marker_id`` names, or every one
+            seen when it names none.
+        winsize : float, default 1.0
+            Epoch length in seconds: the ``winsize`` the session will use.
+        step : float | None, default None
+            Seconds between epoch starts; ``None`` is half of ``winsize``.
+        discard : float, default 0.5
+            Seconds after each marker during which no epoch starts, for the
+            participant to react to the cue.
+        verbose : bool | str | None, default None
+            Override the instance-level verbosity for this call.
+
+        Returns
+        -------
+        epochs : instance of mne.EpochsArray
+            One epoch per kept window, with ``event_id`` mapping each condition
+            to its code. Also stored as :attr:`calibration_epochs`.
+
+        Raises
+        ------
+        RuntimeError
+            If no marker stream is connected.
+
+        See Also
+        --------
+        fit_decoder, connect_marker_stream
+
+        Notes
+        -----
+        Each run is saved, with the markers as annotations, to
+        ``eeg/sub-<ID>_ses-<session>_task-calibration_run-<n>_eeg.fif``, ``n``
+        counting from 01, so calibrating again keeps the earlier runs.
+
+        Examples
+        --------
+        >>> nf.connect_marker_stream("cues", marker_id={"left": 1, "right": 2})  # doctest: +SKIP
+        >>> nf.record_calibration(120)  # doctest: +SKIP
+        >>> nf.fit_decoder()  # doctest: +SKIP
+        >>> nf.record_main(duration=300, modality="decode")  # doctest: +SKIP
+        """
+        if getattr(self, "marker_stream", None) is None:
+            raise RuntimeError(
+                "record_calibration() labels its epochs from the marker stream. Call "
+                "connect_marker_stream() (or connect_marker_array()) first."
+            )
+        if self.artifact_correction:
+            warn(
+                f"artifact_correction={self.artifact_correction!r} cleans the session's "
+                "windows but not the calibration epochs, so the decoder is fitted on "
+                "uncorrected data.",
+                stacklevel=_record_options._caller_level(),
+            )
+        if duration <= 0 or winsize <= 0 or discard < 0:
+            raise ValueError("`duration` and `winsize` must be positive and `discard` at least 0.")
+        step = winsize / 2 if step is None else step
+        if step <= 0:
+            raise ValueError(f"`step` must be positive, got {step}.")
+        if conditions is not None:
+            conditions = list(conditions)
+            # Unlabelled codes are their own label, so a number is a valid condition.
+            unknown = [c for c in conditions if c not in self.marker_id and not c.isdigit()]
+            if unknown:
+                raise ValueError(
+                    f"Conditions {unknown} are not in the marker stream's marker_id "
+                    f"({sorted(self.marker_id)})."
+                )
+        sfreq = float(self.rec_info["sfreq"])
+        # ceil, as record_main's windows: a decoder sees windows of its epochs' length.
+        n_win, n_step = int(np.ceil(winsize * sfreq)), max(1, int(round(step * sfreq)))
+        bufsize = getattr(self, "bufsize", None) or 2.0
+        chunk = min(1.0, bufsize / 2)
+
+        reader = _MarkerReader(self.marker_stream, self._marker_ch_idx, self._marker_labels)
+        start_condition = reader.mark_start()
+        logger.info("Recording calibration (%.0f s) …", duration)
+        _now, _wait = _session_timing(self.stream)
+        t_start = _now()
+        chunks, stamps, markers = [], [], []
+        last = None
+        while _now() < t_start + duration:
+            # Twice the wait, so a late wake-up leaves no gap.
+            data, ts = self._read_window(min(2 * chunk, bufsize))
+            if last is None and ts.size:
+                # The buffer holds data from before the call; keep what came after,
+                # measured on the stream's own clock.
+                last = float(ts[-1]) - (_now() - t_start)
+            new = ts > (last or 0.0)
+            if new.any():
+                chunks.append(data[:, new])
+                stamps.append(ts[new])
+                last = float(ts[new][-1])
+            markers += reader.poll()
+            _wait(chunk)
+        markers += reader.poll()
+        if not chunks:
+            raise RuntimeError(
+                f"The stream delivered no data in {duration} s of calibration; check that "
+                "it is still streaming."
+            )
+        data = np.concatenate(chunks, axis=1)
+        ts = np.concatenate(stamps)
+
+        self._ensure_dirs()
+        raw = RawArray(data, self._acquired_info(use_picks=False), verbose=False)
+        inside = [m for m in markers if ts[0] <= m[0] <= ts[-1]]
+        if inside:
+            raw.set_annotations(
+                mne.Annotations(
+                    [m[0] - ts[0] for m in inside], 0.0, [reader.label(m[1]) for m in inside]
+                )
+            )
+        stem = f"sub-{self.subject_id}_ses-{self.session}_task-calibration"
+        run = 1
+        while (self.subject_dir / "eeg" / f"{stem}_run-{run:02d}_eeg.fif").exists():
+            run += 1
+        raw.save(self.subject_dir / "eeg" / f"{stem}_run-{run:02d}_eeg.fif", verbose=False)
+        if not getattr(self, "_filters_applied", False):
+            data = self._filter_as_stream(data, sfreq)
+
+        # The condition and the time of its marker at each sample.
+        m_ts = np.array([m[0] for m in markers])
+        m_label = [reader.label(m[1]) for m in markers]
+        idx = np.searchsorted(m_ts, ts, side="right") - 1
+        if conditions is None:
+            seen = set(m_label) | ({start_condition} if start_condition else set())
+            conditions = list(self.marker_id) if self.marker_id else sorted(seen)
+        # A missed read loses a whole chunk; timestamps without dejittering vary by
+        # a few ms, which is not a gap.
+        gaps = np.flatnonzero(np.diff(ts) > max(0.05, 5 / sfreq))
+
+        X, y, starts, blocks = [], [], [], []
+        n_gap = n_mixed = 0
+        for s0 in range(0, ts.size - n_win + 1, n_step):
+            s1 = s0 + n_win - 1
+            if np.any((gaps >= s0) & (gaps < s1)):
+                n_gap += 1
+                continue
+            if idx[s0] != idx[s1]:
+                n_mixed += 1
+                continue
+            k = int(idx[s0])
+            label = m_label[k] if k >= 0 else start_condition
+            if label not in conditions:
+                continue
+            cue_time = m_ts[k] if k >= 0 else reader.start_time
+            if cue_time is not None and ts[s0] - cue_time < discard:
+                continue
+            X.append(data[:, s0 : s0 + n_win])
+            y.append(label)
+            starts.append(s0)
+            blocks.append(k)
+
+        counts = {c: y.count(c) for c in conditions}
+        logger.info(
+            "Calibration: %d epochs (%s); %d dropped across a marker, %d across a gap.",
+            len(y),
+            ", ".join(f"{c} {n}" for c, n in counts.items()),
+            n_mixed,
+            n_gap,
+        )
+        missing = [c for c, n in counts.items() if n == 0]
+        if missing:
+            warn(f"No calibration epochs for {missing}: check the cues and `conditions`.")
+        if not y:
+            raise RuntimeError(
+                "No calibration epochs: no window ran one listed condition for "
+                f"{winsize} s. Check the marker stream and `conditions`."
+            )
+        # Unlabelled codes are their own label.
+        codes = {c: int(self.marker_id[c]) if c in self.marker_id else int(c) for c in conditions}
+        events = np.array([[s0, 0, codes[label]] for s0, label in zip(starts, y)], dtype=int)
+        epochs = mne.EpochsArray(
+            np.stack(X),
+            self._acquired_info(use_picks=False),
+            events=events,
+            event_id={c: codes[c] for c in conditions if counts[c]},
+            verbose=False,
+        )
+        self.calibration_epochs = epochs
+        # The cue each epoch follows, so cross-validation keeps overlapping
+        # epochs of one block in the same fold.
+        self._calibration_blocks = (epochs, np.array(blocks))
+        return epochs
+
+    @verbose
+    def fit_decoder(
+        self,
+        decoder: Optional[RTDecode] = None,
+        epochs: Optional[mne.BaseEpochs] = None,
+        picks: Any = None,
+        cv: int = 5,
+        verbose: Union[bool, str, None] = None,
+    ) -> RTDecode:
+        """Fit a decoder on calibration epochs and attach it for the ``"decode"`` modality.
+
+        Parameters
+        ----------
+        decoder : instance of RTDecode | None, default None
+            The decoder to fit; ``None`` is ``RTDecode()`` (CSP and logistic
+            regression).
+        epochs : instance of mne.Epochs | None, default None
+            Labelled epochs; ``None`` uses :attr:`calibration_epochs` from
+            :meth:`record_calibration`.
+        picks : str | list of str | None, default None
+            Channels to fit on: the ``picks`` that :meth:`record_main` will use.
+        cv : int, default 5
+            Folds for the cross-validated accuracy, logged and stored in
+            :attr:`decoder_cv`; 0 skips it. Epochs from one cue's block stay in
+            one fold, as they overlap.
+        verbose : bool | str | None, default None
+            Override the instance-level verbosity for this call.
+
+        Returns
+        -------
+        decoder : instance of RTDecode
+            The fitted decoder, now attached (see :meth:`set_decoder`).
+
+        See Also
+        --------
+        record_calibration, mne_rt.viz.check_decoder
+        """
+        from sklearn.base import clone
+        from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold, cross_val_score
+
+        epochs = getattr(self, "calibration_epochs", None) if epochs is None else epochs
+        if epochs is None:
+            raise RuntimeError("No calibration epochs: call record_calibration() first.")
+        recorded, blocks = getattr(self, "_calibration_blocks", (None, None))
+        groups = blocks if recorded is epochs else None
+        if picks is not None:
+            epochs = epochs.copy().pick(picks)
+        codes = {v: k for k, v in epochs.event_id.items()}
+        y = np.array([codes[c] for c in epochs.events[:, 2]])
+        classes, counts = np.unique(y, return_counts=True)
+        if classes.size < 2:
+            raise ValueError(
+                f"A decoder needs at least two conditions; the epochs hold only {list(classes)}."
+            )
+        X = epochs.get_data(copy=False)
+        decoder = RTDecode() if decoder is None else decoder
+        self.decoder_cv = None
+        if groups is not None:
+            # Blocks per condition: overlapping epochs of one block share a fold.
+            n_folds = min(cv, min(len(set(groups[y == c])) for c in classes))
+            folds = StratifiedGroupKFold(max(n_folds, 2))
+        else:
+            # In time order: neighbouring epochs mostly share a fold.
+            n_folds = min(cv, int(counts.min()))
+            folds = StratifiedKFold(max(n_folds, 2))
+        if cv and n_folds >= 2:
+            scores = cross_val_score(clone(decoder.pipeline), X, y, cv=folds, groups=groups)
+            self.decoder_cv = {
+                "accuracy": float(scores.mean()),
+                "std": float(scores.std()),
+                "chance": float(counts.max() / counts.sum()),
+                "n_epochs": dict(zip(classes.tolist(), counts.tolist())),
+            }
+            logger.info(
+                "Decoder: %.0f %% ± %.0f %% cross-validated accuracy (%d folds; chance %.0f %%).",
+                100 * scores.mean(),
+                100 * scores.std(),
+                n_folds,
+                100 * self.decoder_cv["chance"],
+            )
+        elif cv:
+            warn(f"Too few epochs per condition ({dict(zip(classes, counts))}) to cross-validate.")
+        decoder.fit(X, y, verbose=False)
+        decoder.n_times_ = epochs.times.size
+        self.set_decoder(decoder)
+        return decoder
+
     def set_decoder(self, decoder: RTDecode) -> None:
         """Attach a fitted decoder for the ``"decode"`` modality.
 
@@ -2375,28 +2751,12 @@ class RTStream(ModalityMixin):
 
         # Snapshot the marker high-water mark here, before the slow setup below,
         # not when the thread starts: markers arriving during setup are this run's.
-        _marker_start_hwm = 0.0
-        _marker_start_n = 0  # markers at that timestamp, so the first poll skips them
-        _marker_start_condition: Optional[str] = None
-        if getattr(self, "marker_stream", None) is not None:
-            try:
-                _m_data, _m_ts = self.marker_stream.get_data()
-                _m_labels = getattr(self, "_marker_labels", {}) or {}
-                _m_ch = int(getattr(self, "_marker_ch_idx", 0))
-                for _i in range(_m_ts.size):
-                    _t_m = float(_m_ts[_i])
-                    if _t_m <= 0.0:
-                        continue
-                    if _t_m >= _marker_start_hwm:
-                        _marker_start_n = _marker_start_n + 1 if _t_m == _marker_start_hwm else 1
-                        _marker_start_hwm = _t_m
-                        _code = int(round(float(_m_data[_m_ch, _i])))
-                        # Carried forward as the starting condition, so a
-                        # paradigm that announced the block before the run began
-                        # is not treated as having said nothing.
-                        _marker_start_condition = _m_labels.get(_code, str(_code))
-            except Exception:
-                logger.warning("Could not read the marker stream at startup.", exc_info=True)
+        _marker_reader = _MarkerReader(
+            getattr(self, "marker_stream", None),
+            getattr(self, "_marker_ch_idx", 0),
+            getattr(self, "_marker_labels", {}) or {},
+        )
+        _marker_start_condition = _marker_reader.mark_start()
 
         self.executor = ThreadPoolExecutor(max_workers=len(mods))
         self.mod_params_dict = {
@@ -2782,16 +3142,13 @@ class RTStream(ModalityMixin):
 
         # Marker state. `_marker_latch` is kept running: a window with a NaN onset
         # has no interval to search, so recomputing would un-latch it.
-        _marker_stream = getattr(self, "marker_stream", None)
-        _marker_labels = dict(getattr(self, "_marker_labels", {}) or {})
-        _marker_ch = int(getattr(self, "_marker_ch_idx", 0))
+        _marker_stream = _marker_reader.stream
+        _marker_labels = _marker_reader.labels
         _markers: list[tuple[float, int]] = []  # (lsl timestamp, code)
         # Condition established before the run started, used for windows that
         # precede the first marker of this run.
         _marker_latch: list[Optional[str]] = [_marker_start_condition]
-        _marker_hwm = [0.0]  # timestamp high-water mark; 0.0 also skips zero-fill
-        _marker_hwm_n = [0]  # samples already consumed *at* the mark
-        _marker_warned = [False, False, False]  # poll failed, overflow, >1 per window
+        _marker_warned = [False]  # more than one marker in a window
         _n_counted = [0]  # markers in `_markers` already counted, each in one window
         _n_gated = [0]
         _win_conditions: list[Optional[str]] = []
@@ -2802,64 +3159,10 @@ class RTStream(ModalityMixin):
         _bad_found: dict = {}  # channel -> the window it was found bad in
 
         def _poll_markers() -> None:
-            """Drain new markers into `_markers` and advance the latch.
-
-            Idempotent, so it is safe to call as often as convenient: a stream's
-            ``get_data`` returns the *whole* buffer every time, and the
-            high-water mark is what stops a marker being consumed twice.
-            """
-            if _marker_stream is None:
-                return
-            try:
-                # Before get_data, which resets the counter to zero.
-                n_new = int(getattr(_marker_stream, "n_new_samples", 0))
-                mdata, mts = _marker_stream.get_data()
-            except Exception:
-                # A raise here would skip done_event.set() at the end of the
-                # loop body and hang the Qt event loop forever.
-                if not _marker_warned[0]:
-                    _marker_warned[0] = True
-                    logger.warning(
-                        "Reading the marker stream failed; continuing without markers.",
-                        exc_info=True,
-                    )
-                return
-            if n_new >= mts.size and mts.size and not _marker_warned[1]:
-                _marker_warned[1] = True
-                logger.warning(
-                    "The marker buffer (%d) filled between polls, so markers were "
-                    "overwritten before they could be read. Increase `bufsize` on "
-                    "connect_marker_stream().",
-                    mts.size,
-                )
-            mark, seen_at_mark = _marker_hwm[0], _marker_hwm_n[0]
-            n_at_mark = 0
-            for i in range(mts.size):
-                ts = float(mts[i])
-                if ts <= 0.0:  # preallocated, never written
-                    continue
-                if ts < mark:
-                    continue
-                if ts == mark:
-                    # Equal timestamps are legitimate (a pushed chunk, or the
-                    # `monotize` flag), so dedupe by count rather than by value.
-                    n_at_mark += 1
-                    if n_at_mark <= seen_at_mark:
-                        continue
-                code = int(round(float(mdata[_marker_ch, i])))
+            """Drain new markers into `_markers` and advance the latch."""
+            for ts, code in _marker_reader.poll():
                 _markers.append((ts, code))
-                _marker_latch[0] = _marker_labels.get(code, str(code))
-                if ts > _marker_hwm[0]:
-                    _marker_hwm[0] = ts
-                    _marker_hwm_n[0] = 1
-                elif ts == _marker_hwm[0]:
-                    _marker_hwm_n[0] += 1
-
-        # Seeded with the mark taken before setup, not drained: a marker arriving
-        # during setup belongs to this run.
-        _marker_hwm[0] = float(_marker_start_hwm)
-        _marker_hwm_n[0] = _marker_start_n
-        _marker_latch[0] = _marker_start_condition
+                _marker_latch[0] = _marker_reader.label(code)
 
         _win_onsets: list[float] = []  # absolute, LSL clock
         _win_durations: list[float] = []
@@ -3186,8 +3489,8 @@ class RTStream(ModalityMixin):
                             _n_in_span += _markers[_n_counted[0]][0] >= _onset
                             _n_counted[0] += 1
                             _n_win_markers += 1
-                    if _n_in_span > 1 and not _marker_warned[2]:
-                        _marker_warned[2] = True
+                    if _n_in_span > 1 and not _marker_warned[0]:
+                        _marker_warned[0] = True
                         logger.warning(
                             "%d markers arrived within one analysis window. The trial "
                             "rate is outrunning the neurofeedback cadence, so only the "
@@ -4344,7 +4647,12 @@ class RTStream(ModalityMixin):
         baseline = self._baseline_data()
         if getattr(self, "_prefiltered_baseline", None) is self.raw_baseline:
             return baseline
-        sfreq = float(self.raw_baseline.info["sfreq"])
+        return self._filter_as_stream(baseline, float(self.raw_baseline.info["sfreq"]))
+
+    def _filter_as_stream(self, data: np.ndarray, sfreq: float) -> np.ndarray:
+        """``data`` (channels, times) recorded before the session, filtered as the
+        session's stream will filter its windows."""
+        baseline = data
         notch = self._notch_freqs()
         if isinstance(getattr(self, "stream", None), ArrayStream):
             # ArrayStream filters its whole array zero-phase.
