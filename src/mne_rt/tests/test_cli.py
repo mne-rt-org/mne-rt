@@ -434,3 +434,90 @@ def test_demo_simulates_a_recording_after_a_pip_install(parser, monkeypatch, tmp
         cli._cmd_demo(parser.parse_args(["demo", "--no-save"]))
     raw = mne.io.read_raw_fif(played["fname"], verbose=False)
     assert len(raw.ch_names) == 64 and raw.get_montage() is not None
+
+
+_RUN = ["run", "--subject", "s", "--subjects-dir", "/tmp", "--duration", "1"]
+
+
+@pytest.mark.parametrize(
+    "extra, message",
+    [
+        (["--mock-markers"], "needs --mock"),
+        (["--gate", "left"], "need --marker-stream"),
+        (["--modality", "decode"], "add --calibrate"),
+        (["--marker-stream", "cues", "--calibrate", "30"], "needs --modality decode"),
+        (["--marker-stream", "cues", "--marker-id", "left"], "NAME=CODE"),
+        (["--marker-stream", "cues", "--gate", "left"], "needs --marker-id"),
+        (["--modality", "decode", "--marker-stream", "cues", "--calibrate", "0"], "positive"),
+        (["--modality", "decode", "--calibrate", "0"], "need --marker-stream"),
+    ],
+)
+def test_run_refuses_inconsistent_marker_options(capsys, extra, message):
+    from mne_rt import cli
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main(_RUN + extra)
+    assert exc.value.code == 1
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("choice, runs", [("feedback", True), ("cancel", False)])
+def test_run_calibrates_checks_then_decodes(monkeypatch, tmp_path, choice, runs):
+    import mne_rt.viz
+    from mne_rt import RTStream, cli
+
+    calls = []
+    monkeypatch.setattr(RTStream, "connect_to_lsl", lambda self, **kw: calls.append("connect"))
+    monkeypatch.setattr(
+        RTStream,
+        "connect_marker_stream",
+        lambda self, **kw: calls.append(("markers", kw["stream_name"], kw["marker_id"])),
+    )
+    monkeypatch.setattr(
+        RTStream, "record_calibration", lambda self, d, **kw: calls.append(("calibrate", d))
+    )
+    monkeypatch.setattr(RTStream, "fit_decoder", lambda self, **kw: calls.append("fit"))
+    monkeypatch.setattr(RTStream, "_disconnect", lambda self, **kw: calls.append("disconnect"))
+    monkeypatch.setattr(
+        RTStream,
+        "record_main",
+        lambda self, **kw: calls.append(("main", kw["modality"], kw["gate_conditions"])),
+    )
+    answers = iter(["again", choice])
+    monkeypatch.setattr(mne_rt.viz, "check_decoder", lambda nf: next(answers))
+
+    cli.main(
+        ["run", "--subject", "s", "--subjects-dir", str(tmp_path), "--duration", "5"]
+        + ["--modality", "decode", "--marker-stream", "cues", "--marker-id", "left=1", "right=2"]
+        + ["--calibrate", "30", "--gate", "left", "right"]
+    )
+    assert calls[:2] == ["connect", ("markers", "cues", {"left": 1, "right": 2})]
+    assert calls.count(("calibrate", 30.0)) == 2  # "Calibrate again" once
+    ran = ("main", ["decode"], ["left", "right"]) in calls
+    assert ran == runs
+    if not runs:
+        assert "disconnect" in calls
+
+
+def test_run_exits_cleanly_when_calibration_gives_nothing_to_fit(monkeypatch, tmp_path, capsys):
+    from mne_rt import RTStream, cli
+
+    calls = []
+    monkeypatch.setattr(RTStream, "connect_to_lsl", lambda self, **kw: calls.append(kw))
+    monkeypatch.setattr(RTStream, "connect_marker_stream", lambda self, **kw: None)
+
+    def no_epochs(self, d, **kw):
+        raise RuntimeError("No calibration epochs")
+
+    monkeypatch.setattr(RTStream, "record_calibration", no_epochs)
+    monkeypatch.setattr(RTStream, "_disconnect", lambda self, **kw: calls.append("disconnect"))
+    with pytest.raises(SystemExit) as exc:
+        cli.main(
+            ["run", "--subject", "s", "--subjects-dir", str(tmp_path), "--duration", "5"]
+            + ["--modality", "decode", "--marker-stream", "cues", "--calibrate", "30"]
+            + ["--no-check"]
+        )
+    assert exc.value.code == 1
+    assert "calibration failed" in capsys.readouterr().err
+    assert "disconnect" in calls
+    assert calls[0]["processing_flags"] == "all"  # the marker stream's clock too

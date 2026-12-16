@@ -725,7 +725,77 @@ def _add_run_parser(sub):
             "1.0 = no smoothing; 0.1 = heavy smoothing."
         ),
     )
+    markers = p.add_mutually_exclusive_group()
+    markers.add_argument(
+        "--marker-stream",
+        metavar="NAME",
+        help="LSL stream carrying the paradigm's numeric markers, which label the windows.",
+    )
+    markers.add_argument(
+        "--mock-markers",
+        action="store_true",
+        help="Use the replayed recording's annotations as the markers (requires --mock).",
+    )
+    p.add_argument(
+        "--marker-id",
+        nargs="+",
+        metavar="NAME=CODE",
+        help="Conditions of the marker stream as NAME=CODE pairs, e.g. --marker-id left=1 right=2.",
+    )
+    p.add_argument(
+        "--gate",
+        nargs="+",
+        metavar="CONDITION",
+        help="Give feedback only during these conditions (needs markers).",
+    )
+    p.add_argument(
+        "--calibrate",
+        type=float,
+        metavar="SEC",
+        help=(
+            "Record SEC seconds of cued calibration, fit a decoder on it and check it "
+            "before the session (for --modality decode; needs markers)."
+        ),
+    )
+    p.add_argument(
+        "--no-check",
+        action="store_true",
+        help="With --calibrate, start the session without the decoder check window.",
+    )
     return p
+
+
+def _pairs(values, option: str) -> dict:
+    """``["left=1", "right=2"]`` as ``{"left": 1, "right": 2}``."""
+    out = {}
+    for pair in values or []:
+        name, sep, code = pair.partition("=")
+        if not sep or not name.strip() or not code.strip().lstrip("-").isdigit():
+            raise ValueError(f"{option} takes NAME=CODE pairs, got {pair!r}.")
+        out[name.strip()] = int(code)
+    return out
+
+
+def _calibrate(nf, args):
+    """Calibrate and check the decoder.
+
+    True to start the session, False when the operator cancels, None when the
+    calibration gave nothing to fit (logged).
+    """
+    while True:
+        try:
+            nf.record_calibration(args.calibrate, winsize=args.winsize, verbose=args.verbose)
+            nf.fit_decoder(verbose=args.verbose)
+        except (RuntimeError, ValueError) as exc:
+            _say.error(f"ERROR: calibration failed: {exc}")
+            return None
+        if args.no_check:
+            return True
+        from mne_rt.viz import check_decoder
+
+        choice = check_decoder(nf)
+        if choice != "again":
+            return choice == "feedback"
 
 
 def _add_common_session_args(p: argparse.ArgumentParser) -> None:
@@ -1377,6 +1447,40 @@ def _cmd_run(args) -> None:
         )
         sys.exit(1)
 
+    decodes = any(m.split("@")[0] == "decode" for m in args.modality)
+    has_markers = bool(args.marker_stream or args.mock_markers)
+    problem = None
+    if args.mock_markers and not args.mock:
+        problem = "--mock-markers needs --mock."
+    elif (args.gate or args.calibrate is not None) and not has_markers:
+        problem = "--gate and --calibrate need --marker-stream or --mock-markers."
+    elif args.calibrate is not None and args.calibrate <= 0:
+        problem = f"--calibrate takes a positive number of seconds, got {args.calibrate}."
+    elif (
+        args.gate
+        and args.marker_stream
+        and not args.marker_id
+        and not all(c.isdigit() for c in args.gate)
+    ):
+        # Without --marker-id the conditions are the codes, so a name never matches.
+        problem = "--gate with condition names needs --marker-id NAME=CODE."
+    elif args.calibrate is not None and not decodes:
+        problem = "--calibrate fits a decoder, so it needs --modality decode."
+    elif decodes and args.calibrate is None:
+        problem = "--modality decode needs a decoder: add --calibrate SECONDS."
+    try:
+        marker_id = _pairs(args.marker_id, "--marker-id") or None
+    except ValueError as exc:
+        problem = str(exc)
+    if problem:
+        _say.error(f"ERROR: {problem}")
+        sys.exit(1)
+    if args.calibrate is not None and not args.no_check:
+        from mne_rt.viz import require_qt
+
+        # Before recording, not after: the check window comes at the end.
+        require_qt("The decoder check window (or pass --no-check)")
+
     artifact_correction = args.artifact_correction or False
     _check_flat_surf(args.surf, getattr(args, "subjects_fs_dir", None), args.brain)
 
@@ -1394,8 +1498,24 @@ def _cmd_run(args) -> None:
         mock_lsl=args.mock,
         fname=getattr(args, "fname", None),
         **_stream_kwargs(args),
+        # A marker stream may come from another machine: both need clocksync.
+        **({"processing_flags": "all"} if args.marker_stream and not args.mock else {}),
         verbose=args.verbose,
     )
+    if args.mock_markers:
+        nf.connect_mock_markers(verbose=args.verbose)
+    elif args.marker_stream:
+        nf.connect_marker_stream(
+            stream_name=args.marker_stream, marker_id=marker_id, verbose=args.verbose
+        )
+    if args.calibrate is not None:
+        go = _calibrate(nf, args)
+        if not go:
+            nf._disconnect()  # the mock player and the marker stream too
+            if go is None:
+                sys.exit(1)
+            _say.info("Calibration cancelled; no session was run.")
+            return
 
     if artifact_correction == "gedai":
         _say.info("Fitting GEDAI denoiser from baseline ...")
@@ -1542,6 +1662,7 @@ def _cmd_run(args) -> None:
             viewer_options={"brain": {"surf": args.surf}},
             outputs=[s for s in (osc_sender, lsl_sender) if s is not None],
             protocol=protocol,
+            gate_conditions=args.gate,
             verbose=args.verbose,
         )
     finally:
