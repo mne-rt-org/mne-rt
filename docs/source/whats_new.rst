@@ -13,6 +13,9 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.connect_mock_markers` uses a replayed recording's annotations
+  as the session's markers (bad spans left out), so windows are labelled and calibration
+  epochs cut by them.
 - **Calibrating a decoder in the session.** :meth:`~mne_rt.RTStream.record_calibration`
   cuts a cued run into labelled epochs and :meth:`~mne_rt.RTStream.fit_decoder` fits,
   cross-validates and attaches a decoder; :func:`mne_rt.viz.check_decoder` shows the
