@@ -194,6 +194,9 @@ Documentation
 - A new front page: short, with a card per area over a loop of its viewer, and
   logos that suit both light and dark mode. On hover, a card's loop comes into view
   and zooms in, with a one-line summary over it.
+- The tutorials' and examples' cards: short titles, one picture each drawn in the
+  site's colours for light and dark mode (``docs/make_thumbnails.py``), and the
+  front page's zoom and one-line summary on hover.
 - :doc:`get_started`: from installing MNE-RT to a first session and its saved
   results, in five steps, linked from the front page. ``mne-rt demo`` now runs
   after a pip install too, on a simulated recording.

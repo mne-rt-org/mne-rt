@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import re
 import sys
 import warnings
 from unittest.mock import MagicMock
@@ -258,5 +259,52 @@ def _redirect_moved_pages(app, exception):
             )
 
 
+# One line per gallery card, shown over its picture on hover; sphinx-gallery
+# would show the page's whole first paragraph.
+_card_hints = {
+    '10_overview': 'How a stream becomes feedback, one window at a time.',
+    '20_first_session': 'A neurofeedback session in five steps, on a simulated recording.',
+    '30_after_the_session': 'The saved files, the report, and studies over several sessions.',
+    '10_band_power': 'The power of a frequency band, the most common feedback signal.',
+    '20_spectral_peak': 'Where the power sits in a band: the dominant frequency.',
+    '30_time_domain': "The signal's shape over time: regularity, slow drifts and phase.",
+    '40_microstates': 'EEG as a sequence of a few scalp maps.',
+    '50_connectivity': 'How channels relate, rather than how strong each one is.',
+    '60_source_space': 'Feedback from brain regions rather than scalp channels.',
+    '10_rewarding_a_level': 'Five ways to decide whether a window earned its reward.',
+    '20_adaptive_difficulty': 'Keeping the task hard enough, but not too hard.',
+    '30_schedules_and_controls': 'Two bands at once, rewards on a schedule, and sham.',
+    '10_bad_channels_and_windows': 'Finding channels and windows too disturbed to trust.',
+    '20_eye_blinks': 'Removing blinks as they happen, with LMS or ORICA.',
+    '30_bursts_asr': 'Movement, electrode pops and muscle bursts, removed with ASR.',
+    '10_fit_and_validate': 'Training a decoder and checking it before a session.',
+    '20_decoding_live': "A decoder's probability as the feedback, window by window.",
+    'ex_alpha_laterality_nf': 'Feedback on the balance of alpha between the hemispheres.',
+    'ex_complete_nf_session': 'A whole session, from baseline to the saved report.',
+    'ex_motor_imagery_nf': "Feedback on the mu rhythm's drop during imagined movement.",
+    'ex_artifact_comparison': 'Four correction methods side by side on one live stream.',
+    'ex_bad_channel_detection': 'Flagging dead, noisy and poorly coupled channels as data arrive.',
+    'ex_maxwell_realtime': 'MEG cleaned of outside interference, chunk by chunk.',
+    'ex_erp_plots': 'Evoked responses built up trial by trial.',
+    'ex_motor_imagery_decode': 'Imagined left and right hand movement, classified live.',
+    'ex_sensor_connectivity': 'Coherence against imaginary coherence when one source reaches two channels.',
+}
+_card_re = re.compile(
+    r'tooltip="[^"]*">(\n\n\.\. only:: html\n\n  \.\. image:: \S*/sphx_glr_(\w+?)_thumb\.png)'
+)
+
+
+def _short_card_hints(app, docname, source):
+    if not docname.startswith(('auto_tutorials/', 'auto_examples/')) or not docname.endswith('index'):
+        return
+
+    def hint(match):
+        text = _card_hints.get(match.group(2))
+        return f'tooltip="{text}">{match.group(1)}' if text else match.group(0)
+
+    source[0] = _card_re.sub(hint, source[0])
+
+
 def setup(app):
+    app.connect('source-read', _short_card_hints)
     app.connect('build-finished', _redirect_moved_pages)

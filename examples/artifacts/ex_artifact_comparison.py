@@ -1,6 +1,6 @@
 """
-Real-time artifact correction comparison
-=========================================
+Comparing artifact correction
+=============================
 
 This example generates a realistic EEG recording with
 :func:`~mne_rt.tools.simulate_nf_session`, injects it into a local LSL stream

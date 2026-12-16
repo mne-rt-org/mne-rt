@@ -1,6 +1,6 @@
 """
-Real-time Maxwell filtering (SSS) with LSL streaming
-=====================================================
+Maxwell filtering for MEG
+=========================
 
 Signal Space Separation (SSS) is the gold-standard preprocessing step for
 MEG data, suppressing external interference while preserving brain signals.

@@ -1,6 +1,6 @@
 """
-Alpha laterality neurofeedback with real-time adaptive protocol
-================================================================
+Alpha laterality neurofeedback
+==============================
 
 Frontal alpha asymmetry is a well-established biomarker in clinical
 neuroscience, particularly in depression and attention research.

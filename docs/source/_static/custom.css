@@ -639,8 +639,9 @@ section.home-section > h2 {
   .home-grid { grid-template-columns: 1fr; }
 }
 
-/* The examples gallery: each card is its example's figure, with the title
-   under it, in the front page's card style. */
+/* The tutorials and examples galleries: each card is its page's picture with
+   the title under it; on hover the picture zooms in and a one-line summary
+   (conf.py's _card_hints) rises over it, as on the front page. */
 .sphx-glr-thumbnails {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 18px;
@@ -654,13 +655,14 @@ section.home-section > h2 {
   border-radius: 10px;
   background: var(--pst-color-surface);
   box-shadow: none;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 250ms ease, box-shadow 250ms ease;
 }
-.sphx-glr-thumbcontainer:hover {
+.sphx-glr-thumbcontainer:hover,
+.sphx-glr-thumbcontainer:focus-within {
   border-color: var(--pst-color-border);
   border-top-color: var(--home-c2);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  transform: translateY(-3px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
 }
 .sphx-glr-thumbcontainer img {
   display: block;
@@ -668,23 +670,79 @@ section.home-section > h2 {
   max-width: none;
   height: 150px;
   max-height: none;
-  object-fit: cover;
-  background: #fff;
+  padding: 10px 12px;
+  object-fit: contain;
+  background: var(--pst-color-background);
+  clip-path: inset(0);
+  transition: transform 1200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* The pictures are drawn for both themes (docs/make_thumbnails.py), so the
+   theme's light box behind dark-mode images is not needed. */
+html[data-theme="dark"] .bd-content .sphx-glr-thumbcontainer img {
+  background: var(--pst-color-background);
+  filter: none;
+  border-radius: 0;
+}
+.sphx-glr-thumbcontainer:hover img,
+.sphx-glr-thumbcontainer:focus-within img {
+  transform: scale(1.08);
 }
 .sphx-glr-thumbcontainer .sphx-glr-thumbnail-title {
+  position: relative;
+  z-index: 1;
   width: 100%;
   padding: 10px 12px 12px;
   border-top: 1px solid var(--pst-color-border);
-  font-size: 0.9rem;
+  background: var(--pst-color-surface);
+  font-size: 0.92rem;
+  font-weight: 600;
   line-height: 1.35;
   text-align: left;
 }
-/* The tooltip's blur would hide the figure on hover. */
+/* sphinx-gallery's link covers the whole card: keep it above the title and
+   the summary, so every part of the card opens the page. */
+.sphx-glr-thumbcontainer a.internal { z-index: 3; }
+/* sphinx-gallery blurs the picture and writes the tooltip over all of it;
+   here the summary sits at the picture's foot, over a gradient. */
 .sphx-glr-thumbcontainer[tooltip]::before,
 .sphx-glr-thumbcontainer[tooltip]:hover::before {
   opacity: 0;
 }
+.sphx-glr-thumbcontainer[tooltip]::after,
+.sphx-glr-thumbcontainer[tooltip]:hover::after {
+  content: attr(tooltip);
+  position: absolute;
+  top: 150px; /* the picture's foot */
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-height: none;
+  margin-top: 0;
+  padding: 2rem 12px 10px;
+  transform: translateY(-100%) translateY(6px);
+  border-radius: 0;
+  background: linear-gradient(to top, rgba(10, 12, 20, 0.85), rgba(10, 12, 20, 0));
+  color: #fff;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 300ms ease, transform 300ms ease;
+}
+.sphx-glr-thumbcontainer[tooltip]:hover::after,
+.sphx-glr-thumbcontainer[tooltip]:focus-within::after {
+  opacity: 1;
+  transform: translateY(-100%);
+}
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .sphx-glr-thumbcontainer[tooltip]::after { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .sphx-glr-thumbcontainer { transition: none; }
-  .sphx-glr-thumbcontainer:hover { transform: none; }
+  .sphx-glr-thumbcontainer,
+  .sphx-glr-thumbcontainer img { transition: none; }
+  .sphx-glr-thumbcontainer:hover,
+  .sphx-glr-thumbcontainer:hover img { transform: none; }
 }
