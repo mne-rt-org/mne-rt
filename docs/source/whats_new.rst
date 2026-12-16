@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.PSDPlot` shows each window's power spectrum over the baseline's, averaged
+  and for each channel clicked on a scalp map, with the range, band and smoothing set live and each peak read out (``viewers=[..., "psd"]``, ``mne-rt run --psd``).
 - ``record_main(estimate_delays=True)`` measures each window's end-to-end latency in
   :attr:`~mne_rt.RTStream.latencies`, and ``benchmarks/latency.py`` measures the whole
   loop; see :ref:`latency`.

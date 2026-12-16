@@ -13,12 +13,13 @@ from types import SimpleNamespace
 from typing import Any
 from warnings import warn
 
-VIEWERS = ("nf", "raw", "topo", "brain", "connectivity")
+VIEWERS = ("nf", "raw", "topo", "psd", "brain", "connectivity")
 DEFAULT_VIEWERS = ("nf", "raw")
 VIEWER_OPTIONS = {
     "nf": {"time_window": 30.0, "smoothing": 0.3},
     "raw": {},
     "topo": {"bands": None, "smoothing": 1.0},
+    "psd": {"fmin": 1.0, "fmax": 45.0, "band": None, "log": True, "smoothing": 0.5},
     "brain": {"surf": "inflated", "mode": "power", "freq_range": (8.0, 13.0), "smoothing": 0.3},
     "connectivity": {},
 }
@@ -163,6 +164,18 @@ def resolve(
     for old, (name, key) in _VIEWER_PARAMS.items():
         if old in deprecated:
             options[name][key] = deprecated[old]
+    psd = options["psd"]
+    if not 0.0 <= psd["fmin"] < psd["fmax"]:
+        raise ValueError(
+            'viewer_options["psd"]: fmin must be at least 0 and below fmax, got '
+            f"{psd['fmin']} and {psd['fmax']}."
+        )
+    if psd["band"] is not None and not (len(psd["band"]) == 2 and psd["band"][0] < psd["band"][1]):
+        raise ValueError(f'viewer_options["psd"]: band must be (f_low, f_high), got {psd["band"]}.')
+    if not 0.0 < psd["smoothing"] <= 1.0:
+        raise ValueError(
+            f'viewer_options["psd"]: smoothing must be in (0, 1], got {psd["smoothing"]}.'
+        )
 
     # Normalisation
     if isinstance(normalize, dict):

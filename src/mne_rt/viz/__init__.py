@@ -16,6 +16,9 @@ EvokedBrainPlot
     an inverse operator; the time of the epoch on a slider.
 TopomapPlot
     Real-time scalp topomap showing per-band power distribution (matplotlib).
+PSDPlot
+    Live power spectrum of each window, over the baseline's, the feedback band
+    shaded and its peak frequency read out (Qt + pyqtgraph).
 TopoPlot
     Live-updating scalp-layout ERP display — one mini-plot per electrode.
 TFRPlot
@@ -51,6 +54,7 @@ _VIEWERS = {
     "EpochPlot": "epoch_plot",
     "EvokedBrainPlot": "evoked_brain_plot",
     "NFPlot": "nf_plot",
+    "PSDPlot": "psd_plot",
     "RawPlot": "raw_plot",
     "TFRPlot": "tfr_plot",
     "TopoPlot": "topo_plot",
@@ -122,6 +126,7 @@ __all__ = [
     "BrainPlot",
     "EvokedBrainPlot",
     "TopomapPlot",
+    "PSDPlot",
     "TopoPlot",
     "TFRPlot",
     "ButterflyPlot",

@@ -23,6 +23,18 @@ LABEL_TEXT = "#d8d8ec"
 PART_ALPHA = 110
 PART_OTHER = "#8888aa"
 
+# Curves drawn together (one per channel, say): distinct on the dark background.
+SERIES = [
+    "#ffb74d",
+    "#81c784",
+    "#e57373",
+    "#ba68c8",
+    "#fff176",
+    "#4db6ac",
+    "#f06292",
+    "#a1887f",
+]
+
 TICK_PT = 10.5
 LABEL_PT = 11
 

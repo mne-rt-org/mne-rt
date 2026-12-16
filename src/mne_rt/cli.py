@@ -610,6 +610,11 @@ def _add_run_parser(sub):
         help="Show the real-time scalp topomap display (TopomapPlot).",
     )
     p.add_argument(
+        "--psd",
+        action="store_true",
+        help="Show the live power spectrum (PSDPlot), over the baseline's.",
+    )
+    p.add_argument(
         "--brain",
         action="store_true",
         help="Show the 3-D brain activation display.",
@@ -1656,6 +1661,7 @@ def _cmd_run(args) -> None:
                 nf=not args.no_nf,
                 raw=not args.no_raw,
                 topo=args.topomap,
+                psd=args.psd,
                 brain=args.brain,
                 connectivity=args.connectivity,
             ),

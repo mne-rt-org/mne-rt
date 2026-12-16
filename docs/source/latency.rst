@@ -1,7 +1,7 @@
 .. _latency:
 
 Latency
-=======
+=========
 
 How long it takes from a sample leaving the amplifier to the feedback computed
 on it leaving MNE-RT. Every session measures this with
