@@ -1,5 +1,5 @@
 """
-Complete closed-loop NF session
+A complete neurofeedback session
 ================================
 
 Full end-to-end pipeline with MNE-RT:

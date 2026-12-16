@@ -1,6 +1,6 @@
 """
-Real-time motor imagery decoding with CSP
-============================================
+Decoding motor imagery
+======================
 
 Adapts MNE's `Motor imagery decoding from EEG data using the Common Spatial
 Pattern (CSP) <https://mne.tools/stable/auto_examples/decoding/decoding_csp_eeg.html>`_

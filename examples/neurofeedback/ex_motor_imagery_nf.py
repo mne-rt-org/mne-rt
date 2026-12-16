@@ -1,6 +1,6 @@
 """
-Motor imagery neurofeedback — ERD/ERS laterality
-===================================================
+Motor imagery neurofeedback
+===========================
 
 Motor imagery (MI) neurofeedback trains participants to modulate the
 **event-related desynchronisation** (ERD) of the sensorimotor mu (8–12 Hz)

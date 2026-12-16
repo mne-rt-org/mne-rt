@@ -1,6 +1,6 @@
 """
-Real-time ERP accumulation — RTEpochs + epoch visualisation
-=============================================================
+Building up an ERP
+==================
 
 Demonstrates the full epoch-based real-time pipeline:
 

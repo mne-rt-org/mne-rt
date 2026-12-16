@@ -1,6 +1,6 @@
 """
-Real-time bad channel detection
-=================================
+Detecting bad channels
+======================
 
 EEG and MEG recordings often contain disconnected, noisy, or poorly coupled
 channels that contaminate downstream artifact correction and NF feature
