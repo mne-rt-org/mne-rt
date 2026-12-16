@@ -1709,7 +1709,7 @@ class ModalityMixin:
             )
 
         picks = getattr(self, "picks", None)
-        n_expected = len(picks) if picks is not None else len(self.rec_info["ch_names"])
+        n_expected = len(self._acquired_ch_names())  # the window's channels: bads out
         if decoder.n_channels_ != n_expected:
             raise ValueError(
                 f"The fitted decoder expects {decoder.n_channels_} channels but "
@@ -1718,6 +1718,16 @@ class ModalityMixin:
                 "channel selection before record_main()."
             )
 
+        fitted_on = getattr(decoder, "n_times_", None)
+        n_times = getattr(self, "window_size_s", None)
+        # One sample apart is the same length: mne.Epochs' tmax is inclusive.
+        if fitted_on is not None and n_times is not None and abs(fitted_on - n_times) > 1:
+            sfreq = self.rec_info["sfreq"]
+            warn(
+                f"The decoder was fitted on {fitted_on / sfreq:.3g} s epochs but the "
+                f"session's windows are {n_times / sfreq:.3g} s; fit it on epochs of the "
+                "session's winsize."
+            )
         return {"decoder": decoder, "class_index": class_index}
 
     @timed

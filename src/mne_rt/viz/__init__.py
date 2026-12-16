@@ -32,6 +32,8 @@ ConnectivityPlot
 
 Functions
 ---------
+check_decoder
+    A calibration's result, with buttons to start feedback or calibrate again.
 forget_window_positions
     Open every viewer at its default size and place again.
 """
@@ -53,6 +55,7 @@ _VIEWERS = {
     "TFRPlot": "tfr_plot",
     "TopoPlot": "topo_plot",
     "TopomapPlot": "topomap_plot",
+    "check_decoder": "decoder_check",
 }
 
 _QT_BINDINGS = ("PyQt6", "PySide6", "PyQt5", "PySide2")
@@ -124,5 +127,6 @@ __all__ = [
     "ButterflyPlot",
     "CompareEvoked",
     "ConnectivityPlot",
+    "check_decoder",
     "forget_window_positions",
 ]

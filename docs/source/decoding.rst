@@ -28,6 +28,31 @@ to a live session with :meth:`~mne_rt.RTStream.set_decoder`:
 
 ----
 
+Calibrating in the session
+--------------------------
+
+With a marker stream sending the cues, the session can record its own
+calibration run, fit a decoder on it and check it before feedback starts:
+
+.. code-block:: python
+
+    from mne_rt.viz import check_decoder
+
+    nf.connect_marker_stream("cues", marker_id={"left": 1, "right": 2})
+    choice = "again"
+    while choice == "again":
+        nf.record_calibration(120, winsize=1.0)  # labelled 1 s epochs
+        nf.fit_decoder()  # cross-validated, then attached
+        choice = check_decoder(nf)  # Start feedback, Calibrate again or Cancel
+    if choice == "feedback":
+        nf.record_main(duration=300, modality="decode", winsize=1.0)
+
+:meth:`~mne_rt.RTStream.record_calibration` keeps the windows during which one
+condition runs throughout, from ``discard`` seconds after its cue, filtered as
+the session's windows will be. Use the same ``winsize`` for the session.
+
+----
+
 Fitting a decoder offline
 --------------------------
 

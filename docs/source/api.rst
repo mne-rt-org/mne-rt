@@ -60,6 +60,7 @@ Visualisation
    mne_rt.viz.ButterflyPlot
    mne_rt.viz.TFRPlot
    mne_rt.viz.CompareEvoked
+   mne_rt.viz.check_decoder
    mne_rt.viz.forget_window_positions
 
 Artifact correction
