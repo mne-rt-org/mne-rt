@@ -201,7 +201,7 @@ _tutorials_root = os.path.abspath(os.path.join(_here, '..', '..', 'tutorials'))
 plot_gallery = os.environ.get("MNE_RT_PLOT_GALLERY", "1").lower() not in ("0", "false", "no", "off")
 
 # One folder per category, in this order; a new category is added here too.
-_example_categories = ['neurofeedback', 'artifacts', 'epochs', 'decoding']
+_example_categories = ['neurofeedback', 'features', 'artifacts', 'epochs', 'decoding']
 _tutorial_categories = ['intro', 'features', 'protocols', 'artifacts', 'decoding']
 
 sphinx_gallery_conf = {

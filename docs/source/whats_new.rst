@@ -183,6 +183,8 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- An example on coherence and volume conduction: ``coh`` and ``imcoh`` side by side on a
+  stream whose coupling changes from none to a shared source to a delayed interaction.
 - **A version switcher.** The documentation is published for each version, as
   MNE's is: ``stable/``, ``dev/`` and one folder per release.
 - A new front page: short, with a card per area over a loop of its viewer, and
