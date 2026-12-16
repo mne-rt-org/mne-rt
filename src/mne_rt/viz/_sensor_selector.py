@@ -228,6 +228,7 @@ class SensorSelector(pg.PlotWidget):
         self._positions = list(positions)
         self._selected = [ch for ch in selected if ch in self._ch_names]
         self._bads: set[str] = set()
+        self._colors: dict[str, str] = {}
         self._max_selected = max_selected
         self._min_selected = min_selected
         self._outline = outline
@@ -269,6 +270,12 @@ class SensorSelector(pg.PlotWidget):
         self._selected = [ch for ch in channels if ch in self._ch_names]
         self._refresh()
 
+    def set_colors(self, colors: dict[str, str]) -> None:
+        """Draw each selected channel of *colors* in its colour, the others in
+        the accent colour."""
+        self._colors = dict(colors)
+        self._refresh()
+
     def set_bads(self, channels: Iterable[str]) -> None:
         """Draw *channels* as bad."""
         self._bads = {ch for ch in channels if ch in self._ch_names}
@@ -295,7 +302,7 @@ class SensorSelector(pg.PlotWidget):
         for ch, (xn, yn) in zip(self._ch_names, self._positions):
             tx, ty = head_xy(xn, yn)
             selected = ch in self._selected
-            color = self._accent if selected else self._outline
+            color = self._colors.get(ch, self._accent) if selected else self._outline
             if ch in self._bads:
                 brush, pen = pg.mkBrush(None), pg.mkPen(self._bad, width=1.5)
             else:

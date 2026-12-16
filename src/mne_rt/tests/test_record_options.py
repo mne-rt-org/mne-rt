@@ -72,6 +72,9 @@ def test_groups_are_filled_in():
         (dict(normalize={"warmpu": 3}), "unknown option"),
         (dict(track={"snr_db": True}), "unknown measure"),
         (dict(save=("tsv", "fif")), "save must be among"),
+        (dict(viewer_options={"psd": {"fmin": 40, "fmax": 30}}), "fmin"),
+        (dict(viewer_options={"psd": {"band": (13, 8)}}), "band"),
+        (dict(viewer_options={"psd": {"smoothing": 0}}), "smoothing"),
     ],
 )
 def test_unknown_names_are_refused(kwargs, match):

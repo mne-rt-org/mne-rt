@@ -427,6 +427,9 @@ Options (inherits all ``baseline`` flags above, plus):
    * - ``--topomap``
      - —
      - Enable real-time scalp topomap (δ/θ/α/β/γ bands)
+   * - ``--psd``
+     - —
+     - Enable the live power spectrum (:class:`~mne_rt.viz.PSDPlot`)
    * - ``--brain``
      - —
      - Enable 3-D brain display (requires inverse operator)
@@ -554,6 +557,8 @@ All eight plot windows are available as CLI flags and can be combined freely:
      - :class:`~mne_rt.viz.EpochPlot` — scrolling raw viewer with trigger/epoch overlays (requires ``--stim-ch``)
    * - ``--topomap``
      - :class:`~mne_rt.viz.TopomapPlot` — live per-band scalp topography
+   * - ``--psd``
+     - :class:`~mne_rt.viz.PSDPlot` — live power spectrum over the baseline's
    * - ``--brain``
      - :class:`~mne_rt.viz.BrainPlot` — interactive 3-D cortical surface
    * - ``--topo``
@@ -565,7 +570,7 @@ All eight plot windows are available as CLI flags and can be combined freely:
    * - ``--tfr``
      - :class:`~mne_rt.viz.TFRPlot` — Morlet wavelet TFR heatmaps
 
-The first four (``--nf``, ``--raw``, ``--topomap``, ``--brain``) work with
+The first five (``--nf``, ``--raw``, ``--topomap``, ``--psd``, ``--brain``) work with
 continuous feature extraction (``mne-rt run``).  The epoch-based windows
 (``--epoch-plot``, ``--erp``, ``--butterfly``, ``--compare-evoked``, ``--tfr``)
 require ``--stim-ch``.  Use ``mne-rt demo-erp`` to try them without a live recording.

@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.PSDPlot` shows each window's power spectrum over the baseline's, averaged
+  and for each channel clicked on a scalp map, with the range, band and smoothing set live and each peak read out (``viewers=[..., "psd"]``, ``mne-rt run --psd``).
 - The session report draws markers, windows withheld, rejected or over the artifact
   limit, each feature with its rewards, and SNR on one timeline, each window at its end.
 - ``mne-rt run`` takes markers (``--marker-stream``, ``--mock-markers``, ``--marker-id``),
