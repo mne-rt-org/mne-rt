@@ -335,6 +335,13 @@ class _MarkerReader:
         return new
 
 
+def _version_tuple(version: str) -> tuple:
+    """``"1.9.0rc1"`` as ``(1, 9, 0)``."""
+    import re
+
+    return tuple(int(p) for p in re.findall(r"\d+", version)[:3])
+
+
 # Start of the name of the stream a mock player publishes; its annotations
 # stream is "<name>-annotations", with the same source_id.
 _MOCK_STREAM_NAME = "MNE-RT-mock"
@@ -1719,7 +1726,8 @@ class RTStream(ModalityMixin):
         Raises
         ------
         RuntimeError
-            If the session is not connected to a mock player.
+            If the session is not connected to a mock player, or mne-lsl is older
+            than 1.9.
         ValueError
             If the recording has no annotations.
 
@@ -1737,6 +1745,15 @@ class RTStream(ModalityMixin):
 
         .. versionadded:: 1.4.0
         """
+        import mne_lsl
+
+        if _version_tuple(mne_lsl.__version__) < (1, 9):
+            # Older players publish a zero-duration annotation as all zeros, so
+            # which description it was cannot be read.
+            raise RuntimeError(
+                f"connect_mock_markers() needs mne-lsl 1.9 or later; {mne_lsl.__version__} "
+                "is installed."
+            )
         player = getattr(self, "_mock_player", None)
         if player is None or getattr(self, "_mock_name", None) is None:
             raise RuntimeError(
@@ -2110,11 +2127,13 @@ class RTStream(ModalityMixin):
         raw = RawArray(data, self._acquired_info(use_picks=False), verbose=False)
         inside = [m for m in markers if ts[0] <= m[0] <= ts[-1]]
         if inside:
+            # By sample, not by clock: after a missed read the recording is shorter
+            # than its timestamps span, and a clock onset would fall past its end.
+            first = np.searchsorted(ts, [m[0] for m in inside])
+            last = np.searchsorted(ts, [min(reader.end_of(m), ts[-1]) for m in inside])
             raw.set_annotations(
                 mne.Annotations(
-                    [m[0] - ts[0] for m in inside],
-                    [min(reader.end_of(m), ts[-1]) - m[0] for m in inside],
-                    [reader.label(m[1]) for m in inside],
+                    first / sfreq, (last - first) / sfreq, [reader.label(m[1]) for m in inside]
                 )
             )
         stem = f"sub-{self.subject_id}_ses-{self.session}_task-calibration"

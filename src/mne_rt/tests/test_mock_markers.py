@@ -6,7 +6,13 @@ import mne
 import numpy as np
 import pytest
 
+from mne_rt.rt_stream import _version_tuple
 from mne_rt.tests._helpers import _make_rt_stream
+
+_needs_mne_lsl_19 = pytest.mark.skipif(
+    _version_tuple(__import__("mne_lsl").__version__) < (1, 9),
+    reason="mne-lsl < 1.9 cannot mark a zero-duration annotation",
+)
 
 
 @pytest.fixture
@@ -24,6 +30,7 @@ def annotated_fif(tmp_path):
     return fname
 
 
+@_needs_mne_lsl_19
 def test_annotations_label_the_windows(tmp_path, annotated_fif):
     nf = _make_rt_stream(tmp_path, montage=None)
     try:
@@ -41,6 +48,7 @@ def test_annotations_label_the_windows(tmp_path, annotated_fif):
     assert len(runs) >= 3
 
 
+@_needs_mne_lsl_19
 def test_refused_without_a_mock_player_or_annotations(tmp_path, short_mock_fif, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(np.zeros((array_info["nchan"], 512)), array_info)
@@ -57,6 +65,7 @@ def test_refused_without_a_mock_player_or_annotations(tmp_path, short_mock_fif, 
         nf.save()
 
 
+@_needs_mne_lsl_19
 def test_durations_end_conditions_and_bad_spans_are_not_conditions(tmp_path):
     montage = mne.channels.make_standard_montage("easycap-M1")
     info = mne.create_info(montage.ch_names[:8], 256.0, "eeg")
@@ -88,3 +97,12 @@ def test_durations_end_conditions_and_bad_spans_are_not_conditions(tmp_path):
     # Epochs lie within the 2 s cues: at most 7 per cue of 0.5 s every 0.25 s.
     n_cues = 4  # 2 s cues every 4 s, from wherever the replay is in 10 s
     assert 0 < len(epochs) <= 7 * n_cues
+
+
+def test_refused_on_an_mne_lsl_that_cannot_mark_zero_durations(tmp_path, monkeypatch):
+    import mne_lsl
+
+    monkeypatch.setattr(mne_lsl, "__version__", "1.8.0")
+    nf = _make_rt_stream(tmp_path, montage=None)
+    with pytest.raises(RuntimeError, match="mne-lsl 1.9"):
+        nf.connect_mock_markers()
