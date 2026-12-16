@@ -16,6 +16,10 @@ Enhancements
 - ``record_main(estimate_delays=True)`` measures each window's end-to-end latency in
   :attr:`~mne_rt.RTStream.latencies`, and ``benchmarks/latency.py`` measures the whole
   loop; see :ref:`latency`.
+- The session report draws markers, windows withheld, rejected or over the artifact
+  limit, each feature with its rewards, and SNR on one timeline, each window at its end.
+- ``mne-rt run`` takes markers (``--marker-stream``, ``--mock-markers``, ``--marker-id``),
+  ``--gate``, and ``--calibrate`` to fit and check a decoder before a decode session.
 - :meth:`~mne_rt.RTStream.connect_mock_markers` uses a replayed recording's annotations
   as the session's markers (bad spans left out), so windows are labelled and calibration
   epochs cut by them.
