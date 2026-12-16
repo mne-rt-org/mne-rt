@@ -13,6 +13,9 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- ``record_main(estimate_delays=True)`` measures each window's end-to-end latency in
+  :attr:`~mne_rt.RTStream.latencies`, and ``benchmarks/latency.py`` measures the whole
+  loop; see :ref:`latency`.
 - :meth:`~mne_rt.RTStream.connect_mock_markers` uses a replayed recording's annotations
   as the session's markers (bad spans left out), so windows are labelled and calibration
   epochs cut by them.

@@ -2622,7 +2622,11 @@ class RTStream(ModalityMixin):
             correction methods.
         estimate_delays : bool, default False
             Measure and save per-step timing (acquisition, artifact
-            correction, feature extraction).
+            correction, feature extraction) and the end-to-end latency: how old
+            each window's newest sample is when the window is read and when its
+            outputs have been sent, in :attr:`latencies` (seconds). Latencies
+            need the stream's timestamps on this machine's clock: an array, a
+            mock player, or ``processing_flags`` with clocksync.
         verbose : bool | str | None, default None
             Override the instance-level verbosity for this call.
         **kwargs
@@ -3238,6 +3242,26 @@ class RTStream(ModalityMixin):
 
         # Delay accumulators live in the thread, assigned to self when done
         _acq_delays: list[float] = []
+        # How old the window's newest sample is when it is read, and when its
+        # outputs have been sent: the loop's end-to-end latency.
+        _lat_read: list[float] = []
+        _lat_out: list[float] = []
+        # Only meaningful when the samples' stamps are on this machine's clock: an
+        # array, a mock player here, or a stream connected with clocksync.
+        _flags = getattr(self, "_processing_flags", None)
+        _same_clock = (
+            isinstance(self.stream, (ArrayStream, MarkerArrayStream))
+            or getattr(self, "_mock_player", None) is not None
+            or _flags == "all"
+            or (isinstance(_flags, (list, tuple)) and "clocksync" in _flags)
+        )
+        _track_latency = estimate_delays and _same_clock
+        if estimate_delays and not _same_clock:
+            logger.warning(
+                "The stream was connected without clocksync, so its timestamps may be "
+                "on another clock: latencies are not measured. Pass "
+                "processing_flags='all' to connect_to_lsl() to measure them."
+            )
         _art_delays: list[float] = []
         _meth_delays: dict[str, list] = {s.name: [] for s in specs}
         _plot_delays: list[float] = []  # only used when viz runs inline
@@ -3472,6 +3496,8 @@ class RTStream(ModalityMixin):
         _window_lists = [
             _raw_chunks,
             _acq_delays,
+            _lat_read,
+            _lat_out,
             _art_delays,
             _win_onsets,
             _win_durations,
@@ -3553,6 +3579,7 @@ class RTStream(ModalityMixin):
                     # One fetch for the analysis and the displays: a second get_data would reset
                     # the count the raw feed reads and drop samples from the viewer.
                     _win_all, _ts = self._read_window(winsize, all_channels=True)
+                    _t_read = _now()
                     data = _win_all[_pick_rows]
                     if raw_queue is not None:
                         _feed_raw(_win_all[_good_rows], _ts)  # what this read took
@@ -3805,6 +3832,8 @@ class RTStream(ModalityMixin):
                             pass
 
                     _send = _in_gate and not _rejected
+                    if _track_latency and _t_end > 0.0:
+                        _lat_read.append(_t_read - _t_end)
                     for osc_sender in osc_senders if _send else ():
                         try:
                             osc_sender.send_all(_osc_names, _vals)
@@ -3832,6 +3861,8 @@ class RTStream(ModalityMixin):
                                     exc_info=True,
                                 )
 
+                    if _track_latency and _t_end > 0.0 and _send:
+                        _lat_out.append(_now() - _t_end)
                     # The feedback has reached the participant, so the window
                     # is part of the record from here on, whatever the displays
                     # below do.
@@ -4156,6 +4187,10 @@ class RTStream(ModalityMixin):
                 len(_markers),
             )
         if estimate_delays:
+            self.latencies = {
+                "sample_to_read": _final[id(_lat_read)],
+                "sample_to_output": _final[id(_lat_out)],
+            }
             self.acq_delays = _final[id(_acq_delays)]
             self.artifact_delays = _final[id(_art_delays)]
             self.method_delays = {m: _final[id(v)] for m, v in _meth_delays.items()}
@@ -5918,6 +5953,10 @@ class RTStream(ModalityMixin):
                 delays_payload["artifact_correction"] = _summarize(
                     self.artifact_delays, delay_include_trace
                 )
+            if acq_delay and hasattr(self, "latencies"):
+                delays_payload["latency"] = {
+                    k: _summarize(v, delay_include_trace) for k, v in self.latencies.items()
+                }
             if method_delay and hasattr(self, "method_delays"):
                 delays_payload["methods"] = {
                     m: _summarize([float(v) for v in vals], delay_include_trace)
@@ -6430,6 +6469,19 @@ class RTStream(ModalityMixin):
                     )
                 )
             hop_ms = meta["hop_s"] * 1e3
+            for key, label in (
+                ("sample_to_read", "Latency — sample to read"),
+                ("sample_to_output", "Latency — sample to output"),
+            ):
+                vals = (getattr(self, "latencies", None) or {}).get(key) or []
+                if vals:
+                    arr = np.asarray(vals, dtype=float) * 1e3
+                    rows.append(
+                        (
+                            label,
+                            f"median {np.median(arr):.1f} ms, p95 {np.percentile(arr, 95):.1f} ms",
+                        )
+                    )
             delays = getattr(self, "method_delays", {}) or {}
             for name, vals in delays.items():
                 if not vals:
