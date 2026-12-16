@@ -96,7 +96,7 @@ def test_create_report_happy_path(tmp_path):
     html = report_path.read_text(encoding="utf-8")
     assert "Session summary" in html
     assert "sub-sub01" in html
-    assert "Feature time-series" in html
+    assert "Session timeline" in html
 
 
 def test_create_report_psd_survives_extra_channel_types(tmp_path):
@@ -188,7 +188,7 @@ def test_create_report_reports_gating(tmp_path):
 
     assert "Gating" in html
     assert "speech" in html
-    assert "Marker raster" in html
+    assert "Session timeline" in html
     # Two of four were in the gate, so two received feedback and two did not.
     assert nf.n_gated_windows == 2
     assert "2 of 4" in html
@@ -261,7 +261,7 @@ def test_create_report_omits_marker_and_source_sections_when_absent(tmp_path):
 
     html = nf.create_report().read_text(encoding="utf-8")
 
-    assert "Marker raster" not in html
+    assert "Gating" not in html
     assert "Source-space configuration" not in html
 
 
@@ -490,3 +490,50 @@ def test_short_window_count_is_saved_even_with_no_windows(tmp_path, array_info):
     assert nf.nf_data["sensor_power"] == []
     payload = json.loads(next(pathlib.Path(nf.subject_dir).rglob("*_beh.json")).read_text())
     assert payload["meta"]["n_short_windows"] > 0
+
+
+def test_the_timeline_puts_markers_window_states_features_and_snr_on_one_axis(tmp_path):
+    import matplotlib.pyplot as plt
+
+    nf = _gated(_report_ready(_make_rt_stream(tmp_path)), ["rest", "speech", "speech", "rest"])
+    nf.window_rejected = [0, 0, 1, 0]
+    nf.window_artifact = [1, 0, 0, 0]
+    nf.reward_data = {"sensor_power": [0, 1, 1, 0]}
+    nf.snr_data = [3.0, 4.0, 5.0, 4.0]
+
+    fig, measured = nf._report_timeline_figure(["sensor_power"])
+    axes = fig.axes
+    try:
+        assert measured
+        assert len(axes) == 4  # markers, window states, the feature, SNR
+        ticks = [[t.get_text() for t in ax.get_yticklabels()] for ax in axes[:2]]
+        assert ticks[0] == ["rest (1)", "speech (2)"]
+        assert ticks[1] == [
+            "withheld by the gate",
+            "rejected (bad window)",
+            "over the artifact limit",
+        ]
+        assert axes[-1].get_ylabel() == "SNR (dB)"
+        assert len({ax.get_xlim() for ax in axes}) == 1  # one time axis
+    finally:
+        plt.close(fig)
+
+    fig, _ = nf._report_timeline_figure(["sensor_power"], markers=False, quality=False)
+    try:
+        assert len(fig.axes) == 2  # window states and the feature
+    finally:
+        plt.close(fig)
+
+
+def test_the_timeline_stays_on_the_session_and_without_the_features(tmp_path):
+    import matplotlib.pyplot as plt
+
+    nf = _gated(_report_ready(_make_rt_stream(tmp_path)), ["rest", "speech", "speech", "rest"])
+    nf.markers = [(nf.window_onsets[0] - 120.0, 1)] + nf.markers  # sent during setup
+    fig, _ = nf._report_timeline_figure(["sensor_power"])
+    try:
+        assert fig.axes[0].get_xlim()[0] > -5.0
+    finally:
+        plt.close(fig)
+    html = nf.create_report(include_nf_signal=False).read_text(encoding="utf-8")
+    assert "Session timeline" in html

@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- The session report draws markers, windows withheld, rejected or over the artifact
+  limit, each feature with its rewards, and SNR on one timeline, each window at its end.
 - ``mne-rt run`` takes markers (``--marker-stream``, ``--mock-markers``, ``--marker-id``),
   ``--gate``, and ``--calibrate`` to fit and check a decoder before a decode session.
 - :meth:`~mne_rt.RTStream.connect_mock_markers` uses a replayed recording's annotations

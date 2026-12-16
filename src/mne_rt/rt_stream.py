@@ -2561,7 +2561,8 @@ class RTStream(ModalityMixin):
               magnetometers use 4000 fT and gradiometers 4000 fT/cm, and
               non-brain channels (EOG, ECG, EMG, stim, fNIRS and the like) are
               not checked. The fraction of such windows is stored as
-              :attr:`artifact_rate`.
+              :attr:`artifact_rate`, and each window's verdict as
+              :attr:`window_artifact`.
             * ``"snr"``: the "signal" band ``(f_low, f_high)`` in Hz (or
               ``True`` for (8.0, 13.0)); each window's band power over
               broadband noise power, in dB, is stored as :attr:`snr_data`.
@@ -3294,6 +3295,7 @@ class RTStream(ModalityMixin):
         _win_marker_counts: list[int] = []
         _win_gated: list[int] = []
         _win_rejected: list[int] = []  # 1 where the potato rejected the window
+        _win_artifact: list[int] = []  # 1 where the artifact-rate limit was crossed
         _n_rejected: list[int] = [0]
         _bad_found: dict = {}  # channel -> the window it was found bad in
 
@@ -3479,6 +3481,7 @@ class RTStream(ModalityMixin):
             _win_marker_counts,
             _win_gated,
             _win_rejected,
+            _win_artifact,
             _snr_data,
             *nf_data.values(),
             *reward_data.values(),
@@ -3655,8 +3658,9 @@ class RTStream(ModalityMixin):
 
                     _n_total_windows[0] += 1
                     if track_artifact_rate:
-                        if np.any(np.ptp(data, axis=1) > _artifact_limits):
-                            _n_artifact_windows[0] += 1
+                        _flagged = bool(np.any(np.ptp(data, axis=1) > _artifact_limits))
+                        _n_artifact_windows[0] += _flagged
+                        _win_artifact.append(int(_flagged))
 
                     _raw_chunks.append(data.copy())
                     if _channel_detector is not None:
@@ -4122,6 +4126,7 @@ class RTStream(ModalityMixin):
         self.window_marker_counts = _final[id(_win_marker_counts)]
         self.window_gated = _final[id(_win_gated)]
         self.window_rejected = _final[id(_win_rejected)]
+        self.window_artifact = _final[id(_win_artifact)]
         n_rejected = _final_n[id(_n_rejected)]
         self.n_rejected_windows = n_rejected
         self.bad_window_rate = (
@@ -6058,28 +6063,78 @@ class RTStream(ModalityMixin):
                     run_start, run_label = times[i], label
         return spans
 
-    def _report_nf_figure(self, modalities: list):
-        """Per-modality traces on a real time axis, with conditions and rewards."""
-        n_rows = max((len(self.nf_data.get(m, [])) for m in modalities), default=0)
+    def _report_timeline_figure(
+        self, modalities: list, *, markers: bool = True, quality: bool = True
+    ) -> tuple:
+        """Markers, window states, features with rewards, and SNR on one time axis.
+
+        Returns ``(fig, is_measured)``; ``fig`` is None when no row has data. See
+        :meth:`_report_times`.
+        """
+        n_rows = max(
+            (len(v) for v in (getattr(self, "nf_data", {}) or {}).values()),
+            default=len(getattr(self, "window_onsets", []) or []),
+        )
         times, measured = self._report_times(n_rows)
-        spans = self._report_condition_spans(times)
+        hop = float(getattr(self, "winsize", 1.0)) / 2.0 or 1.0
+        # Each window at its end: when its condition was read, its feature computed
+        # and its reward given, so it lines up with the markers that caused them.
+        times = times + 2 * hop
+        spans = self._report_condition_spans(times - hop)
         gate = getattr(self, "gate_conditions", None) or []
         rewards = getattr(self, "reward_data", {}) or {}
         protocols = getattr(self, "_protocols", {}) or {}
         combined = getattr(self, "_combined_name", None)
 
+        # Markers are on the stream's clock, so only the measured axis can place them.
+        marker_list = list(getattr(self, "markers", []) or []) if markers and measured else []
+        onsets = [t for t in (getattr(self, "window_onsets", []) or [])[:n_rows] if np.isfinite(t)]
+        t0 = onsets[0] if onsets else 0.0
+        inverse = {v: k for k, v in (getattr(self, "marker_id", {}) or {}).items()}
+        codes = sorted({int(c) for _, c in marker_list})
+        states = {
+            name: np.asarray(flags[:n_rows], dtype=bool)
+            for name, flags in (
+                ("withheld by the gate", getattr(self, "window_gated", None)),
+                ("rejected (bad window)", getattr(self, "window_rejected", None)),
+                ("over the artifact limit", getattr(self, "window_artifact", None)),
+            )
+            if flags is not None and np.any(flags)
+        }
+        snr = list(getattr(self, "snr_data", []) or []) if quality else []
+
+        rows = (
+            (["markers"] if codes else [])
+            + (["windows"] if states else [])
+            + list(modalities)
+            + (["snr"] if snr else [])
+        )
+        if not rows:
+            return None, measured
+        heights = [
+            0.5 + 0.3 * len(codes)
+            if r == "markers"
+            else 0.4 + 0.3 * len(states)
+            if r == "windows"
+            else 1.6
+            if r == "snr"
+            else 2.4
+            for r in rows
+        ]
+        fig, axes = plt.subplots(
+            len(rows),
+            1,
+            figsize=(12, sum(heights)),
+            sharex=True,
+            squeeze=False,
+            gridspec_kw={"height_ratios": heights},
+        )
         # Shade the gated conditions when there is a gate; otherwise every named
         # condition, so an ungated but marked session still shows its structure.
         shade = [c for c in spans if not gate or c in gate]
         palette = ["#9ecae1", "#a1d99b", "#fdd0a2", "#dadaeb", "#c7e9c0"]
-
-        fig, axes = plt.subplots(
-            len(modalities), 1, figsize=(12, 2.4 * len(modalities)), sharex=True, squeeze=False
-        )
-        for i, mod in enumerate(modalities):
+        for i, row in enumerate(rows):
             ax = axes[i, 0]
-            vals = np.asarray(self.nf_data.get(mod, []), dtype=float)
-            t = times[: len(vals)]
             for j, condition in enumerate(shade):
                 for k, (lo, hi) in enumerate(spans[condition]):
                     ax.axvspan(
@@ -6088,45 +6143,72 @@ class RTStream(ModalityMixin):
                         color=palette[j % len(palette)],
                         alpha=0.35,
                         lw=0,
-                        label=condition if (j == k == 0 or k == 0) else None,
+                        # Named once, on the top row's legend.
+                        label=condition if i == 0 and k == 0 else None,
                     )
-            ax.plot(t, vals, lw=1.4, color="#31424e", zorder=3)
-
-            # Rewarded windows, from the protocol's own record rather than a
-            # threshold re-applied here — those can disagree for an adaptive one.
-            reward = np.asarray(rewards.get(mod, []), dtype=float)[: len(vals)]
-            if reward.size and np.any(reward > 0):
-                hit = reward > 0
-                ax.plot(
-                    t[: len(hit)][hit],
-                    vals[: len(hit)][hit],
-                    ".",
-                    ms=5,
-                    color="#c0392b",
-                    zorder=4,
-                    label=f"rewarded ({int(hit.sum())}/{len(hit)})",
-                )
-            threshold = getattr(protocols.get(mod), "current_threshold", None)
-            if threshold is not None and np.isfinite(threshold):
-                # A snapshot, not a trace: an adaptive protocol moved during the
-                # run and only its final value survives.
-                ax.axhline(
-                    float(threshold),
-                    ls="--",
-                    lw=1.0,
-                    color="#c0392b",
-                    alpha=0.7,
-                    label="final threshold",
-                )
-
-            # _label_for already appends the instance label, so adding it again
-            # renders "Power (alpha)\n(alpha)".
-            ylabel = _label_for(mod)
-            unit = _unit_for(mod, (getattr(self, "mod_params_dict", {}) or {}).get(mod))
-            ax.set_ylabel(f"{ylabel}\n{unit}" if unit else ylabel, fontsize=8)
-            if mod == combined:
-                ax.set_facecolor("#fbfbfd")
-            ax.grid(True, alpha=0.25)
+            ax.grid(True, axis="x", alpha=0.25)
+            if row == "markers":
+                for r, code in enumerate(codes):
+                    t_m = [float(t) - t0 for t, c in marker_list if int(c) == code]
+                    ax.plot(t_m, [r] * len(t_m), "|", ms=12, mew=1.6, color="#2f6fad")
+                ax.set_yticks(range(len(codes)))
+                ax.set_yticklabels([f"{inverse.get(c, c)} ({c})" for c in codes], fontsize=8)
+                ax.set_ylim(-0.6, len(codes) - 0.4)
+                ax.set_ylabel("Markers", fontsize=8)
+            elif row == "windows":
+                colours = ["#7f8c8d", "#e67e22", "#c0392b"]
+                for r, (name, flags) in enumerate(states.items()):
+                    bars = [
+                        (times[w] - hop, hop)
+                        for w in np.flatnonzero(flags)
+                        if w < len(times) and np.isfinite(times[w])
+                    ]
+                    ax.broken_barh(bars, (r - 0.35, 0.7), color=colours[r % len(colours)])
+                ax.set_yticks(range(len(states)))
+                ax.set_yticklabels(list(states), fontsize=8)
+                ax.set_ylim(-0.6, len(states) - 0.4)
+            elif row == "snr":
+                ax.plot(times[: len(snr)], snr[: len(times)], lw=1.2, color="#2f6fad")
+                ax.set_ylabel("SNR (dB)", fontsize=8)
+                ax.grid(True, alpha=0.25)
+            else:
+                mod = row
+                vals = np.asarray(self.nf_data.get(mod, []), dtype=float)
+                t = times[: len(vals)]
+                ax.plot(t, vals, lw=1.4, color="#31424e", zorder=3)
+                # Rewarded windows, from the protocol's own record rather than a
+                # threshold re-applied here: those can disagree for an adaptive one.
+                reward = np.asarray(rewards.get(mod, []), dtype=float)[: len(vals)]
+                if reward.size and np.any(reward > 0):
+                    hit = reward > 0
+                    ax.plot(
+                        t[: len(hit)][hit],
+                        vals[: len(hit)][hit],
+                        ".",
+                        ms=5,
+                        color="#c0392b",
+                        zorder=4,
+                        label=f"rewarded ({int(hit.sum())}/{len(hit)})",
+                    )
+                threshold = getattr(protocols.get(mod), "current_threshold", None)
+                if threshold is not None and np.isfinite(threshold):
+                    # A snapshot, not a trace: an adaptive protocol moved during the
+                    # run and only its final value survives.
+                    ax.axhline(
+                        float(threshold),
+                        ls="--",
+                        lw=1.0,
+                        color="#c0392b",
+                        alpha=0.7,
+                        label="final threshold",
+                    )
+                # _label_for already appends the instance label.
+                ylabel = _label_for(mod)
+                unit = _unit_for(mod, (getattr(self, "mod_params_dict", {}) or {}).get(mod))
+                ax.set_ylabel(f"{ylabel}\n{unit}" if unit else ylabel, fontsize=8)
+                if mod == combined:
+                    ax.set_facecolor("#fbfbfd")
+                ax.grid(True, alpha=0.25)
             handles, labels = ax.get_legend_handles_labels()
             if handles:
                 seen: dict = {}
@@ -6134,50 +6216,12 @@ class RTStream(ModalityMixin):
                     seen.setdefault(lbl, h)
                 ax.legend(seen.values(), seen.keys(), fontsize=7, loc="upper right", ncol=3)
         axes[-1, 0].set_xlabel("Time from first window (s)" if measured else "Nominal time (s)")
+        finite = times[np.isfinite(times)]
+        if finite.size:
+            # The session's span: a marker from long before it would squash the traces.
+            axes[-1, 0].set_xlim(finite[0] - 2 * hop, finite[-1] + hop)
         fig.tight_layout()
         return fig, measured
-
-    def _report_marker_figure(self):
-        """Marker raster on the same session-relative axis as the traces."""
-        markers = list(getattr(self, "markers", []) or [])
-        if not markers:
-            return None
-        n_rows = max((len(v) for v in getattr(self, "nf_data", {}).values()), default=0)
-        onsets = [t for t in (getattr(self, "window_onsets", []) or [])[:n_rows] if np.isfinite(t)]
-        if not onsets:
-            # The traces fell back to the nominal grid, which has no relation to
-            # the marker clock. Two axes labelled the same way but anchored
-            # differently is worse than no raster.
-            return None
-        t0 = onsets[0]
-        inverse = {v: k for k, v in (getattr(self, "marker_id", {}) or {}).items()}
-        codes = sorted({int(c) for _, c in markers})
-
-        fig, ax = plt.subplots(figsize=(12, 1.0 + 0.35 * len(codes)))
-        for row, code in enumerate(codes):
-            times = [float(t) - t0 for t, c in markers if int(c) == code]
-            ax.plot(times, [row] * len(times), "|", ms=14, mew=1.6, color="#2f6fad")
-        ax.set_yticks(range(len(codes)))
-        ax.set_yticklabels([f"{inverse.get(c, c)} ({c})" for c in codes], fontsize=8)
-        ax.set_xlabel("Time from first window (s)")
-        ax.set_ylim(-0.6, len(codes) - 0.4)
-        ax.grid(True, axis="x", alpha=0.25)
-        fig.tight_layout()
-        return fig
-
-    def _report_quality_figure(self):
-        """SNR over the session, when it was tracked."""
-        snr = list(getattr(self, "snr_data", []) or [])
-        if not snr:
-            return None
-        times, measured = self._report_times(len(snr))
-        fig, ax = plt.subplots(figsize=(12, 2.4))
-        ax.plot(times[: len(snr)], snr, lw=1.2, color="#2f6fad")
-        ax.set_ylabel("SNR (dB)", fontsize=9)
-        ax.set_xlabel("Time from first window (s)" if measured else "Nominal time (s)")
-        ax.grid(True, alpha=0.25)
-        fig.tight_layout()
-        return fig
 
     def _report_source_rows(self, modalities: list) -> list:
         """One row per source-space instance: ROIs, pairs, band, inverse method."""
@@ -6239,8 +6283,9 @@ class RTStream(ModalityMixin):
         include_psd : bool, default True
             Add a baseline power-spectral-density plot (1–40 Hz).
         include_nf_signal : bool, default True
-            Add the feature time-series, with task-condition shading and the
-            windows that were rewarded.
+            Add the session timeline: markers, windows withheld, rejected or over
+            the artifact limit, each feature with its rewarded windows, and SNR,
+            on one time axis with the conditions shaded.
         open_browser : bool, default False
             Open the saved report in the default web browser.
         run : int | None
@@ -6248,10 +6293,11 @@ class RTStream(ModalityMixin):
             recorded, so the blocks of a :meth:`run_blocks` session each get
             their own report instead of overwriting one another.
         include_markers : bool, default True
-            Add the marker raster and the gating summary, if a marker stream was
-            attached.
+            Add the gating summary and the timeline's markers, if a marker stream
+            was attached.
         include_quality : bool, default True
-            Add SNR, artifact rate, dropped windows, and the latency summary.
+            Add artifact rate, dropped windows, the latency summary, and the
+            timeline's SNR.
         include_source : bool, default True
             Add the ROIs, atlas and inverse method of each source-space
             modality.
@@ -6330,19 +6376,24 @@ class RTStream(ModalityMixin):
         )
 
         # Neurofeedback traces
-        if include_nf_signal and (getattr(self, "nf_data", None) or None) and modalities:
-            fig_nf, measured = self._report_nf_figure(modalities)
+        shown = modalities if include_nf_signal and (getattr(self, "nf_data", None) or None) else []
+        fig_nf, measured = self._report_timeline_figure(
+            shown, markers=include_markers, quality=include_quality
+        )
+        if fig_nf is not None:
             caption = (
-                "Time axis from the recorded window onsets."
+                "Markers, window states, features with their rewards, and SNR on one "
+                "time axis, from the recorded window onsets; each window is drawn at its "
+                "end, when its feature was computed."
                 if measured
                 else "No window onsets were recorded, so the time axis is the nominal "
-                "index × hop grid and drifts from real time."
+                "index × hop grid and drifts from real time; markers are left out."
             )
             if gate:
                 caption += f" Shaded spans are the gated condition(s): {', '.join(gate)}."
             report.add_figure(
                 fig=fig_nf,
-                title="Feature time-series",
+                title="Session timeline",
                 caption=caption,
                 section="Neurofeedback",
                 tags=("neurofeedback",),
@@ -6397,16 +6448,6 @@ class RTStream(ModalityMixin):
                 ]
             )
             report.add_html(html, title="Gating", section="Markers", tags=("markers",))
-            fig_markers = self._report_marker_figure()
-            if fig_markers is not None:
-                report.add_figure(
-                    fig=fig_markers,
-                    title="Marker raster",
-                    caption="Every marker as received, on the analysis time axis.",
-                    section="Markers",
-                    tags=("markers",),
-                )
-                plt.close(fig_markers)
 
         # Data quality
         if include_quality:
@@ -6466,10 +6507,6 @@ class RTStream(ModalityMixin):
                 section="Quality",
                 tags=("quality",),
             )
-            fig_snr = self._report_quality_figure()
-            if fig_snr is not None:
-                report.add_figure(fig=fig_snr, title="SNR", section="Quality", tags=("quality",))
-                plt.close(fig_snr)
 
         # Source space
         # Tables, not renderings: a 3-D view needs pyvista/vtk, which is an
