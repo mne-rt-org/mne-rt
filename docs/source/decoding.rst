@@ -54,6 +54,9 @@ annotations as the cues instead.
 condition runs throughout, from ``discard`` seconds after its cue, filtered as
 the session's windows will be. Use the same ``winsize`` for the session.
 
+From the command line, ``mne-rt run --modality decode --marker-stream cues
+--marker-id left=1 right=2 --calibrate 120`` does the same.
+
 ----
 
 Fitting a decoder offline
