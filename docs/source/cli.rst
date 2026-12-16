@@ -326,6 +326,16 @@ and live visualisation.
                  --modality sensor_power \
                  --threshold 2e-13 --threshold-direction up
 
+    # Calibrate a decoder on 120 s of cues, check it, then decode
+    mne-rt run --subject sub01 --subjects-dir /data --duration 600 \
+                 --modality decode --marker-stream cues \
+                 --marker-id left=1 right=2 --calibrate 120
+
+    # Feedback only during the speech condition of a replayed recording
+    mne-rt run --subject sub01 --subjects-dir /data --duration 300 \
+                 --mock --fname /data/sub01/session.fif \
+                 --mock-markers --gate speech
+
     # With an adaptive z-score boundary shown live on NFPlot.  No scale
     # tuning needed -- z-scoring follows the feature's own magnitude.
     mne-rt run --subject sub01 --subjects-dir /data --duration 600 \
@@ -353,6 +363,25 @@ Options (inherits all ``baseline`` flags above, plus):
    * - ``--artifact-correction``
      - —
      - ``lms``, ``orica``, ``gedai``, ``asr``, or ``maxwell`` (MEG only)
+   * - ``--marker-stream``
+     - —
+     - LSL stream of the paradigm's numeric markers, which label the windows
+   * - ``--mock-markers``
+     - —
+     - With ``--mock``, the replayed recording's annotations as the markers
+   * - ``--marker-id``
+     - —
+     - The markers' conditions as ``NAME=CODE`` pairs
+   * - ``--gate``
+     - —
+     - Give feedback only during these conditions
+   * - ``--calibrate``
+     - —
+     - For ``--modality decode``: seconds of cued calibration to fit the
+       decoder on, checked in a window before the session
+   * - ``--no-check``
+     - —
+     - With ``--calibrate``, start without the decoder check window
    * - ``--no-nf``
      - —
      - Disable the scrolling real-time NF signal plot (:class:`~mne_rt.viz.NFPlot`)

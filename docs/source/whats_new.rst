@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- ``mne-rt run`` takes markers (``--marker-stream``, ``--mock-markers``, ``--marker-id``),
+  ``--gate``, and ``--calibrate`` to fit and check a decoder before a decode session.
 - :meth:`~mne_rt.RTStream.connect_mock_markers` uses a replayed recording's annotations
   as the session's markers (bad spans left out), so windows are labelled and calibration
   epochs cut by them.
