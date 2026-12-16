@@ -244,13 +244,20 @@ class _MarkerReader:
     chunk, or the ``monotize`` flag), so they are told apart by count.
     """
 
-    def __init__(self, stream: Any, ch: int, labels: dict) -> None:
+    def __init__(self, stream: Any, ch: int, labels: dict, one_hot: bool = False) -> None:
         self.stream = stream
         self.ch = int(ch)
         self.labels = dict(labels)
+        # An annotations stream (mne-lsl's player): one channel per description,
+        # non-zero on the one a marker stands for; its code is that channel + 1.
+        self.one_hot = one_hot
         self.hwm = 0.0  # 0.0 also skips the buffer's zero-fill
         self.hwm_n = 0
         self.start_time: Optional[float] = None  # of the marker mark_start() returns
+        # An annotation's condition ends at onset + duration; other markers run
+        # until the next one.
+        self.ends: dict = {}
+        self.start_end = np.inf
         self._warned_failed = False
         self._warned_overflow = False
 
@@ -267,7 +274,12 @@ class _MarkerReader:
         last = None
         for ts, code in self.poll(check_overflow=False):
             last, self.start_time = self.label(code), ts
+            self.start_end = self.end_of((ts, code))
         return last
+
+    def end_of(self, marker: tuple) -> float:
+        """When the condition a ``(timestamp, code)`` marker started ends."""
+        return self.ends.get(marker, np.inf)
 
     def poll(self, check_overflow: bool = True) -> list:
         """The markers that arrived since the last call, as ``(timestamp, code)``."""
@@ -305,7 +317,17 @@ class _MarkerReader:
                 n_at_mark += 1
                 if n_at_mark <= seen_at_mark:
                     continue
-            new.append((ts, int(round(float(mdata[self.ch, i])))))
+            if self.one_hot:
+                # Channels left out of the labels (BAD_, EDGE) are not conditions.
+                hot = [h for h in np.flatnonzero(mdata[:, i]) if h + 1 in self.labels]
+                if not hot:
+                    continue
+                code = int(hot[0]) + 1
+                if mdata[hot[0], i] > 0:  # the duration; -1 when it has none
+                    self.ends[(ts, code)] = ts + float(mdata[hot[0], i])
+            else:
+                code = int(round(float(mdata[self.ch, i])))
+            new.append((ts, code))
             if ts > self.hwm:
                 self.hwm, self.hwm_n = ts, 1
             elif ts == self.hwm:
@@ -313,9 +335,18 @@ class _MarkerReader:
         return new
 
 
+def _version_tuple(version: str) -> tuple:
+    """``"1.9.0rc1"`` as ``(1, 9, 0)``."""
+    import re
+
+    return tuple(int(p) for p in re.findall(r"\d+", version)[:3])
+
+
 # Start of the name of the stream a mock player publishes; its annotations
 # stream is "<name>-annotations", with the same source_id.
 _MOCK_STREAM_NAME = "MNE-RT-mock"
+# Annotations that mark the data, not a condition: MNE's bad spans and edges.
+_NOT_CONDITIONS = ("BAD", "EDGE")
 
 #: dsi2lsl inputs that are not scalp EEG: trigger, auxiliary and ear-reference channels.
 _DSI_CHANNEL_TYPES = {
@@ -1347,6 +1378,7 @@ class RTStream(ModalityMixin):
         # annotations (same source_id) could each answer first and be dropped,
         # leaving none found: two mock sessions at once, as parallel tests run.
         mock_name = f"{_MOCK_STREAM_NAME}-{self.source_id[:8]}"
+        self._mock_name = mock_name if mock_lsl else None
         if mock_lsl:
             self._mock_player = Player(
                 fname,
@@ -1579,6 +1611,7 @@ class RTStream(ModalityMixin):
         See Also
         --------
         connect_marker_array : Offline equivalent, for tests and demos.
+        connect_mock_markers : A replayed recording's annotations as markers.
         RTEpochs.connect_to_lsl : The same idea for event-triggered epochs.
 
         Notes
@@ -1664,6 +1697,89 @@ class RTStream(ModalityMixin):
             )
 
     @verbose
+    def connect_mock_markers(
+        self,
+        bufsize: int = 200,
+        timeout: float = 10.0,
+        verbose: Union[bool, str, None] = None,
+    ) -> None:
+        """Use the replayed recording's annotations as the session's markers.
+
+        With ``connect_to_lsl(mock_lsl=True)``, the mock player publishes the
+        recording's annotations on a second stream as it replays them. This
+        connects that stream as the marker stream: each annotation's
+        description is a condition, so :meth:`record_main` labels its windows
+        with them and :meth:`record_calibration` cuts epochs by them, as with
+        a live paradigm's markers. An annotation with a duration ends its
+        condition at its onset plus that duration; one without runs until the
+        next. Annotations starting with ``BAD`` or ``EDGE`` are left out.
+
+        Parameters
+        ----------
+        bufsize : int, default 200
+            Buffer size in markers.
+        timeout : float, default 10.0
+            LSL connection timeout in seconds.
+        verbose : bool | str | None, default None
+            Override the instance-level verbosity for this call.
+
+        Raises
+        ------
+        RuntimeError
+            If the session is not connected to a mock player, or mne-lsl is older
+            than 1.9.
+        ValueError
+            If the recording has no annotations.
+
+        See Also
+        --------
+        connect_marker_stream : A live paradigm's markers.
+
+        Examples
+        --------
+        >>> nf.connect_to_lsl(mock_lsl=True, fname="sub-01_task-mi_eeg.fif")  # doctest: +SKIP
+        >>> nf.connect_mock_markers()  # doctest: +SKIP
+        >>> nf.marker_id  # doctest: +SKIP
+        {'left': 1, 'right': 2}
+        >>> nf.record_main(duration=60, gate_conditions=["left"])  # doctest: +SKIP
+
+        .. versionadded:: 1.4.0
+        """
+        import mne_lsl
+
+        if _version_tuple(mne_lsl.__version__) < (1, 9):
+            # Older players publish a zero-duration annotation as all zeros, so
+            # which description it was cannot be read.
+            raise RuntimeError(
+                f"connect_mock_markers() needs mne-lsl 1.9 or later; {mne_lsl.__version__} "
+                "is installed."
+            )
+        player = getattr(self, "_mock_player", None)
+        if player is None or getattr(self, "_mock_name", None) is None:
+            raise RuntimeError(
+                "connect_mock_markers() reads the mock player's annotations. Connect with "
+                "connect_to_lsl(mock_lsl=True) first."
+            )
+        if not any(
+            not d.upper().startswith(_NOT_CONDITIONS) for d in player.annotations.description
+        ):
+            raise ValueError(
+                "The replayed recording has no annotations other than bad spans and "
+                "edges, so there are no markers to connect. Add annotations to it, or "
+                "use connect_marker_array()."
+            )
+        if int(bufsize) != bufsize or bufsize <= 0:
+            raise ValueError(
+                f"`bufsize` is a number of markers and must be a positive integer; got {bufsize!r}."
+            )
+        self._teardown_marker_stream()
+        stream = Stream(
+            bufsize=int(bufsize), name=f"{self._mock_name}-annotations", source_id=self.source_id
+        )
+        stream.connect(processing_flags="all", timeout=timeout)
+        self._attach_marker_stream(stream, marker_id=None, ch_name=None, one_hot=True)
+
+    @verbose
     def connect_marker_array(
         self,
         codes,
@@ -1709,7 +1825,9 @@ class RTStream(ModalityMixin):
         stream.connect()
         self._attach_marker_stream(stream, marker_id=marker_id, ch_name=ch_name)
 
-    def _attach_marker_stream(self, stream: Any, *, marker_id: Optional[dict], ch_name) -> None:
+    def _attach_marker_stream(
+        self, stream: Any, *, marker_id: Optional[dict], ch_name, one_hot: bool = False
+    ) -> None:
         """Store a connected marker stream and resolve its code channel.
 
         Deliberately not :meth:`_finalize_stream`: that copies every non-dunder
@@ -1718,7 +1836,17 @@ class RTStream(ModalityMixin):
         stream and quietly cut the signal path.
         """
         ch_names = list(stream.info["ch_names"])
-        if ch_name is None:
+        self._marker_one_hot = one_hot
+        if one_hot:
+            # One channel per description: the description is the condition, but
+            # MNE's bad spans and edges are not.
+            marker_id = {
+                name: k + 1
+                for k, name in enumerate(ch_names)
+                if not name.upper().startswith(_NOT_CONDITIONS)
+            }
+            idx = 0
+        elif ch_name is None:
             idx = 0
         elif ch_name in ch_names:
             idx = ch_names.index(ch_name)
@@ -1960,7 +2088,12 @@ class RTStream(ModalityMixin):
         bufsize = getattr(self, "bufsize", None) or 2.0
         chunk = min(1.0, bufsize / 2)
 
-        reader = _MarkerReader(self.marker_stream, self._marker_ch_idx, self._marker_labels)
+        reader = _MarkerReader(
+            self.marker_stream,
+            self._marker_ch_idx,
+            self._marker_labels,
+            one_hot=getattr(self, "_marker_one_hot", False),
+        )
         start_condition = reader.mark_start()
         logger.info("Recording calibration (%.0f s) …", duration)
         _now, _wait = _session_timing(self.stream)
@@ -1994,9 +2127,13 @@ class RTStream(ModalityMixin):
         raw = RawArray(data, self._acquired_info(use_picks=False), verbose=False)
         inside = [m for m in markers if ts[0] <= m[0] <= ts[-1]]
         if inside:
+            # By sample, not by clock: after a missed read the recording is shorter
+            # than its timestamps span, and a clock onset would fall past its end.
+            first = np.searchsorted(ts, [m[0] for m in inside])
+            last = np.searchsorted(ts, [min(reader.end_of(m), ts[-1]) for m in inside])
             raw.set_annotations(
                 mne.Annotations(
-                    [m[0] - ts[0] for m in inside], 0.0, [reader.label(m[1]) for m in inside]
+                    first / sfreq, (last - first) / sfreq, [reader.label(m[1]) for m in inside]
                 )
             )
         stem = f"sub-{self.subject_id}_ses-{self.session}_task-calibration"
@@ -2030,7 +2167,8 @@ class RTStream(ModalityMixin):
                 continue
             k = int(idx[s0])
             label = m_label[k] if k >= 0 else start_condition
-            if label not in conditions:
+            end = reader.end_of(markers[k]) if k >= 0 else reader.start_end
+            if label not in conditions or ts[s1] > end:
                 continue
             cue_time = m_ts[k] if k >= 0 else reader.start_time
             if cue_time is not None and ts[s0] - cue_time < discard:
@@ -2756,6 +2894,7 @@ class RTStream(ModalityMixin):
             getattr(self, "marker_stream", None),
             getattr(self, "_marker_ch_idx", 0),
             getattr(self, "_marker_labels", {}) or {},
+            one_hot=getattr(self, "_marker_one_hot", False),
         )
         _marker_start_condition = _marker_reader.mark_start()
 
@@ -3472,10 +3611,16 @@ class RTStream(ModalityMixin):
                     # The newest marker at or before this window's end, not the latch: the poll
                     # also takes markers past `_t_end`. An unknown end keeps the latch.
                     if _t_end > 0.0:
-                        _condition = _marker_start_condition
+                        _condition = (
+                            _marker_start_condition if _t_end <= _marker_reader.start_end else None
+                        )
                         for _t_m, _c_m in reversed(_markers):
                             if _t_m <= _t_end:
-                                _condition = _marker_labels.get(_c_m, str(_c_m))
+                                _condition = (
+                                    _marker_labels.get(_c_m, str(_c_m))
+                                    if _t_end <= _marker_reader.end_of((_t_m, _c_m))
+                                    else None
+                                )
                                 break
                     else:
                         _condition = _marker_latch[0]

@@ -47,6 +47,9 @@ calibration run, fit a decoder on it and check it before feedback starts:
     if choice == "feedback":
         nf.record_main(duration=300, modality="decode", winsize=1.0)
 
+On a replayed recording, :meth:`~mne_rt.RTStream.connect_mock_markers` uses its
+annotations as the cues instead.
+
 :meth:`~mne_rt.RTStream.record_calibration` keeps the windows during which one
 condition runs throughout, from ``discard`` seconds after its cue, filtered as
 the session's windows will be. Use the same ``winsize`` for the session.
