@@ -13,6 +13,9 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- ``record_main(estimate_delays=True)`` measures each window's end-to-end latency in
+  :attr:`~mne_rt.RTStream.latencies`, and ``benchmarks/latency.py`` measures the whole
+  loop; see :ref:`latency`.
 - The session report draws markers, windows withheld, rejected or over the artifact
   limit, each feature with its rewards, and SNR on one timeline, each window at its end.
 - ``mne-rt run`` takes markers (``--marker-stream``, ``--mock-markers``, ``--marker-id``),
