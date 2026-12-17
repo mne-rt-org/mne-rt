@@ -106,7 +106,8 @@ Reading them
   a delay of another kind: a feature on a 1 s window describes the last second,
   centred 0.5 s in the past.
 
-Results depend on the machine and its load: report them with the machine. To
+Results depend on the machine and its load: report them with the machine.
+:ref:`tut-measure-latency` measures a session of your own. To
 redraw the figures from saved results, run
 ``python benchmarks/latency.py --json results.json --plot figures/``, then
 ``--from-json results.json --plot figures/``.

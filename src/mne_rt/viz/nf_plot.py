@@ -69,6 +69,8 @@ _THRESHOLD_COLOR = "#FFB454"  # warm gold, distinct from the _COLORS trace palet
 
 _REWARD_COLOR = (40, 235, 100)  # vivid, high-visibility green -- unmistakable at a glance
 _REWARD_ALPHA = 31  # 0-255 (~0.12 opacity); light wash, trace/grid read clearly through it
+_RATE_SPAN = 30.0  # seconds: the history's rolling reward rate
+_PAST_RUN_COLOR = "#5a5a80"
 
 _QSS = """
 QMainWindow, QWidget {
@@ -160,6 +162,12 @@ class NFPlot(QMainWindow):
     units : dict | None
         Unit shown after each modality's value, by name, for units that
         depend on the modality's parameters; others use the modality's own.
+    past_runs : list of dict | None
+        Earlier runs for the history's runs plot, oldest first, each
+        ``{"label": str, "reward_rate": {modality: float}}`` with rates from
+        0 to 1, as in :attr:`mne_rt.RTStream.run_history`.
+
+        .. versionadded:: 1.4.0
 
     See Also
     --------
@@ -193,6 +201,13 @@ class NFPlot(QMainWindow):
     Status bar shows the latest value — and, when available, the current
     threshold — for every active modality, prefixed with 🟢 during reward.
 
+    Under the traces, the **history** of one modality with a protocol (chosen
+    in the panel) over the whole session, from :meth:`add_window`: its reward
+    rate over the last 30 s and since the start, its threshold, and the
+    reward rate of this run next to the earlier ones (``past_runs``). It
+    shows once a window has been evaluated by a protocol; windows that were
+    not (feedback paused, outside the gate) do not count.
+
     Examples
     --------
     Minimal offline usage:
@@ -221,6 +236,7 @@ class NFPlot(QMainWindow):
         verbose=None,
         combined: Optional[str] = None,
         units: Optional[dict[str, str]] = None,
+        past_runs: Optional[list[dict]] = None,
     ) -> None:
         from mne_rt._logging import set_log_level
 
@@ -244,6 +260,14 @@ class NFPlot(QMainWindow):
         self._threshold_active = [False] * self._n
         self._show_reward = True
         self._reward_active = [False] * self._n
+
+        # The session's history, one entry per window from add_window().
+        self._past_runs = list(past_runs or [])
+        self._hist_t: list[float] = []
+        self._hist_rwd: list[list[float]] = [[] for _ in modalities]  # 1, 0, or NaN
+        self._hist_thr: list[list[float]] = [[] for _ in modalities]
+        self._hist_idx: Optional[int] = None  # the modality shown
+        self._hist_t0: Optional[float] = None
 
         # Data buffers — 30 fps × time_window gives real-time resolution
         n_pts = max(int(sfreq * time_window), 30)
@@ -281,7 +305,12 @@ class NFPlot(QMainWindow):
         root.setSpacing(6)
 
         self._glw = self._build_plot_widget()
-        root.addWidget(self._glw, stretch=5)
+        left = QVBoxLayout()
+        left.setSpacing(4)
+        left.addWidget(self._glw, stretch=1)
+        self._hist_w = self._build_history()
+        left.addWidget(self._hist_w)
+        root.addLayout(left, stretch=5)
         # Shown over the traces while the operator has paused the feedback.
         self._pause_banner = QLabel("Feedback paused", self._glw)
         self._pause_banner.setStyleSheet(
@@ -379,6 +408,191 @@ class NFPlot(QMainWindow):
 
         self._glw = glw
         return glw
+
+    def _build_history(self) -> pg.GraphicsLayoutWidget:
+        """Three plots under the traces: reward rate, threshold and runs.
+        Hidden until a window has been evaluated by a protocol."""
+        w = pg.GraphicsLayoutWidget()
+        w.setBackground(_theme.BG)
+        w.setFixedHeight(190)
+        px = _theme.pixel_ratio(self)
+        r, g, b = _REWARD_COLOR
+
+        self._rate_plot = w.addPlot(row=0, col=0)
+        self._thr_plot = w.addPlot(row=0, col=1)
+        self._runs_plot = w.addPlot(row=0, col=2)
+        for pi in (self._rate_plot, self._thr_plot, self._runs_plot):
+            _theme.style_axes(pi, px)
+            self._apply_grid_style(pi)
+            pi.setMouseEnabled(x=False, y=False)
+            pi.hideButtons()
+            pi.getAxis("left").setWidth(70 if pi is self._thr_plot else 44)
+        for pi in (self._rate_plot, self._thr_plot):
+            _theme.axis_label(pi, "bottom", "Session", units="min")
+        # Titles, not axis labels: a 190 px strip is too short for a label with
+        # its unit along the axis.
+        self._set_title(self._rate_plot, "Reward rate (%)")
+        self._set_title(self._runs_plot, "Reward rate per run (%)")
+        self._rate_plot.setYRange(0, 100, padding=0.05)
+        self._rate_curve = self._rate_plot.plot(pen=pg.mkPen((r, g, b), width=2 * px))
+        total_pen = pg.mkPen((r, g, b, 150), width=1.5 * px)
+        total_pen.setDashPattern([6, 4])
+        self._rate_total = pg.InfiniteLine(
+            angle=0,
+            pen=total_pen,
+            label="session {value:.0f} %",
+            labelOpts={"color": (r, g, b), "position": 0.18, "fill": (13, 13, 26, 180)},
+        )
+        self._rate_plot.addItem(self._rate_total)
+        self._thr_curve = self._thr_plot.plot(
+            pen=pg.mkPen(_THRESHOLD_COLOR, width=2 * px), connect="finite"
+        )
+        self._runs_plot.setYRange(0, 100, padding=0.05)
+        self._runs_bars = pg.BarGraphItem(x=[], height=[], width=0.6)
+        self._runs_plot.addItem(self._runs_bars)
+        w.ci.layout.setColumnStretchFactor(0, 3)
+        w.ci.layout.setColumnStretchFactor(1, 3)
+        w.ci.layout.setColumnStretchFactor(2, 2)
+        w.setVisible(False)
+        return w
+
+    def add_window(
+        self,
+        rewards: list[Optional[bool]],
+        thresholds: Optional[list[Optional[float]]] = None,
+        t: Optional[float] = None,
+    ) -> None:
+        """Add one analysed window to the session's history.
+
+        Called once per window, unlike :meth:`push`, which redraws the traces
+        many times per window. Recorded while the display is paused, too.
+
+        Parameters
+        ----------
+        rewards : list of (bool or None)
+            Whether each modality's protocol rewarded this window, in the
+            order of ``modalities``; ``None`` where it was not evaluated (no
+            protocol, feedback paused, outside the gate).
+        thresholds : list of (float or None) | None
+            Each modality's threshold for this window, in its units.
+        t : float | None
+            The window's time in seconds on any clock; ``None`` uses the
+            time of the call.
+
+        .. versionadded:: 1.4.0
+        """
+        import time
+
+        if t is None:
+            t = time.monotonic()
+        if self._hist_t0 is None:
+            self._hist_t0 = float(t)
+        self._hist_t.append(float(t) - self._hist_t0)
+        thresholds = thresholds if thresholds is not None else [None] * self._n
+        for i in range(self._n):
+            rwd = rewards[i] if i < len(rewards) else None
+            self._hist_rwd[i].append(np.nan if rwd is None else float(bool(rwd)))
+            thr = thresholds[i] if i < len(thresholds) else None
+            self._hist_thr[i].append(np.nan if thr is None else float(thr))
+            if self._hist_idx is None and rwd is not None:
+                self._cmb_hist.setCurrentIndex(i)  # the first modality a protocol drives
+        if self._hist_idx is not None:
+            if not self._hist_w.isVisible() and self._chk_hist.isChecked():
+                self._hist_w.setVisible(True)
+            self._update_history()
+
+    def history(self, modality: Optional[str] = None) -> dict:
+        """The session's history of a modality, as drawn.
+
+        Parameters
+        ----------
+        modality : str | None
+            One of ``modalities``; ``None`` for the one shown.
+
+        Returns
+        -------
+        history : dict
+            ``"t"`` (minutes from the first window), ``"rate"`` (percent of
+            rewarded windows over the last 30 s, NaN before any was
+            evaluated), ``"session_rate"`` (percent, since the start) and
+            ``"threshold"`` (per window, NaN where none).
+
+        .. versionadded:: 1.4.0
+        """
+        i = self._hist_idx if modality is None else self._mods.index(modality)
+        t = np.asarray(self._hist_t, dtype=float)
+        if i is None or not t.size:
+            return {
+                "t": t / 60.0,
+                "rate": t * np.nan,
+                "session_rate": np.nan,
+                "threshold": t * np.nan,
+            }
+        rwd = np.asarray(self._hist_rwd[i], dtype=float)
+        seen = np.isfinite(rwd)
+        n_seen = np.cumsum(seen)
+        n_won = np.cumsum(np.where(seen, rwd, 0.0))
+        start = np.searchsorted(t, t - _RATE_SPAN, side="right") - 1  # last one before the span
+        before_seen = np.where(start >= 0, n_seen[np.maximum(start, 0)], 0)
+        before_won = np.where(start >= 0, n_won[np.maximum(start, 0)], 0.0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            rate = 100.0 * (n_won - before_won) / (n_seen - before_seen)
+        total = 100.0 * n_won[-1] / n_seen[-1] if n_seen[-1] else np.nan
+        return {
+            "t": t / 60.0,
+            "rate": rate,
+            "session_rate": total,
+            "threshold": np.asarray(self._hist_thr[i], dtype=float),
+        }
+
+    def _update_history(self) -> None:
+        if self._hist_idx is None or not self._hist_w.isVisible():
+            return
+        h = self.history()
+        self._rate_curve.setData(h["t"], h["rate"], connect="finite")
+        if np.isfinite(h["session_rate"]):
+            self._rate_total.setPos(h["session_rate"])
+        self._rate_total.setVisible(bool(np.isfinite(h["session_rate"])))
+        self._thr_curve.setData(h["t"], h["threshold"])
+        t_max = max(1.0, float(h["t"][-1]) if h["t"].size else 1.0)
+        for pi in (self._rate_plot, self._thr_plot):
+            pi.setXRange(0, t_max, padding=0.02)
+        unit = self._units[self._hist_idx]
+        self._set_title(self._thr_plot, f"Threshold ({unit})" if unit else "Threshold")
+        # This run beside the earlier ones of this modality.
+        mod = self._mods[self._hist_idx]
+        runs = [
+            (str(run.get("label", k + 1)), 100.0 * run["reward_rate"][mod])
+            for k, run in enumerate(self._past_runs)
+            if mod in run.get("reward_rate", {}) and np.isfinite(run["reward_rate"][mod])
+        ]
+        runs.append(("this run", h["session_rate"]))
+        heights = [0.0 if not np.isfinite(v) else v for _, v in runs]
+        r, g, b = _REWARD_COLOR
+        brushes = [pg.mkBrush(_PAST_RUN_COLOR)] * (len(runs) - 1) + [pg.mkBrush(r, g, b, 200)]
+        self._runs_bars.setOpts(
+            x=np.arange(len(runs)),
+            height=heights,
+            width=0.6,
+            brushes=brushes,
+            pens=[None] * len(runs),
+        )
+        self._runs_plot.getAxis("bottom").setTicks(
+            [[(k, label) for k, (label, _) in enumerate(runs)]]
+        )
+        self._runs_plot.setXRange(-0.6, len(runs) - 0.4, padding=0)
+
+    @staticmethod
+    def _set_title(pi: pg.PlotItem, text: str) -> None:
+        pi.setTitle(text, color=_theme.LABEL_TEXT, size=f"{_theme.LABEL_PT}pt")
+
+    def _set_history_modality(self, index: int) -> None:
+        self._hist_idx = index if index >= 0 else None
+        self._update_history()
+
+    def _set_history_visible(self, on: bool) -> None:
+        self._hist_w.setVisible(bool(on) and self._hist_idx is not None)
+        self._update_history()
 
     def _build_part_bands(self, pi: pg.PlotItem) -> None:
         """Stacked bands behind the combined trace, one pair (above and below
@@ -555,6 +769,26 @@ class NFPlot(QMainWindow):
             )
             chk_parts.toggled.connect(self._set_parts_visible)
             lay.addWidget(chk_parts)
+
+        # The session's history under the traces
+        self._chk_hist = QCheckBox("Show history")
+        self._chk_hist.setChecked(True)
+        self._chk_hist.setToolTip(
+            "Under the traces, for one modality: its reward rate over the last\n"
+            "30 s and since the start, its threshold over the session, and\n"
+            "this run's reward rate next to the earlier runs'."
+        )
+        self._chk_hist.toggled.connect(self._set_history_visible)
+        lay.addWidget(self._chk_hist)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("History of:"))
+        self._cmb_hist = QComboBox()
+        for mod in self._mods:
+            self._cmb_hist.addItem(_label_for(mod))
+        self._cmb_hist.setCurrentIndex(-1)
+        self._cmb_hist.currentIndexChanged.connect(self._set_history_modality)
+        row.addWidget(self._cmb_hist)
+        lay.addLayout(row)
 
         # Auto-range button
         btn_ar = QPushButton("⤢  Auto-range")

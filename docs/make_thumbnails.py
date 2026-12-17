@@ -130,6 +130,16 @@ def _(fig, ax):
     ax.text(3.0, -0.45, "run 2", color=PURPLE, fontsize=18, fontweight="bold")
 
 
+@thumb("40_measure_latency")
+def _(fig, ax):
+    for shift, color in ((0.0, BLUE), (0.45, PURPLE)):
+        x = np.sort(RNG.uniform(0, 1, 60)) + shift
+        ax.step(x, np.linspace(0, 1, x.size), where="post", color=color, lw=3.5)
+        ax.plot(np.median(x), 0.5, "o", color=color, ms=14, mec="white", mew=3)
+    ax.set_xlim(-0.1, 1.55)
+    ax.set_ylim(-0.08, 1.08)
+
+
 # Real-time features
 
 

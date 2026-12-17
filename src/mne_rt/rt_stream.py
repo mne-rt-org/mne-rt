@@ -1186,6 +1186,11 @@ class RTStream(ModalityMixin):
         self.config_file = config
         self.verbose = verbose
         self.subject_dir = Path(subjects_dir) / f"sub-{subject_id}" / f"ses-{session}"
+        #: One entry per record_main call, oldest first: ``{"label": str,
+        #: "reward_rate": {modality: float}}``, each rate from 0 to 1 over the
+        #: windows its protocol evaluated. NFPlot's history shows them by the
+        #: current run.
+        self.run_history: list[dict] = []
 
         set_log_level(verbose)
 
@@ -2703,6 +2708,10 @@ class RTStream(ModalityMixin):
         where ``<stem>`` is ``sub-<ID>_ses-<session>_task-neurofeedback``, with
         ``_run-<NN>`` appended when ``run`` is given.
 
+        Each call adds the run's reward rate per modality with a protocol to
+        :attr:`run_history`, which the next call's NF window shows beside its
+        own.
+
         Examples
         --------
         Single-modality alpha-power NF with brain activation::
@@ -3200,7 +3209,12 @@ class RTStream(ModalityMixin):
                 display_smoothing=display_smoothing,
                 # Its row shows each modality's part of it (contributions()).
                 combined=combined_name if combiner is not None else None,
-                units={m: _unit_for(m, self.mod_params_dict.get(m)) for m in _display_mods},
+                # z-scored values and thresholds are in standard deviations
+                units={
+                    m: "z" if zscore_normalize else _unit_for(m, self.mod_params_dict.get(m))
+                    for m in _display_mods
+                },
+                past_runs=list(getattr(self, "run_history", [])),
             )
             nf_plot.show()
 
@@ -3345,6 +3359,8 @@ class RTStream(ModalityMixin):
 
         # small caps: drop stale frames rather than accumulate backlog
         nf_queue: _queue.Queue = _queue.Queue(maxsize=4)
+        # NFPlot's history: every window's verdicts, never dropped as the trace's may be.
+        hist_queue: _queue.SimpleQueue = _queue.SimpleQueue()
         topo_queue: Optional[_queue.Queue] = (
             _queue.Queue(maxsize=2) if topo_plot is not None else None
         )
@@ -3461,6 +3477,7 @@ class RTStream(ModalityMixin):
         _win_marker_counts: list[int] = []
         _win_gated: list[int] = []
         _win_paused: list[int] = []  # by the operator panel; only when it is open
+        _win_crossed: list[dict] = []  # per window, each evaluated protocol's verdict
         _n_paused = [0]
         _win_rejected: list[int] = []  # 1 where the potato rejected the window
         _win_artifact: list[int] = []  # 1 where the artifact-rate limit was crossed
@@ -3667,6 +3684,7 @@ class RTStream(ModalityMixin):
             _win_marker_counts,
             _win_gated,
             _win_paused,
+            _win_crossed,
             _win_rejected,
             _win_artifact,
             _snr_data,
@@ -4002,6 +4020,9 @@ class RTStream(ModalityMixin):
                             for m in _display_mods
                         ]
                         _rewards = [_crossed_map.get(m) for m in _display_mods]
+                        _win_crossed.append(dict(_crossed_map))
+                        if nf_plot is not None:
+                            hist_queue.put((_rewards, _threshs, _now()))
                         # The parts ride with the values, ramped with them by the pump
                         # and split off there; _vals itself goes to OSC and LSL as is.
                         _queued = _vals
@@ -4121,6 +4142,8 @@ class RTStream(ModalityMixin):
                 _finished[0] = True
                 if spec_timer is not None and spec_timer.isActive():
                     _pump_spec()  # its last columns, still queued
+                if nf_plot is not None and signal_timer.isActive():
+                    _pump_signal()  # the last windows' history, still queued
                 for _t in (
                     signal_timer,
                     topo_timer,
@@ -4147,6 +4170,8 @@ class RTStream(ModalityMixin):
             done_timer.timeout.connect(lambda: _finish() if done_event.is_set() else None)
             done_timer.start()
 
+            _hist_warned = [False]
+
             def _pump_signal() -> None:
                 """Fast timer (~30 fps) — signal plot only.
 
@@ -4163,6 +4188,15 @@ class RTStream(ModalityMixin):
                         _latest_rewards[:] = new_rewards
                 except Exception:
                     pass
+
+                while nf_plot is not None and not hist_queue.empty():
+                    try:
+                        rewards, threshs, t_win = hist_queue.get_nowait()
+                        nf_plot.add_window(rewards, threshs, t=t_win)
+                    except Exception:
+                        if not _hist_warned[0]:
+                            _hist_warned[0] = True
+                            logger.warning("NF history update failed.", exc_info=True)
 
                 if nf_plot is not None and _interp[1]:
                     alpha = min(1.0, (time.perf_counter() - _interp[2][0]) / _ramp_s)
@@ -4525,6 +4559,22 @@ class RTStream(ModalityMixin):
         self.n_artifact_windows = n_artifact
         self.n_total_windows = n_tot
         self.operator_events = list(_op_events)
+        _verdicts = _final[id(_win_crossed)]
+        _rates = {}
+        for m in _proto_map:
+            _seen = [bool(v[m]) for v in _verdicts if m in v]
+            if _seen:
+                _rates[m] = float(np.mean(_seen))
+        # A run that failed or was interrupted is not one to compare with.
+        if _rates and not _acq_error and not _interrupted:
+            if not hasattr(self, "run_history"):  # an RTStream from before 1.4
+                self.run_history = []
+            self.run_history.append(
+                {
+                    "label": f"run {run}" if run is not None else f"#{len(self.run_history) + 1}",
+                    "reward_rate": _rates,
+                }
+            )
         self.snr_data = _final[id(_snr_data)] if track_snr else []
 
         # Before saving, so a save that raises cannot leave them on screen. All
