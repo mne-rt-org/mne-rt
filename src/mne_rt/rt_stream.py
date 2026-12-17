@@ -5566,6 +5566,10 @@ class RTStream(ModalityMixin):
         montage); without them only the flat, variance and high-frequency noise
         criteria apply.
 
+        Without a band-pass (``bandpass_freq=None``) it warns first: slow
+        drifts and line noise stay in the windows the detector scores, so a
+        channel can look bad for its drift rather than for being bad.
+
         .. versionadded:: 1.4.0
         """
         from mne_rt.tools import BadChannelDetector
@@ -5599,6 +5603,16 @@ class RTStream(ModalityMixin):
             raise ValueError(
                 f"The baseline holds {len(windows)} window(s) of {winsize} s; "
                 "find_bad_channels() needs at least 2."
+            )
+        if self.bandpass_freq is None:
+            warn(
+                "find_bad_channels() is running without a band-pass "
+                "(bandpass_freq=None), so slow drifts and line noise stay in "
+                "the windows it scores and can make a channel look bad. Set "
+                "bandpass_freq, for example (1.0, 40.0), to score filtered "
+                "windows instead.",
+                RuntimeWarning,
+                stacklevel=3,
             )
         params = {"history_windows": len(windows), **(detector_params or {})}
         detector = BadChannelDetector(
