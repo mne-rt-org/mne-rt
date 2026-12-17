@@ -10,10 +10,15 @@ reports, in ms:
 - output → received: the outlet-to-inlet transport;
 - sample → received: the whole loop, as a stimulator listening on LSL sees it.
 
+It also times each feature method on its own, on a replayed 64-channel
+recording, as the session's per-window compute time.
+
 Run from the repository::
 
     python benchmarks/latency.py
     python benchmarks/latency.py --channels 32 64 128 --chunk-size 1 10 --duration 60
+    python benchmarks/latency.py --json results.json --plot figures/
+    python benchmarks/latency.py --from-json results.json --plot figures/
 
 Results depend on the machine and its load; report them with the machine.
 """
@@ -128,22 +133,308 @@ def run(n_channels, sfreq, chunk_size, winsize, modality, duration, tmp):
     }
 
 
+#: Sensor-space methods that run without extra input (templates, a decoder, a head model).
+METHODS = (
+    "sensor_power band_ratio erd_ers laterality laterality_erd_ers hjorth spectral_centroid "
+    "argmax_freq individual_peak_power peak_alpha_freq scp entropy instantaneous_phase "
+    "sensor_connectivity connectivity_ratio cfc_sensor sensor_graph"
+).split()
+
+#: Source-space methods on fsaverage, as (label, modality, parameters).
+SOURCE_METHODS = [
+    ("source_power (dSPM)", "source_power", {}),
+    ("source_power (MNE)", "source_power", {"method": "MNE"}),
+    ("source_power (sLORETA)", "source_power", {"method": "sLORETA"}),
+    ("source_power (eLORETA)", "source_power", {"method": "eLORETA"}),
+    ("source_connectivity", "source_connectivity", {}),
+    ("source_graph", "source_graph", {}),
+]
+
+#: Each method's family, for the figure's colours.
+FAMILIES = {
+    "band power": (
+        "sensor_power band_ratio erd_ers laterality laterality_erd_ers individual_peak_power"
+    ).split(),
+    "spectral shape": "spectral_centroid argmax_freq peak_alpha_freq".split(),
+    "time domain and phase": "hjorth scp entropy instantaneous_phase".split(),
+    "connectivity and coupling": (
+        "sensor_connectivity connectivity_ratio cfc_sensor sensor_graph"
+    ).split(),
+    "source space": [label for label, _, _ in SOURCE_METHODS],
+}
+
+
+def _family(label):
+    return next((f for f, ms in FAMILIES.items() if label in ms), "other")
+
+
+def time_methods(methods, duration, winsize, tmp, *, raw, montage=None):
+    """Each method's per-window compute time, alone, on a replayed recording.
+
+    *methods* holds (label, modality, parameters). Also returns, per method, the
+    time record_main took beyond the session itself: its preparation (an inverse
+    model for source space), done once before the first window.
+    """
+    times, setup = {}, {}
+    for label, m, params in methods:
+        nf = RTStream(
+            subject_id="bench",
+            session="01",
+            subjects_dir=tmp / "out",
+            montage=montage,
+            data_type="eeg",
+        )
+        nf.connect_to_array(raw.get_data(), raw.info, n_repeat=np.inf)
+        try:
+            nf.record_baseline(baseline_duration=10.0)
+            t0 = time.perf_counter()
+            nf.record_main(
+                duration=duration,
+                modality=m,
+                winsize=winsize,
+                viewers=[],
+                save=(),
+                estimate_delays=True,
+                modality_params={m: params} if params else None,
+            )
+            setup[label] = max(0.0, time.perf_counter() - t0 - duration)
+            vals = np.concatenate([np.asarray(v) for v in nf.method_delays.values()])
+            if not vals.size:
+                raise RuntimeError("no window was timed")
+            times[label] = vals
+        except Exception as err:
+            # One method failing must not lose the others, nor the loop's results.
+            print(f"  {label:<24} skipped: {type(err).__name__}: {err}")
+            continue
+        finally:
+            nf._disconnect()
+        print(
+            f"  {label:<24} {1e3 * np.median(times[label]):>7.2f} ms median, "
+            f"n={times[label].size}, setup {setup[label]:.1f} s"
+        )
+    return times, setup
+
+
+#: The figures' inks and series, light and dark (each validated for its surface).
+_STYLES = {
+    "light": dict(
+        text="#191919",
+        muted="#666666",
+        grid="#e7e7e7",
+        series=["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6a4ce2"],
+    ),
+    "dark": dict(
+        text="#efefef",
+        muted="#9c9c9c",
+        grid="#303030",
+        series=["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef"],
+    ),
+}
+
+
+def plot(results, out_dir):
+    """The loop's latency by chunk size, and each method's compute time, each
+    drawn for a light and a dark page (``*_dark.png``) on a transparent ground."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for mode, style in _STYLES.items():
+        suffix = "" if mode == "light" else "_dark"
+        if results.get("loop"):
+            _plot_loop(results, out_dir / f"latency_loop{suffix}.png", **style)
+        if results.get("methods"):
+            _plot_methods(results, out_dir / f"latency_methods{suffix}.png", **style)
+
+
+def _rc(text, muted, grid):
+    return {
+        "font.size": 10,
+        "font.family": "sans-serif",
+        "axes.edgecolor": grid,
+        "axes.labelcolor": muted,
+        "axes.titlecolor": text,
+        "xtick.color": muted,
+        "ytick.color": muted,
+        "text.color": text,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.facecolor": "none",
+        "figure.facecolor": "none",
+        "savefig.transparent": True,
+    }
+
+
+def _plot_loop(results, path, *, text, muted, grid, series):
+    import matplotlib.pyplot as plt
+
+    loop = results["loop"]
+    channels = sorted({r["channels"] for r in loop})
+    chunks = sorted({r["chunk"] for r in loop})
+    with plt.rc_context(_rc(text, muted, grid)):
+        fig, axes = plt.subplots(
+            1, len(channels), figsize=(3.4 * len(channels), 3.1), sharex=True, sharey=True
+        )
+        axes = np.atleast_1d(axes)
+        for ax, n_ch in zip(axes, channels):
+            for k, chunk in enumerate(chunks):
+                rows = [
+                    r
+                    for r in loop
+                    if r["channels"] == n_ch
+                    and r["chunk"] == chunk
+                    and r["step"] == "sample -> received"
+                ]
+                if not rows:
+                    continue
+                ms = np.sort(rows[0]["values_ms"])
+                y = np.arange(1, ms.size + 1) / ms.size
+                color = series[k % len(series)]
+                ax.step(
+                    ms,
+                    y,
+                    where="post",
+                    color=color,
+                    lw=2,
+                    solid_capstyle="round",
+                    label=f"{chunk} sample{'s' if chunk > 1 else ''} per chunk",
+                )
+                med = float(np.median(ms))
+                ax.plot([med], [0.5], "o", ms=7, color=color, mec="none")
+                ax.annotate(
+                    f"{med:.1f}",
+                    (med, 0.5),
+                    xytext=(6, -2),
+                    textcoords="offset points",
+                    fontsize=8,
+                    color=text,
+                    ha="left",
+                    va="top",
+                )
+            ax.set_title(f"{n_ch} channels", fontsize=10, loc="left", pad=8)
+            ax.grid(color=grid, lw=0.8)
+            ax.set_axisbelow(True)
+            ax.tick_params(length=0)
+            ax.set_xlabel("sample to received (ms)")
+        axes[0].set_ylabel("fraction of windows")
+        axes[0].set_ylim(0, 1.03)
+        axes[0].set_xlim(left=0)
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(
+            handles,
+            [*labels[:-1], labels[-1] + "    ● median, ms"] if labels else labels,
+            loc="upper center",
+            ncol=len(labels),
+            fontsize=9,
+            frameon=False,
+            handlelength=1.6,
+        )
+        fig.tight_layout(rect=(0, 0, 1, 0.9))
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+
+
+def _plot_methods(results, path, *, text, muted, grid, series):
+    import matplotlib.pyplot as plt
+    import matplotlib.ticker
+    from matplotlib.patches import Patch
+
+    methods = {m: v for m, v in results["methods"].items() if v["values_ms"]}
+    if not methods:
+        return
+    fams = [*FAMILIES, "other"]
+    names = sorted(methods, key=lambda m: np.median(methods[m]["values_ms"]))
+    data = [methods[m]["values_ms"] for m in names]
+    with plt.rc_context(_rc(text, muted, grid)):
+        fig, ax = plt.subplots(figsize=(8.0, 0.3 * len(names) + 1.3))
+        for i, (name, vals) in enumerate(zip(names, data), start=1):
+            color = series[fams.index(_family(name)) % len(series)]
+            q1, med, q3 = np.percentile(vals, [25, 50, 75])
+            lo, hi = np.percentile(vals, [5, 95])
+            ax.plot([lo, hi], [i, i], color=color, lw=1.2, alpha=0.6, solid_capstyle="round")
+            ax.plot([q1, q3], [i, i], color=color, lw=7, alpha=0.35, solid_capstyle="round")
+            ax.plot([med], [i], "o", ms=6, color=color, mec="none")
+            ax.text(
+                1.01,
+                i,
+                f"{med:.1f} ms",
+                transform=ax.get_yaxis_transform(),
+                fontsize=8,
+                color=text,
+                va="center",
+            )
+        ax.set_yticks(range(1, len(names) + 1), names, fontsize=9, color=text)
+        ax.set_ylim(0.4, len(names) + 0.6)
+        ax.set_xscale("log")
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.set_xlabel(f"compute time per window (ms, log scale), {results['methods_setup']}")
+        ax.grid(axis="x", color=grid, lw=0.8, which="major")
+        ax.grid(axis="x", color=grid, lw=0.4, which="minor")
+        ax.set_axisbelow(True)
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+        ax.tick_params(axis="x", which="both", length=0)
+        present = [f for f in fams if any(_family(n) == f for n in names)]
+        ax.legend(
+            handles=[Patch(color=series[fams.index(f) % len(series)], label=f) for f in present],
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1.0),
+            ncol=min(3, len(present)),
+            fontsize=8,
+            frameon=False,
+            handlelength=1.0,
+        )
+        fig.text(
+            0.01,
+            0.005,
+            "dot: median · thick bar: middle half of the windows · thin bar: 5th to 95th percentile",
+            fontsize=7.5,
+            color=muted,
+        )
+        fig.tight_layout(rect=(0, 0.02, 1, 1))
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--channels", type=int, nargs="+", default=[32, 64, 128])
+    p.add_argument(
+        "--channels", type=int, nargs="*", default=[32, 64, 128], help="None: skip the loop."
+    )
     p.add_argument("--sfreq", type=float, default=512.0)
     p.add_argument("--chunk-size", type=int, nargs="+", default=[10])
     p.add_argument("--winsize", type=float, default=1.0)
     p.add_argument("--modality", default="sensor_power")
     p.add_argument("--duration", type=float, default=30.0)
+    p.add_argument(
+        "--methods",
+        nargs="*",
+        default=METHODS,
+        help="Feature methods to time one by one (none: skip). Default: every sensor-space "
+        "method that needs no extra input.",
+    )
+    p.add_argument(
+        "--source",
+        action="store_true",
+        help="Also time the source-space methods on fsaverage (fetched on first use, ~700 MB).",
+    )
+    p.add_argument("--method-duration", type=float, default=30.0)
     p.add_argument("--json", type=Path, help="Also write the results to this file.")
+    p.add_argument("--from-json", type=Path, help="Plot results saved with --json; run nothing.")
+    p.add_argument("--plot", type=Path, help="Draw the figures into this folder.")
     args = p.parse_args()
     set_log_level("ERROR")
+    if args.from_json:
+        if not args.plot:
+            p.error("--from-json needs --plot.")
+        plot(json.loads(args.from_json.read_text()), args.plot)
+        return
 
     print(f"{platform.platform()}, {platform.processor() or platform.machine()}")
     print(f"{args.modality}, {args.sfreq:g} Hz, {args.winsize:g} s windows\n")
     print(f"{'channels':>8} {'chunk':>5}  {'step':<20} {'median':>7} {'p95':>7} {'max':>7}")
-    results = []
+    loop = []
+    methods = {}
     with tempfile.TemporaryDirectory() as tmp:
         for n_ch in args.channels:
             for chunk in args.chunk_size:
@@ -160,14 +451,71 @@ def main():
                         p95=float(np.percentile(ms, 95)),
                         max=float(ms.max()),
                         n=int(ms.size),
+                        values_ms=[round(float(v), 4) for v in ms],
                     )
-                    results.append(row)
+                    loop.append(row)
                     print(
                         f"{n_ch:>8} {chunk:>5}  {step:<20} {row['median']:>7.1f} "
                         f"{row['p95']:>7.1f} {row['max']:>7.1f}"
                     )
+        setup_s, info = {}, None
+        if args.methods:
+            from mne_rt.tools import simulate_nf_session
+
+            print(f"\nCompute time per window, each method alone, {args.winsize:g} s windows:")
+            raw, _ = simulate_nf_session(duration=args.method_duration + 20.0)
+            info = raw.info
+            times, setup = time_methods(
+                [(m, m, {}) for m in args.methods],
+                args.method_duration,
+                args.winsize,
+                Path(tmp),
+                raw=raw,
+            )
+            methods.update(times)
+            setup_s.update(setup)
+        if args.source:
+            from mne_rt.tools import simulate_raw
+
+            print("\nSource space, fsaverage:")
+            raw = simulate_raw(
+                brain_label="lateraloccipital-lh",
+                n_repetition=max(1, int(np.ceil((args.method_duration + 20.0) / 20.0))),
+                start=10.0,
+                add_eog_artifacts=False,
+                fname_save=str(Path(tmp) / "source-raw.fif"),
+                frequency=10.0,
+                amplitude=40.0,
+                duration=10.0,
+                gap_duration=10.0,
+                verbose=False,
+            )
+            info = raw.info
+            times, setup = time_methods(
+                SOURCE_METHODS,
+                args.method_duration,
+                args.winsize,
+                Path(tmp),
+                raw=raw,
+                montage="biosemi64",
+            )
+            methods.update(times)
+            setup_s.update(setup)
+    results = {
+        "machine": f"{platform.platform()}, {platform.processor() or platform.machine()}",
+        "loop": loop,
+        "methods": {
+            m: {"values_ms": [round(1e3 * float(v), 4) for v in t], "setup_s": round(setup_s[m], 2)}
+            for m, t in methods.items()
+        },
+        "methods_setup": (
+            f"{info['nchan']} channels at {info['sfreq']:g} Hz" if methods and info else ""
+        ),
+    }
     if args.json:
-        args.json.write_text(json.dumps(results, indent=2))
+        args.json.write_text(json.dumps(results, indent=1))
+    if args.plot:
+        plot(results, args.plot)
 
 
 if __name__ == "__main__":
