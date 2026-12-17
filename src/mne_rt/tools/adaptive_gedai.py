@@ -746,6 +746,11 @@ class _CausalGEDAIWindow:
         self._raw = np.empty((model.n_channels, 0))
         self._times = np.empty(0)
 
+    @property
+    def last_timestamp(self) -> float | None:
+        """The newest sample cleaned so far, on the stream's clock."""
+        return self._last_timestamp
+
     def update(
         self,
         data: np.ndarray,
