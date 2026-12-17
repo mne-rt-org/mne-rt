@@ -1,4 +1,5 @@
 Introduction
 ------------
 
-How a session works, a first session, and what a session leaves behind.
+How a session works, a first session, what a session leaves behind, and how
+to measure its latency on your machine.
