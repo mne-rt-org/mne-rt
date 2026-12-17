@@ -217,6 +217,10 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                  <span class="viz-fi-icon">✓</span>
                  <span class="viz-fi-text"><strong>Pause / Resume</strong> and screenshot export</span>
                </div>
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Session history</strong>: reward rate, threshold, and this run beside the earlier ones</span>
+               </div>
              </div>
              <div class="viz-media-wrap">
                <video autoplay muted loop playsinline>
@@ -238,6 +242,8 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
          nf_plot.push([alpha_val, beta_val, gamma_val])
          # with a per-modality threshold line (None = no line for that modality):
          nf_plot.push([alpha_val, beta_val, gamma_val], thresholds=[alpha_thr, None, None])
+         # once per analysed window, for the history under the traces:
+         nf_plot.add_window([alpha_rewarded, None, None], thresholds=[alpha_thr, None, None])
          # with reward spans too (True/False = reward on/off, None = no protocol):
          nf_plot.push(
              [alpha_val, beta_val, gamma_val],

@@ -468,3 +468,59 @@ def test_units_follow_the_modality_s_parameters():
     )
     assert plot._units == ["Hz", _unit_for("sensor_power")]
     plot.close()
+
+
+def _history_plot(**kwargs):
+    from mne_rt.viz.nf_plot import NFPlot
+
+    return NFPlot(["sensor_power", "entropy"], {"sensor_power": 1.0, "entropy": 1.0}, 30, **kwargs)
+
+
+def test_the_history_shows_once_a_protocol_evaluates(qt_app):
+    w = _history_plot()
+    w.show()
+    w.add_window([None, None], t=0.0)  # nothing evaluated yet
+    assert not w._hist_w.isVisible() and w._hist_idx is None
+    w.add_window([None, True], [None, 0.5], t=0.5)
+    assert w._hist_w.isVisible()
+    assert w._cmb_hist.currentIndex() == 1  # the first modality a protocol drives
+    w._chk_hist.setChecked(False)
+    assert not w._hist_w.isVisible()
+
+
+def test_the_rolling_and_session_reward_rates(qt_app):
+    w = _history_plot()
+    for k in range(120):  # 60 s: rewarded in the first 30 s only
+        rewarded = None if 40 <= k < 50 else k < 60  # 5 s not evaluated (paused)
+        w.add_window([rewarded, None], [1.0 + k / 100, None], t=0.5 * k)
+    h = w.history("sensor_power")
+    assert h["t"][-1] == pytest.approx(59.5 / 60)
+    assert h["rate"][59] == pytest.approx(100.0)
+    assert h["rate"][-1] == pytest.approx(0.0)  # the last 30 s: none rewarded
+    assert h["session_rate"] == pytest.approx(100 * 50 / 110)  # paused windows left out
+    assert h["threshold"][-1] == pytest.approx(2.19)
+    assert np.isnan(w.history("entropy")["session_rate"])
+
+
+def test_this_run_beside_the_earlier_ones(qt_app):
+    w = _history_plot(
+        past_runs=[
+            {"label": "run 1", "reward_rate": {"sensor_power": 0.2}},
+            {"label": "run 2", "reward_rate": {"entropy": 0.9}},  # another modality's
+            {"label": "run 3", "reward_rate": {"sensor_power": 0.4}},
+        ]
+    )
+    w.show()
+    for k in range(4):
+        w.add_window([k % 2 == 0, None], t=float(k))
+    heights = w._runs_bars.opts["height"]
+    assert list(heights) == pytest.approx([20.0, 40.0, 50.0])
+    ticks = [label for _, label in w._runs_plot.getAxis("bottom")._tickLevels[0]]
+    assert ticks == ["run 1", "run 3", "this run"]
+
+
+def test_the_history_is_kept_while_the_display_is_paused(qt_app):
+    w = _history_plot()
+    w._toggle_pause(True)
+    w.add_window([True, None], t=0.0)
+    assert w.history("sensor_power")["session_rate"] == pytest.approx(100.0)
