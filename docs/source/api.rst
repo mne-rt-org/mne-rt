@@ -56,6 +56,7 @@ Visualisation
    mne_rt.viz.EvokedBrainPlot
    mne_rt.viz.TopomapPlot
    mne_rt.viz.PSDPlot
+   mne_rt.viz.OperatorPanel
    mne_rt.viz.ConnectivityPlot
    mne_rt.viz.TopoPlot
    mne_rt.viz.ButterflyPlot
