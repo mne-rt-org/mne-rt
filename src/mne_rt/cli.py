@@ -615,6 +615,11 @@ def _add_run_parser(sub):
         help="Show the live power spectrum (PSDPlot), over the baseline's.",
     )
     p.add_argument(
+        "--spectrogram",
+        action="store_true",
+        help="Show the live spectrogram (SpectrogramPlot): power over time and frequency.",
+    )
+    p.add_argument(
         "--operator",
         action="store_true",
         help="Open the operator panel: session state, signal quality, and controls to "
@@ -1668,6 +1673,7 @@ def _cmd_run(args) -> None:
                 raw=not args.no_raw,
                 topo=args.topomap,
                 psd=args.psd,
+                spectrogram=args.spectrogram,
                 brain=args.brain,
                 connectivity=args.connectivity,
                 operator=args.operator,

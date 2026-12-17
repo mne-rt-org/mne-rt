@@ -1456,12 +1456,52 @@ def test_the_psd_viewer_gets_the_windows_the_band_and_the_baseline(tmp_path, mon
     assert pushed and all(s == (4, 256) for s in pushed)
 
 
+def test_the_spectrogram_gets_every_window_with_its_time(tmp_path, monkeypatch):
+    import mne
+
+    pushed, made = [], []
+
+    class _Spy(viz.SpectrogramPlot):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            made.append(self)
+
+        def push(self, data, t=None):
+            pushed.append((np.shape(data), t))
+            super().push(data, t)
+
+    monkeypatch.setattr(viz, "SpectrogramPlot", _Spy)
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, duration=20.0), info, n_repeat=np.inf)
+    try:
+        nf.record_baseline(baseline_duration=4)
+        nf.record_main(
+            duration=3.0,
+            winsize=1.0,
+            modality="sensor_power",
+            modality_params={"sensor_power": {"frange": [9, 12]}},
+            viewers=["spectrogram"],
+            viewer_options={"spectrogram": {"relative": True, "span": 30}},
+        )
+    finally:
+        nf.save()
+    (plot,) = made
+    assert plot._band == (9.0, 12.0) and plot._relative and plot._span == 30.0
+    assert plot._step == 0.5 and plot._base is not None
+    assert len(pushed) == len(nf.window_onsets)  # every window, not the latest only
+    assert all(s == (4, 256) for s, _ in pushed)
+    steps = np.diff([t for _, t in pushed])[:-1]  # the session's last window can be short
+    assert np.all((steps > 0.3) & (steps < 0.8))  # a hop apart, on the stream's clock
+
+
+@pytest.mark.parametrize("viewer", ["psd", "spectrogram"])
 @pytest.mark.parametrize(
     "ch_type, options, match",
     [("misc", {}, "needs EEG"), ("eeg", {"fmin": 140.0, "fmax": 150.0}, "Nyquist")],
 )
 def test_the_psd_viewer_is_refused_before_any_window(
-    tmp_path, monkeypatch, ch_type, options, match
+    tmp_path, monkeypatch, ch_type, options, match, viewer
 ):
     import mne
 
@@ -1476,8 +1516,8 @@ def test_the_psd_viewer_is_refused_before_any_window(
                 duration=1.0,
                 winsize=0.5,
                 modality="sensor_power",
-                viewers=["nf", "psd"],
-                viewer_options={"psd": options},
+                viewers=["nf", viewer],
+                viewer_options={viewer: options},
             )
     finally:
         nf._disconnect()

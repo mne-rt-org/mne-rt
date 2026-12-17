@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.SpectrogramPlot` shows power over time and frequency, scrolling, in dB or as the
+  change from the baseline's (``viewers=[..., "spectrogram"]``, ``mne-rt run --spectrogram``).
 - :class:`~mne_rt.viz.OperatorPanel` is the experimenter's window during a session: its state, each
   channel's signal quality, and controls to pause the feedback, mark events, add notes and end it
   (``viewers=[..., "operator"]``, ``mne-rt run --operator``); paused windows get a ``paused`` column.

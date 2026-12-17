@@ -89,6 +89,7 @@ if TYPE_CHECKING:  # the viewers need Qt: imported where record_main opens them
         OperatorPanel,
         PSDPlot,
         RawPlot,
+        SpectrogramPlot,
         TopomapPlot,
     )
 
@@ -2516,7 +2517,9 @@ class RTStream(ModalityMixin):
             the NF monitor), ``"raw"`` (:class:`~mne_rt.viz.RawPlot`, the
             scrolling M/EEG), ``"topo"`` (:class:`~mne_rt.viz.TopomapPlot`, band
             power on the scalp; needs a montage), ``"psd"``
-            (:class:`~mne_rt.viz.PSDPlot`, the power spectrum), ``"operator"``
+            (:class:`~mne_rt.viz.PSDPlot`, the power spectrum),
+            ``"spectrogram"`` (:class:`~mne_rt.viz.SpectrogramPlot`, power over
+            time and frequency), ``"operator"``
             (:class:`~mne_rt.viz.OperatorPanel`, the experimenter's window: the
             session's state, each channel's signal quality, and controls to
             pause the feedback, mark events, add notes and end the session,
@@ -2546,6 +2549,11 @@ class RTStream(ModalityMixin):
               the first modality's ``frange``); ``"log"`` (default True, power
               in dB); ``"smoothing"`` (default 0.5). The baseline's spectrum is
               drawn under the windows'.
+            * ``"spectrogram"``: ``"fmin"`` and ``"fmax"`` (Hz, default 1.0 and
+              45.0); ``"band"`` (Hz, marked; default the first modality's
+              ``frange``); ``"span"`` (seconds shown: 30, 60, 120 or 300;
+              default 60); ``"relative"`` (default False: power in dB; True:
+              change from the baseline's, in dB).
             * ``"operator"``: ``"marks"`` (up to 9 labels for one-click marks,
               on the keys 1 to 9; default ``("blink", "movement", "talking")``).
             * ``"brain"``: ``"surf"`` (``"inflated"``, ``"pial"``, ``"white"``,
@@ -2732,9 +2740,11 @@ class RTStream(ModalityMixin):
         show_brain_activation = "brain" in o.viewers
         show_connectivity = "connectivity" in o.viewers
         show_psd = "psd" in o.viewers
+        show_spec = "spectrogram" in o.viewers
         show_operator = "operator" in o.viewers
         self._operator_ended = False
         psd_options = o.viewer_options["psd"]
+        spec_options = o.viewer_options["spectrogram"]
         time_window = o.viewer_options["nf"]["time_window"]
         display_smoothing = o.viewer_options["nf"]["smoothing"]
         topo_bands = o.viewer_options["topo"]["bands"]
@@ -3128,16 +3138,21 @@ class RTStream(ModalityMixin):
 
         # Before any window shows, so none is left open behind the error.
         _psd_types = {"eeg", "mag", "grad", "seeg", "ecog", "dbs"}
-        if (
-            show_psd
-            and not set(self._acquired_info(use_picks=False).get_channel_types()) & _psd_types
+        for _name, _on, _opts in (
+            ("psd", show_psd, psd_options),
+            ("spectrogram", show_spec, spec_options),
         ):
-            raise ValueError('The "psd" viewer needs EEG, MEG, sEEG, ECoG or DBS channels.')
-        if show_psd and not psd_options["fmin"] < min(psd_options["fmax"], self._sfreq / 2):
-            raise ValueError(
-                f'viewer_options["psd"]: fmin ({psd_options["fmin"]} Hz) must be below fmax '
-                f"and Nyquist ({self._sfreq / 2} Hz)."
-            )
+            if not _on:
+                continue
+            if not set(self._acquired_info(use_picks=False).get_channel_types()) & _psd_types:
+                raise ValueError(
+                    f'The "{_name}" viewer needs EEG, MEG, sEEG, ECoG or DBS channels.'
+                )
+            if not _opts["fmin"] < min(_opts["fmax"], self._sfreq / 2):
+                raise ValueError(
+                    f'viewer_options["{_name}"]: fmin ({_opts["fmin"]} Hz) must be below fmax '
+                    f"and Nyquist ({self._sfreq / 2} Hz)."
+                )
 
         if show_brain_activation:
             # Before any window shows: without an inverse operator _push_brain draws
@@ -3159,6 +3174,7 @@ class RTStream(ModalityMixin):
             or show_topo
             or show_connectivity
             or show_psd
+            or show_spec
             or show_operator
         )
         app = None
@@ -3218,16 +3234,27 @@ class RTStream(ModalityMixin):
             )
             raw_plot.show()
 
+        # The PSD and spectrogram viewers mark the first modality's band unless
+        # a band is given, and compare with the baseline filtered as the stream.
+        _first_band = None
+        for _s in specs:
+            _fr = (self.mod_params_dict.get(_s.name) or {}).get("frange")
+            if _fr is not None and np.shape(_fr) == (2,):
+                _first_band = tuple(float(f) for f in _fr)
+                break
+
+        def _viewer_baseline() -> Optional[np.ndarray]:
+            if getattr(self, "raw_baseline", None) is None:
+                return None
+            _base = self.raw_baseline.get_data(picks=self._acquired_ch_names(use_picks=False))
+            # Already filtered when recorded after the stream's filters were on.
+            if getattr(self, "_prefiltered_baseline", None) is not self.raw_baseline:
+                _base = self._filter_as_stream(_base, float(self.raw_baseline.info["sfreq"]))
+            return _base
+
         if show_psd:
-            # Every good channel, as RawPlot; shaded at the first modality's band
-            # unless a band is given.
-            _psd_band = psd_options["band"]
-            if _psd_band is None:
-                for _s in specs:
-                    _fr = (self.mod_params_dict.get(_s.name) or {}).get("frange")
-                    if _fr is not None and np.shape(_fr) == (2,):
-                        _psd_band = tuple(float(f) for f in _fr)
-                        break
+            # Every good channel, as RawPlot.
+            _psd_band = psd_options["band"] if psd_options["band"] is not None else _first_band
             psd_plot = viz.PSDPlot(
                 info=self._acquired_info(use_picks=False),
                 sfreq=self._sfreq,
@@ -3237,20 +3264,33 @@ class RTStream(ModalityMixin):
                 log=psd_options["log"],
                 display_smoothing=psd_options["smoothing"],
             )
-            if getattr(self, "raw_baseline", None) is not None:
-                try:
-                    _base = self.raw_baseline.get_data(
-                        picks=self._acquired_ch_names(use_picks=False)
-                    )
-                    # Already filtered when recorded after the stream's filters were on.
-                    if getattr(self, "_prefiltered_baseline", None) is not self.raw_baseline:
-                        _base = self._filter_as_stream(
-                            _base, float(self.raw_baseline.info["sfreq"])
-                        )
+            try:
+                _base = _viewer_baseline()
+                if _base is not None:
                     psd_plot.set_baseline(_base, n_times=self.window_size_s)
-                except Exception:
-                    logger.warning("The PSD viewer could not draw the baseline.", exc_info=True)
+            except Exception:
+                logger.warning("The PSD viewer could not draw the baseline.", exc_info=True)
             psd_plot.show()
+
+        spec_plot: Optional[SpectrogramPlot] = None
+        if show_spec:
+            spec_plot = viz.SpectrogramPlot(
+                info=self._acquired_info(use_picks=False),
+                sfreq=self._sfreq,
+                step=winsize / 2.0,  # a column per hop
+                fmin=spec_options["fmin"],
+                fmax=spec_options["fmax"],
+                span=float(spec_options["span"]),
+                band=spec_options["band"] if spec_options["band"] is not None else _first_band,
+                relative=spec_options["relative"],
+            )
+            try:
+                _base = _viewer_baseline()
+                if _base is not None:
+                    spec_plot.set_baseline(_base, n_times=self.window_size_s)
+            except Exception:
+                logger.warning("The spectrogram could not use the baseline.", exc_info=True)
+            spec_plot.show()
 
         conn_plot: Optional[ConnectivityPlot] = None
         if show_connectivity:
@@ -3284,6 +3324,7 @@ class RTStream(ModalityMixin):
                     nf_plot,
                     topo_plot,
                     psd_plot,
+                    spec_plot,
                     brain_plot.plotter.app_window if brain_plot is not None else None,
                     raw_plot,
                     conn_plot,
@@ -3306,6 +3347,10 @@ class RTStream(ModalityMixin):
         nf_queue: _queue.Queue = _queue.Queue(maxsize=4)
         topo_queue: Optional[_queue.Queue] = (
             _queue.Queue(maxsize=2) if topo_plot is not None else None
+        )
+        # Every window is a column, so more are queued than for the PSD's latest.
+        spec_queue: Optional[_queue.Queue] = (
+            _queue.Queue(maxsize=32) if spec_plot is not None else None
         )
         psd_queue: Optional[_queue.Queue] = (
             _queue.Queue(maxsize=2) if psd_plot is not None else None
@@ -3544,6 +3589,14 @@ class RTStream(ModalityMixin):
                 topo_queue.put_nowait(window)
             except _queue.Full:
                 pass
+
+        def _push_spec(window: np.ndarray, t: Optional[float]) -> None:
+            if spec_queue is None:
+                return
+            try:
+                spec_queue.put_nowait((window, t))
+            except _queue.Full:
+                pass  # drawn as a gap
 
         def _push_psd(window: np.ndarray) -> None:
             if psd_queue is None:
@@ -3998,12 +4051,19 @@ class RTStream(ModalityMixin):
                     # is part of the record from here on, whatever the displays
                     # below do.
                     _commit()
-                    if topo_queue is not None or brain_queue is not None or psd_queue is not None:
+                    if (
+                        topo_queue is not None
+                        or brain_queue is not None
+                        or psd_queue is not None
+                        or spec_queue is not None
+                    ):
                         # Both displays show every good channel: `data` if picks are all of them,
                         # else the uncorrected window, as the corrector was fitted on picks only.
                         _full = data if _picks_all else _win_all[_good_rows]
                         _push_topo(_full)
                         _push_psd(_full)
+                        # Unknown times are placed a hop after the last: no other clock.
+                        _push_spec(_full, _t_end if _t_end > 0.0 else None)
                         _push_brain(_full)
 
             except BaseException as exc:
@@ -4059,10 +4119,13 @@ class RTStream(ModalityMixin):
                 if _finished[0]:
                     return
                 _finished[0] = True
+                if spec_timer is not None and spec_timer.isActive():
+                    _pump_spec()  # its last columns, still queued
                 for _t in (
                     signal_timer,
                     topo_timer,
                     psd_timer,
+                    spec_timer,
                     brain_timer,
                     raw_timer,
                     conn_timer,
@@ -4255,6 +4318,25 @@ class RTStream(ModalityMixin):
                 psd_timer.start()
                 psd_plot.closed.connect(psd_timer.stop)
 
+            spec_timer: Optional[QTimer] = None
+            if spec_plot is not None:
+                _spec_warned = [False]
+
+                def _pump_spec() -> None:
+                    try:
+                        while not spec_queue.empty():
+                            spec_plot.push(*spec_queue.get_nowait())
+                    except Exception:
+                        if not _spec_warned[0]:
+                            _spec_warned[0] = True
+                            logger.warning("Spectrogram update failed.", exc_info=True)
+
+                spec_timer = QTimer()
+                spec_timer.setInterval(200)
+                spec_timer.timeout.connect(_pump_spec)
+                spec_timer.start()
+                spec_plot.closed.connect(spec_timer.stop)
+
             # Its own slower timer, so brain renders never block the signal pump: one
             # render() at the end, after deferred updates.
             brain_timer: Optional[QTimer] = None
@@ -4318,6 +4400,8 @@ class RTStream(ModalityMixin):
                 _paced.append((topo_timer, 200))
             if psd_timer is not None:
                 _paced.append((psd_timer, 200))
+            if spec_timer is not None:
+                _paced.append((spec_timer, 200))
             if brain_timer is not None:
                 _paced.append((brain_timer, 200))
             if raw_timer is not None:
@@ -4446,7 +4530,7 @@ class RTStream(ModalityMixin):
         # Before saving, so a save that raises cannot leave them on screen. All
         # of them, not just the neurofeedback trace: leaving the others open
         # means a second block stacks a fresh set of windows on top of the last.
-        for _w in (nf_plot, raw_plot, topo_plot, psd_plot, conn_plot, op_panel):
+        for _w in (nf_plot, raw_plot, topo_plot, psd_plot, spec_plot, conn_plot, op_panel):
             if _w is not None:
                 try:
                     _w.close()
@@ -4469,8 +4553,9 @@ class RTStream(ModalityMixin):
         # take None as no viewer), and one that outlived the join, or a failed
         # save's traceback, would otherwise keep them alive.
         nf_plot = raw_plot = topo_plot = psd_plot = brain_plot = conn_plot = op_panel = None
+        spec_plot = None
         signal_timer = conn_timer = topo_timer = psd_timer = brain_timer = raw_timer = None
-        op_timer = done_timer = None
+        op_timer = done_timer = spec_timer = None
         _paced = shedder = None
 
         try:

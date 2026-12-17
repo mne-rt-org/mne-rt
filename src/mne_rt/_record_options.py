@@ -13,13 +13,14 @@ from types import SimpleNamespace
 from typing import Any
 from warnings import warn
 
-VIEWERS = ("nf", "raw", "topo", "psd", "brain", "connectivity", "operator")
+VIEWERS = ("nf", "raw", "topo", "psd", "spectrogram", "brain", "connectivity", "operator")
 DEFAULT_VIEWERS = ("nf", "raw")
 VIEWER_OPTIONS = {
     "nf": {"time_window": 30.0, "smoothing": 0.3},
     "raw": {},
     "topo": {"bands": None, "smoothing": 1.0},
     "psd": {"fmin": 1.0, "fmax": 45.0, "band": None, "log": True, "smoothing": 0.5},
+    "spectrogram": {"fmin": 1.0, "fmax": 45.0, "band": None, "span": 60.0, "relative": False},
     "brain": {"surf": "inflated", "mode": "power", "freq_range": (8.0, 13.0), "smoothing": 0.3},
     "connectivity": {},
     "operator": {"marks": ("blink", "movement", "talking")},
@@ -173,6 +174,24 @@ def resolve(
         )
     if psd["band"] is not None and not (len(psd["band"]) == 2 and psd["band"][0] < psd["band"][1]):
         raise ValueError(f'viewer_options["psd"]: band must be (f_low, f_high), got {psd["band"]}.')
+    spec = options["spectrogram"]
+    if not 0.0 <= spec["fmin"] < spec["fmax"]:
+        raise ValueError(
+            'viewer_options["spectrogram"]: fmin must be at least 0 and below fmax, got '
+            f"{spec['fmin']} and {spec['fmax']}."
+        )
+    if spec["band"] is not None and not (
+        len(spec["band"]) == 2 and spec["band"][0] < spec["band"][1]
+    ):
+        raise ValueError(
+            f'viewer_options["spectrogram"]: band must be (f_low, f_high), got {spec["band"]}.'
+        )
+    if not (
+        isinstance(spec["span"], (int, float)) and float(spec["span"]) in (30.0, 60.0, 120.0, 300.0)
+    ):
+        raise ValueError(
+            f'viewer_options["spectrogram"]: span must be 30, 60, 120 or 300 s, got {spec["span"]}.'
+        )
     marks = options["operator"]["marks"]
     if isinstance(marks, str) or not all(isinstance(m, str) and m.strip() for m in marks):
         raise ValueError(
