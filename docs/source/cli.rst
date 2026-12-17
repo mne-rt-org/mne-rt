@@ -430,6 +430,9 @@ Options (inherits all ``baseline`` flags above, plus):
    * - ``--psd``
      - —
      - Enable the live power spectrum (:class:`~mne_rt.viz.PSDPlot`)
+   * - ``--spectrogram``
+     - —
+     - Enable the live spectrogram (:class:`~mne_rt.viz.SpectrogramPlot`)
    * - ``--operator``
      - —
      - Open the operator panel (:class:`~mne_rt.viz.OperatorPanel`): pause, mark, note, end
@@ -544,7 +547,7 @@ For the mathematical background of every modality, see :doc:`modalities`.
 Real-time visualisation
 -----------------------
 
-All eight plot windows are available as CLI flags and can be combined freely:
+All plot windows are available as CLI flags and can be combined freely:
 
 .. list-table::
    :header-rows: 1
@@ -562,6 +565,8 @@ All eight plot windows are available as CLI flags and can be combined freely:
      - :class:`~mne_rt.viz.TopomapPlot` — live per-band scalp topography
    * - ``--psd``
      - :class:`~mne_rt.viz.PSDPlot` — live power spectrum over the baseline's
+   * - ``--spectrogram``
+     - :class:`~mne_rt.viz.SpectrogramPlot` — power over time and frequency, scrolling
    * - ``--operator``
      - :class:`~mne_rt.viz.OperatorPanel` — the experimenter's window: state, quality, controls
    * - ``--brain``
@@ -575,7 +580,7 @@ All eight plot windows are available as CLI flags and can be combined freely:
    * - ``--tfr``
      - :class:`~mne_rt.viz.TFRPlot` — Morlet wavelet TFR heatmaps
 
-The first six (``--nf``, ``--raw``, ``--topomap``, ``--psd``, ``--operator``, ``--brain``) work with
+The first seven (``--nf``, ``--raw``, ``--topomap``, ``--psd``, ``--spectrogram``, ``--operator``, ``--brain``) work with
 continuous feature extraction (``mne-rt run``).  The epoch-based windows
 (``--epoch-plot``, ``--erp``, ``--butterfly``, ``--compare-evoked``, ``--tfr``)
 require ``--stim-ch``.  Use ``mne-rt demo-erp`` to try them without a live recording.
