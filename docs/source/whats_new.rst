@@ -206,6 +206,9 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- The :ref:`latency` page shows the distribution of the loop's latency for each chunk size and
+  channel count, and each feature method's compute time, source space included, drawn by
+  ``benchmarks/latency.py --plot``.
 - An example on coherence and volume conduction: ``coh`` and ``imcoh`` side by side on a
   stream whose coupling changes from none to a shared source to a delayed interaction.
 - **A version switcher.** The documentation is published for each version, as
