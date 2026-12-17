@@ -13,6 +13,9 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.NFPlot` shows the session's history under the traces: the reward rate over the last
+  30 s and since the start, the threshold, and this run's reward rate beside earlier runs'
+  (:attr:`RTStream.run_history <mne_rt.RTStream.run_history>`).
 - :class:`~mne_rt.viz.SpectrogramPlot` shows power over time and frequency, scrolling, in dB or as the
   change from the baseline's (``viewers=[..., "spectrogram"]``, ``mne-rt run --spectrogram``).
 - :class:`~mne_rt.viz.OperatorPanel` is the experimenter's window during a session: its state, each
@@ -208,6 +211,8 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- New tutorial :ref:`tut-measure-latency`: a session's loop latency and each modality's time per
+  window, measured and plotted.
 - The :ref:`latency` page shows the distribution of the loop's latency for each chunk size and
   channel count, and each feature method's compute time, source space included, drawn by
   ``benchmarks/latency.py --plot``.

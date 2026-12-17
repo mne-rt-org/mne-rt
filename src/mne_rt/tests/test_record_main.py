@@ -1742,3 +1742,103 @@ def test_a_pause_hides_the_combined_trace_too(tmp_path, monkeypatch, array_info)
     )
     assert np.isfinite(pushed[0]).any()
     assert np.isnan(pushed[-1]).all()
+
+
+def test_nf_history_gets_every_window_and_runs_are_kept(tmp_path, monkeypatch):
+    import mne
+
+    from mne_rt.protocols import ThresholdProtocol
+
+    made, added = [], []
+
+    class _NF(viz.NFPlot):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            made.append(self)
+
+        def add_window(self, rewards, thresholds=None, t=None):
+            added.append((list(rewards), t))
+            super().add_window(rewards, thresholds, t)
+
+    monkeypatch.setattr(viz, "NFPlot", _NF)
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, duration=30.0), info, n_repeat=np.inf)
+    try:
+        for run in (1, 2):
+            added.clear()
+            nf.record_main(
+                duration=3.0,
+                winsize=1.0,
+                modality="sensor_power",
+                protocol=ThresholdProtocol(threshold=0.0),  # power is always above
+                viewers=["nf"],
+                run=run,
+                save=(),
+                disconnect=False,
+            )
+            assert len(added) == len(nf.window_onsets)
+            assert all(r == [True] for r, _ in added)
+            assert np.all(np.diff([t for _, t in added]) > 0)
+    finally:
+        nf._disconnect()
+    assert nf.run_history == [
+        {"label": "run 1", "reward_rate": {"sensor_power": 1.0}},
+        {"label": "run 2", "reward_rate": {"sensor_power": 1.0}},
+    ]
+    assert made[1]._past_runs == nf.run_history[:1]
+
+
+def test_nf_shows_z_scored_values_in_z(tmp_path, monkeypatch):
+    import mne
+
+    made = []
+
+    class _NF(viz.NFPlot):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            made.append(self)
+
+    monkeypatch.setattr(viz, "NFPlot", _NF)
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, duration=20.0), info, n_repeat=np.inf)
+    try:
+        nf.record_baseline(baseline_duration=4)
+        nf.record_main(
+            duration=1.0, winsize=1.0, modality="sensor_power", normalize=True, viewers=["nf"]
+        )
+    finally:
+        nf._disconnect()
+    assert made[0]._units == ["z"]
+
+
+def test_an_interrupted_run_is_not_kept_for_comparison(tmp_path, monkeypatch):
+    import mne
+
+    from mne_rt.protocols import ThresholdProtocol
+
+    class _Proto(ThresholdProtocol):
+        calls = 0
+
+        def evaluate(self, value, t=None):
+            _Proto.calls += 1
+            if _Proto.calls == 3:
+                raise KeyboardInterrupt
+            return super().evaluate(value, t) if t is not None else super().evaluate(value)
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, duration=20.0), info, n_repeat=np.inf)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            nf.record_main(
+                duration=3.0,
+                winsize=1.0,
+                modality="sensor_power",
+                protocol=_Proto(threshold=0.0),
+                viewers=[],
+            )
+    finally:
+        nf._disconnect()
+    assert nf.run_history == []
