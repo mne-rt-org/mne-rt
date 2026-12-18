@@ -539,6 +539,166 @@ def test_the_timeline_stays_on_the_session_and_without_the_features(tmp_path):
     assert "Session timeline" in html
 
 
+def test_the_saved_raw_is_the_recording_once_not_the_overlapping_windows(tmp_path):
+    """Windows overlap by half: kept whole, each sample was saved twice."""
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    ramp = np.arange(int(30 * 256.0), dtype=float)
+    data = np.tile(ramp * 1e-9, (4, 1))  # each sample's index, on every channel
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(data, info, n_repeat=np.inf)
+    try:
+        nf.record_main(duration=4.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    raw = mne.io.read_raw_fif(saved["raw"], verbose=False)
+    samples = np.round(raw.get_data()[0] * 1e9)
+    skipped = np.zeros(samples.size, bool)
+    for a in raw.annotations:
+        start = int(round(a["onset"] * 256.0))
+        skipped[start : start + int(round(a["duration"] * 256.0))] = True
+    # One sample after the other, but where the session did not read (marked).
+    steps = np.diff(samples)[~(skipped[1:] | skipped[:-1])]
+    assert np.all(steps == 1)
+    assert samples[0] == 0  # the stream's first sample, not the unfilled buffer
+    # From its first sample to the last window's end, on the stream's clock.
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    last_end = nf.window_onsets[-1] + 1.0 - 1 / 256.0
+    assert raw.times[-1] == pytest.approx(last_end - meta["raw_t0_lsl"], abs=1.5 / 256.0)
+    assert meta["raw_t1_lsl"] == pytest.approx(last_end, abs=1.5 / 256.0)
+
+
+def test_samples_the_session_did_not_read_are_marked_in_the_saved_raw(tmp_path):
+    import time
+
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    ramp = np.arange(int(60 * 256.0), dtype=float)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(np.tile(ramp * 1e-9, (4, 1)), info, n_repeat=np.inf)
+    original, calls = nf._sensor_power, [0]
+
+    def _slow_once(*a, **k):
+        calls[0] += 1
+        if calls[0] == 3:
+            time.sleep(0.3)  # 3 s of session time at 10x: longer than a window
+        return original(*a, **k)
+
+    nf._sensor_power = _slow_once
+    try:
+        nf.record_main(duration=6.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    raw = mne.io.read_raw_fif(saved["raw"], verbose=False)
+    (skip,) = raw.annotations
+    assert skip["description"] == "BAD_ACQ_SKIP" and skip["duration"] > 0.5
+    samples = np.round(raw.get_data()[0] * 1e9)
+    after = int(round((skip["onset"] + skip["duration"]) * 256.0))
+    # The samples after the gap are where they were in the stream.
+    assert samples[after] - samples[int(round(skip["onset"] * 256.0)) - 1] == pytest.approx(
+        after - int(round(skip["onset"] * 256.0)) + 1, abs=1
+    )
+
+
+def test_a_saved_session_replays_with_its_raw_in_step(tmp_path):
+    pytest.importorskip("qtpy")
+    import mne
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt.viz import SessionReplay
+    from mne_rt.viz.tests._helpers import tear_down_widgets
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_main(duration=4.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    app = QApplication.instance() or QApplication([])
+    try:
+        w = SessionReplay(saved["nf_data"])  # finds the raw beside it
+        assert w._raw is not None
+        n = len(nf.window_onsets)
+        assert w.window_at(w._t_max)["index"] == n - 1
+        # The raw's last sample is the last window's.
+        last = w._raw_offset + (w._raw_data.shape[1] - 1) / 256.0
+        assert last == pytest.approx(w._win_t1[-1] - 1 / 256.0, abs=1.5 / 256.0)
+        w.close()
+    finally:
+        tear_down_widgets(app)
+
+
+@pytest.mark.parametrize(
+    "true_rate, stall, back, n_zeros",
+    [
+        (256.05, 0.0, False, 0),  # an amplifier a little fast: no gap from drift
+        (256.0, 90.0, False, 90 * 256),  # a long stall: filled, later samples in place
+        (256.0, 0.0, True, 0),  # a clock that goes back: nothing to fill
+        (256.0, 3600.0, False, 0),  # a jump longer than the session: the clock's
+    ],
+)
+def test_the_saved_raw_fills_real_gaps_only(tmp_path, true_rate, stall, back, n_zeros):
+    nf = _make_rt_stream(tmp_path)
+    nf._sfreq = 256.0
+    nf.duration = 300.0
+    chunks, starts, ends, t = [], [], [], 100.0
+    for k in range(40):
+        if k == 20:
+            t += stall - (1.0 if back else 0.0)
+        chunks.append(np.full((2, 128), float(k)))
+        starts.append(t)
+        ends.append(t + 127 / true_rate)
+        t += 128 / true_rate
+    nf._raw_chunks, nf._raw_starts, nf._raw_ends = chunks, starts, ends
+    data, t0, skips = nf._continuous_raw()
+    assert t0 == 100.0
+    assert data.shape[1] == 40 * 128 + n_zeros
+    assert sum(round(d * 256) for _, d in skips) == n_zeros
+    if n_zeros:
+        ((onset, _),) = skips
+        assert onset == 20 * 128 / 256.0
+        assert data[0, 20 * 128 + n_zeros] == 20  # the piece after the stall
+
+
+def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
+    """A sender that restarts stamps from an earlier time: nothing is new by time."""
+    import logging
+
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    ramp = np.arange(int(60 * 256.0), dtype=float)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(np.tile(ramp * 1e-9, (4, 1)), info, n_repeat=np.inf)
+    read, calls = nf._read_window, [0]
+
+    def _back_after_five(*a, **k):
+        win, ts = read(*a, **k)
+        calls[0] += 1
+        return win, (ts - 5.0 if calls[0] > 5 else ts)
+
+    nf._read_window = _back_after_five
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logging.getLogger("mne_rt").addHandler(handler)  # it does not propagate
+    try:
+        nf.record_main(duration=6.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        logging.getLogger("mne_rt").removeHandler(handler)
+        saved = nf.save(raw_data=True)
+    assert sum("went back" in r.getMessage() for r in records) == 1
+    samples = np.round(mne.io.read_raw_fif(saved["raw"], verbose=False).get_data()[0] * 1e9)
+    # In order, and once: at the jump itself the times cannot tell how far the
+    # stream got, so a hop's jitter (a few samples) may be missing there, no more.
+    steps = np.diff(samples)
+    assert np.all(steps >= 1) and np.sum(steps != 1) <= 1
+    assert steps.max() < 64
+
+
 def test_each_window_is_saved_with_the_threshold_it_was_judged_against(tmp_path):
     """A staircase moves after comparing: the level read after evaluate() is the next."""
     import mne

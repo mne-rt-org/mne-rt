@@ -163,6 +163,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_demo_decode_parser(subparsers)
     _add_baseline_parser(subparsers)
     _add_run_parser(subparsers)
+    _add_replay_parser(subparsers)
 
     return parser
 
@@ -472,6 +473,33 @@ def _add_baseline_parser(sub):
         "--fname",
         metavar="FILE",
         help="Any MNE-readable file to simulate (.fif, .vhdr, .edf, .bdf, .set, ...) - requires --mock.",
+    )
+    return p
+
+
+def _add_replay_parser(sub):
+    p = sub.add_parser(
+        "replay",
+        help="Replay a saved session.",
+        description=textwrap.dedent("""\
+            Scrub or play through a session saved by 'mne-rt run': its features,
+            rewards, markers and operator events, and its raw signal when saved
+            (--save raw).
+        """),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("session", help="The session's beh/<stem>_beh.json.")
+    p.add_argument(
+        "--raw",
+        default=None,
+        help="The raw file the session saved, if moved from eeg/<stem>_eeg.fif.",
+    )
+    p.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        choices=[0.5, 1.0, 2.0, 4.0, 8.0],
+        help="Playback speed (default: 1).",
     )
     return p
 
@@ -1436,6 +1464,21 @@ def _check_flat_surf(surf: str, subjects_fs_dir, show_brain: bool) -> None:
         )
 
 
+def _cmd_replay(args) -> None:
+    """Open the replay window on a saved session."""
+    from mne_rt.viz import require_qt
+
+    require_qt("The replay window")
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt.viz import SessionReplay
+
+    app = QApplication.instance() or QApplication(sys.argv)
+    win = SessionReplay(args.session, raw=args.raw, speed=args.speed)
+    win.show()
+    app.exec()
+
+
 def _cmd_run(args) -> None:
     """Run a real-time M/EEG session."""
     import sys
@@ -1731,6 +1774,7 @@ def main(argv=None) -> None:
         "demo-decode": _cmd_demo_decode,
         "baseline": _cmd_baseline,
         "run": _cmd_run,
+        "replay": _cmd_replay,
     }
 
     handler = dispatch.get(args.command)

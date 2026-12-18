@@ -3,7 +3,7 @@
 CLI
 ===
 
-MNE-RT provides an ``mne-rt`` shell command with six sub-commands.
+MNE-RT provides an ``mne-rt`` shell command with seven sub-commands.
 
 .. code-block:: text
 
@@ -15,6 +15,7 @@ MNE-RT provides an ``mne-rt`` shell command with six sub-commands.
     mne-rt demo-decode  [options]
     mne-rt baseline     --subject ID --subjects-dir DIR [options]
     mne-rt run          --subject ID --subjects-dir DIR --duration N [options]
+    mne-rt replay       SESSION_BEH_JSON [options]
 
 Global options:
 
@@ -489,6 +490,32 @@ Options (inherits all ``baseline`` flags above, plus):
      - 0.25
      - EMA smoothing factor applied to each feature value (``1.0`` = no smoothing,
        ``0.1`` = heavy smoothing)
+
+``mne-rt replay``
+-----------------
+
+Scrub or play through a saved session in :class:`~mne_rt.viz.SessionReplay`:
+its features, rewards, markers and operator events, and its raw
+signal when the session saved it (``--save raw``).
+
+.. code-block:: console
+
+    $ mne-rt replay /data/sub-sub01/ses-01/beh/sub-sub01_ses-01_task-neurofeedback_beh.json
+    $ mne-rt replay session_beh.json --raw moved/session_eeg.fif --speed 2
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 15 60
+
+   * - Option
+     - Default
+     - Description
+   * - ``--raw``
+     - beside it
+     - The raw file the session saved, if moved from ``eeg/<stem>_eeg.fif`` next to its ``beh`` folder
+   * - ``--speed``
+     - 1
+     - Playback speed: 0.5, 1, 2, 4 or 8
 
 Available feature modalities
 -----------------------------

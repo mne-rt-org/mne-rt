@@ -25,6 +25,9 @@ PSDPlot
 SpectrogramPlot
     Live spectrogram: each window's spectrum as a scrolling column, in dB or
     relative to the baseline's (Qt + pyqtgraph).
+SessionReplay
+    Scrub or play through a saved session: raw data, features, rewards,
+    markers and operator events in step.
 TopoPlot
     Live-updating scalp-layout ERP display — one mini-plot per electrode.
 TFRPlot
@@ -64,6 +67,7 @@ _VIEWERS = {
     "PSDPlot": "psd_plot",
     "SpectrogramPlot": "spectrogram_plot",
     "RawPlot": "raw_plot",
+    "SessionReplay": "session_replay",
     "TFRPlot": "tfr_plot",
     "TopoPlot": "topo_plot",
     "TopomapPlot": "topomap_plot",
@@ -137,6 +141,7 @@ __all__ = [
     "PSDPlot",
     "SpectrogramPlot",
     "OperatorPanel",
+    "SessionReplay",
     "TopoPlot",
     "TFRPlot",
     "ButterflyPlot",
