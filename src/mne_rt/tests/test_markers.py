@@ -449,7 +449,8 @@ def test_no_marker_stream_leaves_the_table_unchanged(tmp_path, array_info):
 
     assert nf.window_conditions == []
     payload = json.loads(next(pathlib.Path(nf.subject_dir).rglob("*_beh.json")).read_text())
-    assert set(payload["windows"]) == {"onset", "duration", "onset_lsl"}
+    # The artifact flags, tracked by default, are the session's, not markers'.
+    assert set(payload["windows"]) == {"onset", "duration", "onset_lsl", "artifact"}
     assert "markers" not in payload
 
     tsvs = list(pathlib.Path(nf.subject_dir).rglob("*_beh.tsv"))

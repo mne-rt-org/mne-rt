@@ -111,7 +111,12 @@ def test_bad_windows_are_rejected_and_saved_as_missing(tmp_path, array_info):
         )
         rejected = np.array(nf.window_rejected, bool)
         values = np.array(nf.nf_data["sensor_power"])
-        loud = np.array([np.abs(c).max() > 100e-6 for c in nf._raw_chunks])
+        # Each window whole, from the recording: the kept pieces are its new samples only.
+        rec, t0, _ = nf._continuous_raw()
+        starts = np.round((np.array(nf.window_onsets) - t0) * SFREQ).astype(int)
+        n_win = int(round(np.median(nf.window_durations) * SFREQ))
+        # The first window may start before the stream had filled its buffer.
+        loud = np.array([np.abs(rec[:, max(i, 0) : i + n_win]).max() > 100e-6 for i in starts])
         assert rejected.any() and not rejected.all()
         # The potato rejects the windows the bursts reach, and only those.
         assert (rejected == loud).mean() >= 0.9
@@ -277,9 +282,12 @@ def test_artifact_rate_uses_peak_to_peak_amplitude(tmp_path, array_info):
         try:
             nf.connect_to_array(data, array_info, n_repeat=np.inf)
             nf.record_main(duration=6.0, viewers=[], track={"artifact_rate": 100.0})
-            return nf.artifact_rate
         finally:
-            nf.save()
+            saved = nf.save()
+        # Each window's flag is saved, so a replay can show which windows they were.
+        flags = json.loads(saved["nf_data"].read_text())["windows"]["artifact"]
+        assert flags == nf.window_artifact and np.mean(flags) == nf.artifact_rate
+        return nf.artifact_rate
 
     # By absolute value the offset session would score 1.0 and the swing 0.0.
     offset = 150e-6 + 1e-6 * rng.standard_normal((n_ch, n))
@@ -357,3 +365,23 @@ def test_artifact_rate_says_meg_keeps_its_own_limits(tmp_path, caplog):
     finally:
         logging.getLogger("mne_rt").removeHandler(caplog.handler)
         nf.save()
+
+
+def test_a_flat_channel_leaves_the_snr_of_the_others(tmp_path, array_info):
+    """A flat channel's in-band share is 0/0: it made every window's SNR n/a."""
+    flat = array_info["ch_names"][-1]
+
+    def snr(data, session):
+        nf = _make_rt_stream(tmp_path, session=session)
+        try:
+            nf.connect_to_array(data, array_info, n_repeat=np.inf)
+            nf.record_main(duration=4.0, viewers=[], track={"snr": (8.0, 13.0)})
+            return np.array(nf.snr_data)
+        finally:
+            nf.save()
+
+    with_flat = snr(_eeg(array_info, 20.0, flat=(flat,)), "01")
+    assert np.isfinite(with_flat).all()
+    clean = snr(_eeg(array_info, 20.0), "02")
+    # The same rhythm on the other channels: the same SNR, give or take the noise.
+    assert np.median(with_flat) == pytest.approx(np.median(clean), abs=1.0)

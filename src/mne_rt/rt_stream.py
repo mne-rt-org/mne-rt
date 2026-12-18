@@ -3676,11 +3676,18 @@ class RTStream(ModalityMixin):
         _abandoned = threading.Event()
         # Holds the KeyboardInterrupt that ended a headless run early, if any.
         _interrupted: list[BaseException] = []
+        # The recording, once: each window's samples the one before did not have
+        # (windows overlap), and the stream time of the first of them.
         _raw_chunks: list[np.ndarray] = []
+        _raw_starts: list[float] = []
+        _raw_ends: list[float] = []  # the stream time of each piece's last sample
+        _clock_back_warned = [False]
         # What the loop appends to per window. A failed window is rolled back, so a
         # failed run saves whole windows only.
         _window_lists = [
             _raw_chunks,
+            _raw_starts,
+            _raw_ends,
             _acq_delays,
             _lat_read,
             _lat_out,
@@ -3909,7 +3916,34 @@ class RTStream(ModalityMixin):
                         _n_artifact_windows[0] += _flagged
                         _win_artifact.append(int(_flagged))
 
-                    _raw_chunks.append(data.copy())
+                    # The samples no window before kept, from what was kept rather
+                    # than state of its own: a window rolled back takes its samples
+                    # with it, and the next one has them. A zero timestamp is the
+                    # buffer not yet filled, not a sample.
+                    if _ts.size == data.shape[1]:
+                        _keep = _ts > 0
+                        _last = next((e for e in reversed(_raw_ends) if np.isfinite(e)), None)
+                        if _last is not None and _ts[-1] < _last - 0.5 / self._sfreq:
+                            # The stream's clock went back (a sender restarted): no
+                            # time tells new from seen, so a hop's worth, as untimed.
+                            if not _clock_back_warned[0]:
+                                _clock_back_warned[0] = True
+                                logger.warning(
+                                    "The stream's timestamps went back %.2f s; the saved raw "
+                                    "file continues from there.",
+                                    _last - _ts[-1],
+                                )
+                            _keep[: -max(1, self.window_size_s // 2)] = False
+                        elif _last is not None:
+                            _keep &= _ts > _last + 0.5 / self._sfreq
+                        _raw_chunks.append(data[:, _keep].copy())
+                        _kept_ts = _ts[_keep]
+                        _raw_starts.append(float(_kept_ts[0]) if _kept_ts.size else float("nan"))
+                        _raw_ends.append(float(_kept_ts[-1]) if _kept_ts.size else float("nan"))
+                    else:  # no times: a hop's worth, as the windows advance by one
+                        _raw_chunks.append(data[:, -max(1, self.window_size_s // 2) :].copy())
+                        _raw_starts.append(float("nan"))
+                        _raw_ends.append(float("nan"))
                     if _channel_detector is not None:
                         _found = _channel_detector.update(data)
                         # A score over less than a full history is one window's verdict:
@@ -3950,14 +3984,25 @@ class RTStream(ModalityMixin):
                         if track_snr:
                             from mne_rt.tools import compute_bandpower
 
-                            _sig = compute_bandpower(data, self._sfreq, _snr_frange, method="welch")
-                            _all = compute_bandpower(
-                                data, self._sfreq, (0.5, self._sfreq / 2 - 1), method="welch"
-                            )
-                            _noise = _all.mean() - _sig.mean()
-                            _snr_data.append(
-                                float(10.0 * np.log10(_sig.mean() / (abs(_noise) + 1e-300)))
-                            )
+                            # Each channel's share of its own power; a flat channel has
+                            # none (0/0), so it is left out rather than make it n/a.
+                            with np.errstate(invalid="ignore", divide="ignore"):
+                                _sig = compute_bandpower(
+                                    data, self._sfreq, _snr_frange, method="welch"
+                                )
+                                _all = compute_bandpower(
+                                    data, self._sfreq, (0.5, self._sfreq / 2 - 1), method="welch"
+                                )
+                            _live = np.isfinite(_sig) & np.isfinite(_all)
+                            if _live.any():
+                                _noise = _all[_live].mean() - _sig[_live].mean()
+                                _snr_data.append(
+                                    float(
+                                        10.0 * np.log10(_sig[_live].mean() / (abs(_noise) + 1e-300))
+                                    )
+                                )
+                            else:
+                                _snr_data.append(float("nan"))
 
                         futures = [
                             self.executor.submit(nf_fns[i], data, **precomps[i])
@@ -4165,8 +4210,16 @@ class RTStream(ModalityMixin):
                 if _finished[0]:
                     return
                 _finished[0] = True
+                # The last windows, still queued: a session shorter than a pump's
+                # interval would otherwise end without reaching the viewer.
                 if spec_timer is not None and spec_timer.isActive():
-                    _pump_spec()  # its last columns, still queued
+                    _pump_spec()
+                if topo_timer is not None and topo_timer.isActive():
+                    _pump_topo_qt()
+                if psd_timer is not None and psd_timer.isActive():
+                    _pump_psd()
+                if raw_timer is not None and raw_timer.isActive():
+                    _pump_raw()
                 if nf_plot is not None and signal_timer.isActive():
                     _pump_signal()  # the last windows' history, still queued
                 for _t in (
@@ -4561,6 +4614,8 @@ class RTStream(ModalityMixin):
         self.gate_conditions = gate_conditions
         self.n_gated_windows = n_gated
         self._raw_chunks = _final[id(_raw_chunks)]
+        self._raw_starts = _final[id(_raw_starts)]
+        self._raw_ends = _final[id(_raw_ends)]
 
         # A gate that never opened looks exactly like a working session from the
         # outside: features are computed and saved, the plot updates, and the
@@ -6115,6 +6170,9 @@ class RTStream(ModalityMixin):
         rejected = _take("window_rejected")
         if rejected:
             windows["rejected"] = [int(v) for v in rejected]
+        artifact = _take("window_artifact")
+        if artifact:
+            windows["artifact"] = [int(v) for v in artifact]
         return (windows, t0) if with_t0 else windows
 
     def _session_meta(self, *, start_iso: Optional[str] = None) -> dict:
@@ -6315,6 +6373,10 @@ class RTStream(ModalityMixin):
                 payload["meta"]["clock"] = "lsl_stream_clock"
             if _windows:
                 payload["windows"] = _windows
+            if getattr(self, "_raw_chunks", None):
+                # Where the saved raw file starts on the stream's clock, to place it
+                # against the windows' onset_lsl.
+                _, payload["meta"]["raw_t0_lsl"], payload["meta"]["raw_t1_lsl"] = self._raw_layout()
             # The markers themselves, as received. Every per-window column above
             # is a lossy projection of this: a marker inside a window that was
             # dropped for being short appears in no column at all.
@@ -6398,9 +6460,15 @@ class RTStream(ModalityMixin):
         if raw_data:
             chunks = getattr(self, "_raw_chunks", None)
             if chunks:
-                raw_all = np.concatenate(chunks, axis=1)
-                # The chunks are the analysed windows: `picks`, bads left out.
+                raw_all, _, skips = self._continuous_raw()
+                # The analysed channels: `picks`, bads left out.
                 raw_nf = RawArray(raw_all, self._acquired_info(), verbose=False)
+                if skips:
+                    raw_nf.set_annotations(
+                        mne.Annotations(
+                            [a for a, _ in skips], [d for _, d in skips], "BAD_ACQ_SKIP"
+                        )
+                    )
                 p = self.subject_dir / "eeg" / f"{stem}_eeg.fif"
                 raw_nf.save(p, overwrite=True, verbose=False)
                 saved["raw"] = p
@@ -6413,6 +6481,66 @@ class RTStream(ModalityMixin):
                 )
 
         return saved
+
+    def _raw_layout(self) -> tuple[list, Optional[float], Optional[float]]:
+        """The kept pieces in order, each with the zeros to put before it.
+
+        Returns ``([(piece, n_zeros), ...], t0, t1)``: the stream times of the
+        recording's first and last samples, ``None`` if no piece was timed. A
+        gap is measured from the previous timed piece's last sample, so clock
+        drift and jitter do not open one; a clock that goes back opens none, and
+        a jump longer than the session is the clock's, not a stall, so it is not
+        filled either.
+        """
+        chunks = list(getattr(self, "_raw_chunks", []) or [])
+        n_pieces = len(chunks)
+        starts = (list(getattr(self, "_raw_starts", []) or []) + [np.nan] * n_pieces)[:n_pieces]
+        ends = (list(getattr(self, "_raw_ends", []) or []) + [np.nan] * n_pieces)[:n_pieces]
+        sfreq = float(self._sfreq)
+        longest = (float(getattr(self, "duration", 0) or 0) + 60.0) * sfreq
+        layout, t0, n, last_end = [], None, 0, None
+        for chunk, start, end in zip(chunks, starts, ends):
+            if not chunk.shape[1]:
+                continue
+            zeros = 0
+            if np.isfinite(start):
+                if t0 is None:
+                    t0 = float(start) - n / sfreq  # untimed pieces before it come first
+                if last_end is not None:
+                    zeros = max(0, int(round((start - last_end) * sfreq)) - 1)
+                if zeros > longest:
+                    logger.warning(
+                        "The stream's clock jumped %.0f s, longer than the session; the "
+                        "saved raw file joins the samples on either side.",
+                        zeros / sfreq,
+                    )
+                    zeros = 0
+            layout.append((chunk, zeros))
+            n += zeros + chunk.shape[1]
+            if np.isfinite(end):
+                last_end = float(end)
+        return layout, t0, last_end
+
+    def _continuous_raw(self) -> tuple[np.ndarray, Optional[float], list]:
+        """The session's recording from the kept pieces, each at its time.
+
+        Returns ``(data, t0, skips)``: the samples, the stream time of the first
+        (``None`` if no piece was timed), and ``(onset, duration)`` in seconds
+        of each gap the session did not read, filled with zeros.
+        """
+        layout, t0, _ = self._raw_layout()
+        sfreq = float(self._sfreq)
+        n_ch = layout[0][0].shape[0] if layout else 0
+        # One allocation: a long session's recording is the largest thing saved.
+        data = np.zeros((n_ch, sum(z + c.shape[1] for c, z in layout)))
+        skips, n = [], 0
+        for chunk, zeros in layout:
+            if zeros:
+                skips.append((n / sfreq, zeros / sfreq))
+                n += zeros
+            data[:, n : n + chunk.shape[1]] = chunk
+            n += chunk.shape[1]
+        return data, t0, skips
 
     @classmethod
     def load_nf_data(cls, path: Union[str, Path]) -> dict:

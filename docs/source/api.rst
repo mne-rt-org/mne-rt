@@ -58,6 +58,7 @@ Visualisation
    mne_rt.viz.PSDPlot
    mne_rt.viz.SpectrogramPlot
    mne_rt.viz.OperatorPanel
+   mne_rt.viz.SessionReplay
    mne_rt.viz.ConnectivityPlot
    mne_rt.viz.TopoPlot
    mne_rt.viz.ButterflyPlot
