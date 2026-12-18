@@ -671,6 +671,64 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
 
       See :class:`mne_rt.viz.OperatorPanel` for the full API reference.
 
+   .. tab:: SessionReplay
+
+      .. raw:: html
+
+         <div class="viz-tab-card">
+           <div class="viz-tab-header">
+             <div class="viz-tab-title-row">
+               <h3 class="viz-tab-title">SessionReplay</h3>
+             </div>
+             <p class="viz-tab-subtitle">Scrub through a saved session</p>
+           </div>
+           <div class="viz-tab-body">
+             <p class="viz-tab-desc">
+               After the session, for debriefing and teaching: the raw signal, the
+               features, their rewards and the events, all at the same moment.
+             </p>
+             <div class="viz-feature-grid">
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Raw signal</strong> up to the cursor, channels chosen on the scalp, scaled with + and −</span>
+               </div>
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Each feature</strong> with its rewarded windows</span>
+               </div>
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Quality</strong>: SNR, artifact and rejected windows, channels found bad</span>
+               </div>
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Click to jump</strong>, wheel to zoom, play at 0.5x to 8x, step by window</span>
+               </div>
+             </div>
+             <div class="viz-media-wrap">
+               <img src="_static/viz/SessionReplay.png" alt="SessionReplay: occipital raw signal above sensor power with its threshold, rewards, conditions and markers">
+             </div>
+           </div>
+         </div>
+
+      .. code-block:: python
+
+         nf.record_main(duration=300, modality="sensor_power", save=("raw",))
+
+         from mne_rt.viz import SessionReplay
+
+         replay = SessionReplay(nf.subject_dir / "beh" / "sub-01_ses-01_task-neurofeedback_beh.json")
+         replay.show()
+
+      Or from a terminal: ``mne-rt replay <path to the _beh.json>``. The raw
+      signal is shown when the session saved it (``save=("raw",)``), and the
+      quality rows when it tracked them (``track=``). The status bar reads out
+      the window under the cursor. Space plays or pauses, the arrow keys step
+      one window, ``+`` and ``-`` scale the raw signal; a double click shows
+      the whole session again.
+
+      See :class:`mne_rt.viz.SessionReplay` for the full API reference.
+
    .. tab:: TFRPlot
 
       .. raw:: html
