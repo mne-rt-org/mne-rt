@@ -295,11 +295,11 @@ _TIME_COLUMNS = ("onset", "duration")
 _MARKER_COLUMNS = ("condition", "n_markers", "gated", "paused", "rejected")
 
 
-def _nf_columns(*, nf_data, windows=None, reward=None, snr=None):
+def _nf_columns(*, nf_data, windows=None, reward=None, snr=None, threshold=None):
     """Assemble the ordered column names and their per-window series.
 
     BIDS requires ``onset`` first and ``duration`` second, so the timing columns
-    lead; features, rewards and SNR follow.
+    lead; features, rewards, thresholds and SNR follow.
     """
     columns: list[str] = []
     combined: dict[str, list] = {}
@@ -314,6 +314,10 @@ def _nf_columns(*, nf_data, windows=None, reward=None, snr=None):
         if vals:
             columns.append(f"reward_{name}")
             combined[f"reward_{name}"] = list(vals)
+    for name, vals in (threshold or {}).items():
+        if vals:
+            columns.append(f"threshold_{name}")
+            combined[f"threshold_{name}"] = list(vals)
     if snr:
         columns.append("snr_db")
         combined["snr_db"] = list(snr)
@@ -327,6 +331,7 @@ def write_nf_beh_tsv(
     windows: Optional[dict] = None,
     reward: Optional[dict] = None,
     snr: Optional[list] = None,
+    threshold: Optional[dict] = None,
     sidecar: bool = False,
     meta: Optional[dict] = None,
 ) -> Path:
@@ -352,6 +357,11 @@ def write_nf_beh_tsv(
         Empty series are skipped.
     snr : list | None
         Per-window SNR in dB, written as ``snr_db``.
+    threshold : dict | None
+        ``{modality: [threshold per window]}``, the level each window was judged
+        against, written as ``threshold_<modality>``.
+
+        .. versionadded:: 1.4.0
     sidecar : bool, default False
         Also write the ``_beh.json`` sidecar describing the columns. BIDS wants
         one whenever column names are not part of the standard vocabulary,
@@ -375,7 +385,9 @@ def write_nf_beh_tsv(
     tsv_path = Path(tsv_path)
     tsv_path.parent.mkdir(parents=True, exist_ok=True)
 
-    columns, combined = _nf_columns(nf_data=nf_data, windows=windows, reward=reward, snr=snr)
+    columns, combined = _nf_columns(
+        nf_data=nf_data, windows=windows, reward=reward, snr=snr, threshold=threshold
+    )
 
     n_rows = max((len(v) for v in combined.values()), default=0)
 
@@ -414,6 +426,7 @@ def describe_nf_columns(
     reward: Optional[dict] = None,
     snr: Optional[list] = None,
     meta: Optional[dict] = None,
+    threshold: Optional[dict] = None,
 ) -> dict:
     """Describe the ``_beh.tsv`` columns, in BIDS sidecar form.
 
@@ -421,7 +434,9 @@ def describe_nf_columns(
     standalone sidecar: BIDS would name it ``<stem>_beh.json``, which is already
     the session payload's filename. That payload embeds this dict instead.
     """
-    columns = _nf_columns(nf_data=nf_data, windows=windows, reward=reward, snr=snr)[0]
+    columns = _nf_columns(
+        nf_data=nf_data, windows=windows, reward=reward, snr=snr, threshold=threshold
+    )[0]
     return _column_descriptions(columns, meta or {})
 
 
@@ -515,6 +530,14 @@ def _column_descriptions(columns: list, meta: dict) -> dict:
             descriptions[col] = {
                 "LongName": f"Reward magnitude for {col[len('reward_') :]}",
                 "Description": ("Protocol magnitude when the reward criterion was met, else 0.0."),
+            }
+        elif col.startswith("threshold_"):
+            descriptions[col] = {
+                "LongName": f"Reward threshold for {col[len('threshold_') :]}",
+                "Description": (
+                    "The level the protocol judged the window against; n/a where it "
+                    "did not judge it (feedback off, warmup, a rejected window)."
+                ),
             }
         else:
             descriptions[col] = {

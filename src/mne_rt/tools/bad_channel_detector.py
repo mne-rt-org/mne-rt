@@ -58,6 +58,8 @@ class BadChannelDetector:
         has lost contact or broken its reference will de-correlate from
         its neighbours while the neighbours remain correlated with each other.
         Requires channel positions to be set in ``info`` (i.e. montage applied).
+        Simulated channels of independent noise all fail it: neighbours on a
+        scalp share signal, and simulated data needs a shared component too.
 
     ``"hf_noise"``
         Channels with an abnormally high ratio of high-frequency power

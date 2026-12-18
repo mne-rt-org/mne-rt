@@ -17,6 +17,17 @@ def evaluate_protocol(protocol: Any, value: float, t: Optional[float] = None) ->
     return protocol.evaluate(value)
 
 
+def judged_threshold(protocol: Any) -> Optional[float]:
+    """The level the protocol's last ``evaluate()`` compared against.
+
+    ``judged_threshold`` where the protocol has it; for one that does not, its
+    ``current_threshold``, which an adaptive protocol may already have moved.
+    """
+    if hasattr(protocol, "judged_threshold"):
+        return protocol.judged_threshold
+    return getattr(protocol, "current_threshold", None)
+
+
 def needs_two_values(protocol: Any) -> bool:
     """Whether a protocol, or one it wraps, evaluates a pair of values."""
     from .multiband import MultiBandProtocol

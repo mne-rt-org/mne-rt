@@ -131,6 +131,7 @@ class LinearTrendProtocol:
         self._history: collections.deque[float] = collections.deque(maxlen=window)
         self._n_evaluated: int = 0
         self._smoothed: Optional[float] = None
+        self._judged: Optional[float] = None
         self._slope: float = 0.0
         self._r2: float = 0.0
 
@@ -200,6 +201,7 @@ class LinearTrendProtocol:
         self._history.clear()
         self._n_evaluated = 0
         self._smoothed = None
+        self._judged = None
         self._slope = 0.0
         self._r2 = 0.0
 
@@ -217,6 +219,18 @@ class LinearTrendProtocol:
     def n_evaluated(self) -> int:
         """Total number of values evaluated since init or last :meth:`reset`."""
         return self._n_evaluated
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The level the last :meth:`evaluate` compared the value against.
+
+        ``None`` before the first comparison and for a window it did not
+        compare (warmup). Unlike :attr:`current_threshold`, which an adaptive
+        protocol has already moved on for the next window.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._judged
 
     @property
     def current_threshold(self) -> None:

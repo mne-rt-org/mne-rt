@@ -111,6 +111,7 @@ class ThresholdProtocol:
         self._history: collections.deque[bool] = collections.deque(maxlen=history_len)
         self._values_history: collections.deque[float] = collections.deque(maxlen=history_len)
         self._smoothed: Optional[float] = None
+        self._judged: Optional[float] = None
         self._n_evaluated: int = 0
 
     def evaluate(self, value: float) -> tuple[bool, float]:
@@ -150,6 +151,7 @@ class ThresholdProtocol:
 
         smoothed = self._smoothed
 
+        self._judged = float(self._threshold)  # before the adaptive step moves it
         if self.direction == "up":
             crossed = smoothed > self._threshold
         else:
@@ -196,6 +198,7 @@ class ThresholdProtocol:
         self._history.clear()
         self._values_history.clear()
         self._smoothed = None
+        self._judged = None
         self._n_evaluated = 0
 
     @property
@@ -223,6 +226,18 @@ class ThresholdProtocol:
             New threshold value.
         """
         self._threshold = float(val)
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The level the last :meth:`evaluate` compared the value against.
+
+        ``None`` before the first comparison and for a window it did not
+        compare (warmup). Unlike :attr:`current_threshold`, which an adaptive
+        protocol has already moved on for the next window.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._judged
 
     @property
     def current_threshold(self) -> float:

@@ -154,6 +154,7 @@ class UpDownStaircaseProtocol:
         self._last_direction: Optional[str] = None
         self._n_evaluated: int = 0
         self._smoothed: Optional[float] = None
+        self._judged: Optional[float] = None
 
     def evaluate(self, value: float) -> tuple[bool, float]:
         """Evaluate one NF value and update the staircase.
@@ -187,6 +188,7 @@ class UpDownStaircaseProtocol:
         smoothed = self._smoothed
         self._n_evaluated += 1
 
+        self._judged = float(self.threshold)  # before the staircase moves it
         if self.direction == "up":
             crossed = smoothed > self.threshold
         else:
@@ -260,6 +262,19 @@ class UpDownStaircaseProtocol:
         self._last_direction = None
         self._n_evaluated = 0
         self._smoothed = None
+        self._judged = None
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The level the last :meth:`evaluate` compared the value against.
+
+        ``None`` before the first comparison and for a window it did not
+        compare (warmup). Unlike :attr:`current_threshold`, which an adaptive
+        protocol has already moved on for the next window.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._judged
 
     @property
     def current_threshold(self) -> float:
