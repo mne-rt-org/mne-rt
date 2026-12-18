@@ -1,0 +1,814 @@
+"""Replay a saved session: its raw data, features, rewards and events in step.
+
+Classes
+-------
+SessionReplay
+    Scrub or play through a session saved by :meth:`mne_rt.RTStream.save`, for
+    debriefing and teaching.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Optional, Union
+
+import mne
+import numpy as np
+import pyqtgraph as pg
+from mne.defaults import _handle_default
+from qtpy.QtCore import Qt, QTimer, Signal
+from qtpy.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QSlider,
+    QStatusBar,
+    QVBoxLayout,
+    QWidget,
+)
+
+from mne_rt._logging import logger, set_log_level
+from mne_rt.viz import _panel, _theme
+from mne_rt.viz._decimate import peak_decimate
+from mne_rt.viz._labels import _label_for
+from mne_rt.viz._layout import fit_to_screen
+from mne_rt.viz._sensor_selector import SensorSelector, sensor_positions
+from mne_rt.viz.nf_plot import _COLORS, _REWARD_ALPHA, _REWARD_COLOR
+
+SPEEDS = (0.5, 1.0, 2.0, 4.0, 8.0)
+SPANS = (5.0, 10.0, 20.0, 30.0)
+_TICK_S = 0.05  # playback timer
+_MAX_RAW_SHOWN = 20  # raw channels shown at first; the scalp map chooses others
+_PAUSED_COLOR = (255, 183, 77, 40)
+_MARKER_COLOR = "#c0c0d8"
+_OPERATOR_COLOR = "#ffb74d"
+_ARTIFACT_COLOR = "#ffb74d"
+_REJECTED_COLOR = "#e57373"
+_STRIP_PX = 26
+
+
+def _floats(values) -> np.ndarray:
+    """A saved column as floats, ``None`` (a window with no value) as NaN."""
+    return np.array([np.nan if v is None else float(v) for v in values], dtype=float)
+
+
+def _spans(t0: np.ndarray, t1: np.ndarray, on: np.ndarray) -> list[tuple[float, float]]:
+    """Contiguous ``(start, stop)`` of the windows where ``on``, merged."""
+    out: list[list[float]] = []
+    for a, b, flag in zip(t0, t1, on):
+        if not flag or not (np.isfinite(a) and np.isfinite(b)):
+            continue
+        if out and a <= out[-1][1] + 1e-9:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out]
+
+
+def _raw_beside(fname: Path) -> Optional[Path]:
+    """``eeg/<stem>_eeg.fif`` next to ``beh/<stem>_beh.json``, if saved."""
+    if not fname.name.endswith("_beh.json"):
+        return None
+    stem = fname.name[: -len("_beh.json")]
+    path = fname.parent.parent / "eeg" / f"{stem}_eeg.fif"
+    return path if path.exists() else None
+
+
+class SessionReplay(QMainWindow):
+    """Scrub or play through a saved session.
+
+    The session's features, one row each over the whole session, with the
+    windows the protocol rewarded, the windows the operator paused, the
+    conditions, the markers and the operator's marks and notes; its quality,
+    the SNR and the windows over the artifact limit or rejected, and when a
+    channel was found bad; above them, the raw signal up to the cursor, when it
+    was saved, its channels chosen on a scalp map. Click or drag the cursor, or
+    the slider, play at 0.5x to 8x, or step window by window; the wheel zooms
+    the session and a double click shows all of it. The status bar reads out
+    the window under the cursor.
+
+    Parameters
+    ----------
+    fname : str | Path | dict
+        The session's ``beh/<stem>_beh.json``, written by
+        :meth:`mne_rt.RTStream.save`, or its content as loaded by
+        :meth:`mne_rt.RTStream.load_nf_data`.
+    raw : str | Path | mne.io.Raw | None
+        The raw file the session saved (``save=("raw",)``), if it is not
+        ``eeg/<stem>_eeg.fif`` beside ``fname``'s folder; ``None`` uses that one,
+        or shows none. Another recording cannot be placed in the session's time
+        and is not shown.
+    span : float
+        Seconds of raw signal shown, ending at the cursor: 5, 10, 20 or 30.
+    speed : float
+        Playback speed: 0.5, 1, 2, 4 or 8 times real time.
+    verbose : bool | str | int | None
+        Control verbosity of the logging output.
+
+    Notes
+    -----
+    The raw file is placed by the stream time of its first sample, saved since
+    1.4.0. A file from an earlier version holds the analysed windows end to end,
+    overlapping, and is not shown.
+
+    Keys: space plays or pauses, the left and right arrows step one window,
+    ``+`` and ``-`` scale the raw signal.
+
+    .. versionadded:: 1.4.0
+    """
+
+    #: Emitted when the window is closed, *before* Qt tears down the widget.
+    closed = Signal()
+
+    def __init__(
+        self,
+        fname: Union[str, Path, dict],
+        raw: Union[str, Path, mne.io.BaseRaw, None] = None,
+        *,
+        span: float = 10.0,
+        speed: float = 1.0,
+        verbose=None,
+    ) -> None:
+        set_log_level(verbose)
+        # Everything that can refuse, before the window exists: a half-built
+        # QMainWindow left behind is torn down later, in someone else's loop.
+        if float(span) not in SPANS:
+            raise ValueError(f"span must be one of {SPANS}, got {span}.")
+        if float(speed) not in SPEEDS:
+            raise ValueError(f"speed must be one of {SPEEDS}, got {speed}.")
+        if isinstance(fname, dict):
+            payload, path = fname, None
+        else:
+            path = Path(fname)
+            payload = json.loads(path.read_text())
+        ns = SimpleNamespace()
+        self._load_session(ns, payload)
+        self._load_raw(ns, raw if raw is not None else (_raw_beside(path) if path else None))
+        super().__init__()
+        vars(self).update(vars(ns))
+        self._span, self._speed = float(span), float(speed)
+        self._t = 0.0
+        self._playing = False
+        self._build_ui()
+        self.setWindowTitle(
+            "MNE-RT — Replay" + (f": {path.name[: -len('_beh.json')]}" if path else "")
+        )
+        fit_to_screen(self, 1400, 860)
+        self._timer = QTimer(self)
+        self._timer.setInterval(int(_TICK_S * 1000))
+        self._timer.timeout.connect(self._tick)
+        self.seek(self._t_min)
+
+    # The session
+
+    @staticmethod
+    def _load_session(ns, payload: dict) -> None:
+        meta = payload.get("meta", {})
+        windows = payload.get("windows") or {}
+        if not windows.get("onset"):
+            raise ValueError(
+                "The session has no window times (its stream had not timestamped "
+                "any window), so it cannot be replayed."
+            )
+        data = payload.get("data", {})
+        ns._mods = [m for m in meta.get("modalities", data) if m in data]
+        if not ns._mods:
+            raise ValueError("The session has no feature to replay.")
+        ns._t0_lsl = meta.get("t0_lsl")
+        onset = _floats(windows["onset"])
+        n = len(onset)
+        dur = _floats(windows.get("duration", [meta.get("winsize_s", np.nan)] * n))
+        ns._win_t0, ns._win_t1 = onset, onset + dur
+        # Each window's own stretch of time, from the previous window's end to its
+        # own, where its value is drawn: windows overlap, so their full extents
+        # would too. Never longer than the window (after a gap, say).
+        prev = np.concatenate([[-np.inf], ns._win_t1[:-1]])
+        ns._slot_t0 = np.fmax(np.nan_to_num(prev, nan=-np.inf), ns._win_t0)
+        ns._values = {m: _floats(data[m])[:n] for m in ns._mods}
+        ns._rewarded = {}
+        for m in ns._mods:
+            r = data.get(f"reward_{m}")
+            if r is not None:
+                ns._rewarded[m] = np.nan_to_num(_floats(r)[:n]) > 0
+        ns._conditions = list(windows.get("condition") or [None] * n)
+        ns._paused = np.asarray(windows.get("paused") or [0] * n, dtype=bool)
+        ns._rejected = np.asarray(windows.get("rejected") or [0] * n, dtype=bool)
+        ns._gated = np.asarray(windows.get("gated") or [0] * n, dtype=bool)
+        ns._artifact = np.asarray(windows.get("artifact") or [0] * n, dtype=bool)
+        snr = data.get("snr_db")
+        ns._snr = _floats(snr)[:n] if snr is not None else None
+        # A channel found bad, at the end of the window that found it.
+        ns._bad_found = {}
+        for ch, k in (meta.get("bad_channels_found") or {}).items():
+            if 0 <= int(k) < n and np.isfinite(ns._win_t1[int(k)]):
+                ns._bad_found[str(ch)] = float(ns._win_t1[int(k)])
+
+        def _rel(times):
+            return _floats(times) - ns._t0_lsl if ns._t0_lsl is not None else np.full(0, np.nan)
+
+        markers = payload.get("markers") or {}
+        ns._marker_t = _rel(markers.get("onset_lsl", []))
+        names = {int(c): str(k) for k, c in (meta.get("marker_id") or {}).items()}
+        ns._marker_label = [
+            names.get(int(c), str(c)) for c in list(markers.get("code", []))[: ns._marker_t.size]
+        ]
+        op = payload.get("operator") or {}
+        ns._op_t = _rel(op.get("onset_lsl", []))
+        ns._op_kind = list(op.get("kind", []))[: ns._op_t.size]
+        ns._op_text = list(op.get("text", []))[: ns._op_t.size]
+        ns._meta = meta
+        finite = ns._win_t1[np.isfinite(ns._win_t1)]
+        ns._t_min = float(np.nanmin(ns._win_t0)) if np.isfinite(ns._win_t0).any() else 0.0
+        ns._t_max = float(finite.max()) if finite.size else 1.0
+
+    @staticmethod
+    def _load_raw(ns, raw) -> None:
+        ns._raw = None
+        if raw is None:
+            return
+        if not isinstance(raw, mne.io.BaseRaw):
+            raw = mne.io.read_raw_fif(raw, preload=True, verbose=False)
+        raw_t0 = ns._meta.get("raw_t0_lsl")
+        if raw_t0 is None or ns._t0_lsl is None:
+            logger.warning(
+                "The session's raw file cannot be placed: it was saved before "
+                "mne-rt 1.4, as the analysed windows end to end, overlapping. "
+                "Replaying without it."
+            )
+            return
+        picks = mne.pick_types(raw.info, meg=True, eeg=True, seeg=True, ecog=True, dbs=True)
+        if not len(picks):
+            logger.warning("The raw file has no M/EEG channel; replaying without it.")
+            return
+        offset = float(raw_t0) - float(ns._t0_lsl)  # its first sample's time
+        # The rate its samples came at, from its first and last sample's stream
+        # times: an amplifier a little off its nominal rate drifts a second an
+        # hour or more from it.
+        sfreq = raw.info["sfreq"]
+        raw_t1 = ns._meta.get("raw_t1_lsl")
+        if raw_t1 is not None and raw.n_times > 1 and float(raw_t1) > float(raw_t0):
+            sfreq = (raw.n_times - 1) / (float(raw_t1) - float(raw_t0))
+        # Placed by the session's own start time, so it must be the session's own
+        # file: that one ends with the last window.
+        end = offset + raw.n_times / sfreq
+        if abs(end - ns._t_max) > 1.0:
+            logger.warning(
+                "The raw file ends %.1f s from the session's last window, so it is not "
+                "the file the session saved; replaying without it.",
+                end - ns._t_max,
+            )
+            return
+        raw = raw.copy().pick(picks).load_data(verbose=False)
+        ns._raw = raw
+        ns._raw_offset = offset
+        ns._raw_sf = sfreq
+        ns._raw_shown = list(raw.ch_names[:_MAX_RAW_SHOWN])
+        ns._raw_gain = 1.0
+        types = raw.get_channel_types()
+        scal = _handle_default("scalings")
+        ns._raw_data = raw.get_data() * np.array([scal.get(t, 1.0) for t in types])[:, None]
+        units = {_handle_default("units").get(t, "") for t in types}
+        ns._raw_unit = units.pop() if len(units) == 1 else ""
+        # One spacing for all: five robust standard deviations of a typical channel.
+        spread = np.median(np.std(ns._raw_data, axis=1)) if ns._raw_data.size else 1.0
+        ns._raw_step = 5.0 * float(spread) if spread > 0 else 1.0
+        scale = raw.info["sfreq"] / sfreq  # the file's seconds are nominal ones
+        ns._skips = [
+            (offset + a["onset"] * scale, a["duration"] * scale)
+            for a in raw.annotations
+            if a["description"] == "BAD_ACQ_SKIP"
+        ]
+
+    # Navigation
+
+    @property
+    def time(self) -> float:
+        """The cursor's time in seconds from the first window's onset."""
+        return self._t
+
+    def seek(self, t: float) -> None:
+        """Move the cursor to ``t`` seconds from the first window's onset."""
+        self._t = float(np.clip(t, self._t_min, self._t_max))
+        for line in self._cursors:
+            line.blockSignals(True)
+            line.setPos(self._t)
+            line.blockSignals(False)
+        self._slider.blockSignals(True)
+        self._slider.setValue(int(round((self._t - self._t_min) * 1000)))
+        self._slider.blockSignals(False)
+        self._time_label.setText(f"{self._clock(self._t)} / {self._clock(self._t_max)}")
+        self._follow()
+        self._draw_raw()
+        self._readout()
+
+    def show_all(self) -> None:
+        """Show the whole session, after zooming in."""
+        if self._feature_plots:
+            self._feature_plots[0].setXRange(self._t_min, self._t_max, padding=0.01)
+
+    def _follow(self) -> None:
+        """Keep the cursor in view when zoomed in: the view turns a page."""
+        if not self._feature_plots:
+            return
+        x0, x1 = self._feature_plots[0].viewRange()[0]
+        if x0 <= self._t <= x1:
+            return
+        width = x1 - x0
+        start = self._t - 0.1 * width if self._t > x1 else self._t - 0.9 * width
+        self._feature_plots[0].setXRange(start, start + width, padding=0)
+
+    def play(self) -> None:
+        """Play from the cursor, at the chosen speed."""
+        if self._t >= self._t_max:
+            self.seek(self._t_min)
+        self._playing = True
+        self._play.setText("⏸  Pause")
+        self._timer.start()
+
+    def pause(self) -> None:
+        """Stop playing."""
+        self._playing = False
+        self._play.setText("▶  Play")
+        self._timer.stop()
+
+    def step(self, n: int = 1) -> None:
+        """Move the cursor to the end of the window ``n`` windows on (or back)."""
+        ends = self._win_t1[np.isfinite(self._win_t1)]
+        if not ends.size:
+            return
+        if n > 0:  # the first end after the cursor is one on
+            k = int(np.searchsorted(ends, self._t + 1e-6, side="right")) + n - 1
+        else:  # the last end before it is one back
+            k = int(np.searchsorted(ends, self._t - 1e-6, side="left")) + n
+        self.seek(float(ends[int(np.clip(k, 0, ends.size - 1))]))
+
+    def window_at(self, t: Optional[float] = None) -> Optional[dict]:
+        """The last window that ended by ``t``, as the session saw it then.
+
+        Parameters
+        ----------
+        t : float | None
+            Seconds from the first window's onset; ``None`` for the cursor.
+
+        Returns
+        -------
+        window : dict | None
+            ``"index"``, ``"onset"``, ``"values"`` (by modality), ``"rewarded"``
+            (by modality with a protocol), ``"condition"``, ``"paused"``,
+            ``"rejected"``, ``"gated"``, ``"artifact"`` and ``"snr"`` (NaN when
+            not tracked); ``None`` before the first window ended.
+        """
+        t = self._t if t is None else float(t)
+        done = np.flatnonzero(np.isfinite(self._win_t1) & (self._win_t1 <= t + 1e-9))
+        if not done.size:
+            return None
+        k = int(done[-1])
+        return {
+            "index": k,
+            "onset": float(self._win_t0[k]),
+            "values": {m: float(v[k]) for m, v in self._values.items()},
+            "rewarded": {m: bool(r[k]) for m, r in self._rewarded.items()},
+            "condition": self._conditions[k] if k < len(self._conditions) else None,
+            "paused": bool(self._paused[k]) if k < self._paused.size else False,
+            "rejected": bool(self._rejected[k]) if k < self._rejected.size else False,
+            "gated": bool(self._gated[k]) if k < self._gated.size else False,
+            "artifact": bool(self._artifact[k]) if k < self._artifact.size else False,
+            "snr": float(self._snr[k]) if self._snr is not None else float("nan"),
+        }
+
+    def _tick(self) -> None:
+        t = self._t + _TICK_S * self._speed
+        if t >= self._t_max:
+            self.seek(self._t_max)
+            self.pause()
+            return
+        self.seek(t)
+
+    @staticmethod
+    def _clock(t: float) -> str:
+        m, s = divmod(max(0.0, t), 60.0)
+        return f"{int(m):02d}:{s:04.1f}"
+
+    # Drawing
+
+    def _draw_raw(self) -> None:
+        if self._raw is None:
+            return
+        sf = self._raw_sf
+        a, b = self._t - self._span, self._t
+        i0 = int(np.clip(np.floor((a - self._raw_offset) * sf), 0, self._raw_data.shape[1]))
+        i1 = int(np.clip(np.ceil((b - self._raw_offset) * sf) + 1, 0, self._raw_data.shape[1]))
+        x = self._raw_offset + np.arange(i0, i1) / sf
+        rows = [self._raw.ch_names.index(ch) for ch in self._raw_shown]
+        y = self._raw_data[rows, i0:i1] * self._raw_gain
+        if x.size:
+            x, y = peak_decimate(x, y, max(200, self._raw_view.width()))
+        for k, (ch, curve) in enumerate(zip(self._raw_shown, self._raw_curves)):
+            curve.setData(x, y[k] - k * self._raw_step if x.size else [])
+            # Red from the window that found it bad on.
+            bad = ch in self._bad_found and self._t >= self._bad_found[ch]
+            if getattr(curve, "_bad", None) != bad:
+                curve.setPen(self._bad_pen if bad else self._raw_pen)
+                curve._bad = bad
+        self._raw_plot.setXRange(a, b, padding=0)
+        w = self.window_at()
+        self._raw_window.setVisible(w is not None)
+        if w is not None:
+            k = w["index"]
+            self._raw_window.setRegion((self._win_t0[k], self._win_t1[k]))
+        for region, (start, dur) in zip(self._skip_regions, self._skips):
+            region.setVisible(start + dur > a and start < b)
+
+    def _readout(self) -> None:
+        w = self.window_at()
+        if w is None:
+            self._status.showMessage("Before the first window.")
+            return
+        parts = [f"Window {w['index'] + 1} at {self._clock(w['onset'])}"]
+        for m, v in w["values"].items():
+            text = f"{_label_for(m)}: {v:.4g}" if np.isfinite(v) else f"{_label_for(m)}: —"
+            if w["rewarded"].get(m):
+                text += ", rewarded"
+            parts.append(text)
+        if np.isfinite(w["snr"]):
+            parts.append(f"SNR {w['snr']:.1f} dB")
+        if w["condition"] is not None:
+            parts.append(f"condition {w['condition']}")
+        flags = (
+            ("paused", "paused"),
+            ("rejected", "rejected"),
+            ("gated", "gated"),
+            ("artifact", "over the artifact limit"),
+        )
+        for key, text in flags:
+            if w[key]:
+                parts.append(text)
+        self._status.showMessage("  |  ".join(parts))
+
+    def _build_ui(self) -> None:
+        self.setStyleSheet(_panel.QSS)
+        central = QWidget(self)
+        lay = QVBoxLayout(central)
+        lay.setContentsMargins(6, 6, 6, 6)
+        self.setCentralWidget(central)
+        px = _theme.pixel_ratio(self)
+        self._cursors: list[pg.InfiniteLine] = []
+        self._raw_curves: list = []
+        self._skip_regions: list = []
+        if self._raw is not None:
+            lay.addWidget(self._build_raw(central, px), stretch=3)
+
+        feats = pg.GraphicsLayoutWidget(central)
+        feats.setBackground(_theme.BG)
+        self._feats = feats
+        self._feature_plots: list = []
+        row = 0
+        if any(c is not None for c in self._conditions):
+            self._condition_strip(feats, row)
+            row += 1
+        if self._artifact.any() or self._rejected.any() or self._bad_found:
+            self._quality_strip(feats, row)
+            row += 1
+        rows = [(m, _label_for(m), self._values[m]) for m in self._mods]
+        if self._snr is not None:
+            rows.append((None, "SNR (dB)", self._snr))
+        for k, (m, label, values) in enumerate(rows):
+            last = k == len(rows) - 1
+            color = _COLORS[k % len(_COLORS)] if m is not None else _theme.FG
+            self._feature_row(feats, row + k, m, label, values, color, px, last)
+        feats.scene().sigMouseClicked.connect(self._clicked)
+        lay.addWidget(feats, stretch=2 + len(rows))
+
+        bar = QWidget(self)
+        controls = QHBoxLayout(bar)
+        controls.setContentsMargins(0, 4, 0, 0)
+        back = QPushButton("◀", bar)
+        back.setToolTip("Back one window (←)")
+        back.clicked.connect(lambda: self.step(-1))
+        self._play = QPushButton("▶  Play", bar)
+        self._play.setToolTip("Play or pause (space)")
+        self._play.clicked.connect(self._toggle)
+        fwd = QPushButton("▶|", bar)
+        fwd.setToolTip("On one window (→)")
+        fwd.clicked.connect(lambda: self.step(1))
+        for w in (back, self._play, fwd):
+            controls.addWidget(w)
+        self._slider = QSlider(Qt.Orientation.Horizontal, bar)
+        self._slider.setRange(0, int(round((self._t_max - self._t_min) * 1000)))
+        self._slider.valueChanged.connect(lambda v: self.seek(self._t_min + v / 1000.0))
+        controls.addWidget(self._slider, stretch=1)
+        self._time_label = QLabel(bar)
+        controls.addWidget(self._time_label)
+        whole = QPushButton("Whole session", bar)
+        whole.setToolTip("Zoom out to the whole session (or double-click the plots)")
+        whole.clicked.connect(self.show_all)
+        controls.addWidget(whole)
+        controls.addWidget(_panel.key_label("Speed", bar))
+        self._speed_box = QComboBox(bar)
+        self._speed_box.addItems([f"{s:g}x" for s in SPEEDS])
+        self._speed_box.setCurrentIndex(SPEEDS.index(self._speed))
+        self._speed_box.currentIndexChanged.connect(lambda i: setattr(self, "_speed", SPEEDS[i]))
+        controls.addWidget(self._speed_box)
+        if self._raw is not None:
+            controls.addWidget(_panel.key_label("Raw span", bar))
+            self._span_box = QComboBox(bar)
+            self._span_box.addItems([f"{s:g} s" for s in SPANS])
+            self._span_box.setCurrentIndex(SPANS.index(self._span))
+            self._span_box.currentIndexChanged.connect(self._set_span)
+            controls.addWidget(self._span_box)
+        lay.addWidget(bar)
+
+        self._status = QStatusBar(self)
+        self.setStatusBar(self._status)
+        # The keys are the window's: a focused button, slider or plot would take
+        # space and the arrows first.
+        for child in self.findChildren(QWidget):
+            child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def _build_raw(self, parent, px: float) -> QWidget:
+        """The raw plot, and beside it the channels shown and their scale."""
+        top = QWidget(parent)
+        row = QHBoxLayout(top)
+        row.setContentsMargins(0, 0, 0, 0)
+        self._raw_view = pg.GraphicsLayoutWidget(top)
+        self._raw_view.setBackground(_theme.BG)
+        self._raw_plot = self._raw_view.addPlot()
+        _theme.style_axes(self._raw_plot, px)
+        self._raw_plot.setMouseEnabled(x=False, y=False)
+        self._raw_plot.hideButtons()
+        _theme.axis_label(self._raw_plot, "bottom", "Session", units="s")
+        self._raw_pen = pg.mkPen(_theme.FG, width=1)
+        self._bad_pen = pg.mkPen(_REJECTED_COLOR, width=1)
+        self._raw_window = pg.LinearRegionItem(movable=False, brush=pg.mkBrush(255, 255, 255, 18))
+        self._raw_window.setZValue(-12)
+        for line in self._raw_window.lines:
+            line.setPen(pg.mkPen(255, 255, 255, 70))
+        self._raw_plot.addItem(self._raw_window)
+        for start, dur in self._skips:
+            region = pg.LinearRegionItem(
+                (start, start + dur), movable=False, brush=pg.mkBrush(90, 90, 120, 90)
+            )
+            region.setZValue(-10)
+            self._raw_plot.addItem(region)
+            self._skip_regions.append(region)
+        self._set_raw_title()
+        row.addWidget(self._raw_view, stretch=1)
+
+        panel = QWidget(top)
+        panel.setFixedWidth(220)
+        side = QVBoxLayout(panel)
+        side.setContentsMargins(4, 0, 0, 0)
+        box = _panel.group(side, "Channels")
+        names = list(self._raw.ch_names)
+        self._selector = SensorSelector(
+            names,
+            sensor_positions(names, self._raw.info),
+            self._raw_shown,
+            min_selected=1,
+            size=190,
+            background=_theme.BG,
+            outline=_theme.DIM,
+            accent=_panel.ACCENT,
+            hint="click: show or hide",
+            hint_color=_panel.HINT,
+        )
+        self._selector.set_bads(self._bad_found)
+        self._selector.selectionChanged.connect(self.set_raw_channels)
+        box.addWidget(self._selector, alignment=Qt.AlignmentFlag.AlignHCenter)
+        show_all = QPushButton(f"All {len(names)}", panel)
+        show_all.clicked.connect(lambda: self.set_raw_channels(names))
+        box.addWidget(show_all)
+        box = _panel.group(side, "Scale")
+        w, r = _panel.row(panel)
+        smaller = QPushButton("−", w)
+        smaller.setToolTip("Smaller (-)")
+        smaller.clicked.connect(lambda: self.scale_raw(0.5))
+        self._gain_label = _panel.value_label("×1", w)
+        larger = QPushButton("+", w)
+        larger.setToolTip("Larger (+)")
+        larger.clicked.connect(lambda: self.scale_raw(2.0))
+        for item in (smaller, self._gain_label, larger):
+            r.addWidget(item)
+        box.addWidget(w)
+        side.addStretch(1)
+        row.addWidget(panel)
+        self._draw_raw_channels()
+        return top
+
+    def set_raw_channels(self, channels) -> None:
+        """Show these raw channels, in the recording's order.
+
+        Parameters
+        ----------
+        channels : list of str
+            Channels of the raw file; at least one.
+        """
+        if self._raw is None:
+            return
+        wanted = set(channels)
+        shown = [ch for ch in self._raw.ch_names if ch in wanted]
+        if not shown:
+            raise ValueError("Show at least one raw channel.")
+        self._raw_shown = shown
+        self._selector.set_selected(shown)
+        self._draw_raw_channels()
+        self._draw_raw()
+
+    def scale_raw(self, factor: float) -> None:
+        """Multiply the raw signal's amplitude on screen by ``factor``."""
+        if self._raw is None:
+            return
+        self._raw_gain = float(np.clip(self._raw_gain * factor, 1 / 64, 64))
+        self._gain_label.setText(f"×{self._raw_gain:g}")
+        self._draw_raw()
+
+    def _draw_raw_channels(self) -> None:
+        for curve in self._raw_curves:
+            self._raw_plot.removeItem(curve)
+        self._raw_curves = [self._raw_plot.plot(pen=self._raw_pen) for _ in self._raw_shown]
+        self._raw_plot.getAxis("left").setTicks(
+            [[(-k * self._raw_step, ch) for k, ch in enumerate(self._raw_shown)]]
+        )
+        n = len(self._raw_shown)
+        self._raw_plot.setYRange(-(n - 0.5) * self._raw_step, 0.5 * self._raw_step, padding=0)
+
+    def _set_raw_title(self) -> None:
+        self._raw_plot.setTitle(
+            f"Raw signal, the {self._span:g} s up to the cursor"
+            + (f" ({self._raw_unit})" if self._raw_unit else ""),
+            color=_theme.LABEL_TEXT,
+            size=f"{_theme.LABEL_PT}pt",
+        )
+
+    def _session_axis(self, plot) -> None:
+        """Zoom and pan in time only, within the session, all rows together."""
+        plot.setMouseEnabled(x=True, y=False)
+        plot.hideButtons()
+        plot.getViewBox().setMenuEnabled(False)
+        pad = 0.01 * (self._t_max - self._t_min)
+        win = float(np.nanmedian(self._win_t1 - self._win_t0))
+        plot.setLimits(
+            xMin=self._t_min - pad,
+            xMax=self._t_max + pad,
+            minXRange=max(2 * win, 1.0) if np.isfinite(win) else 1.0,
+        )
+        plot.setXRange(self._t_min, self._t_max, padding=0.01)
+        if self._feature_plots:
+            plot.setXLink(self._feature_plots[0])
+        self._feature_plots.append(plot)
+
+    def _strip(self, layout, row: int, label: str):
+        """A thin band on the session axis, named on the left."""
+        strip = layout.addPlot(row=row, col=0)
+        strip.hideAxis("bottom")
+        axis = strip.getAxis("left")
+        axis.setWidth(110)
+        axis.setTicks([[(0.5, label)]])
+        axis.setPen(pg.mkPen(None))
+        axis.setTextPen(pg.mkPen(_theme.TICK_TEXT))
+        strip.setYRange(0, 1, padding=0)
+        layout.ci.layout.setRowFixedHeight(row, _STRIP_PX * _theme.pixel_ratio(self))
+        self._session_axis(strip)
+        return strip
+
+    def _bars(self, strip, on, color: str, name: Optional[str] = None) -> None:
+        col = pg.mkColor(color)
+        col.setAlpha(150)
+        for a, z in _spans(self._slot_t0, self._win_t1, on):
+            strip.addItem(pg.BarGraphItem(x0=[a], x1=[z], y0=[0.1], y1=[0.9], brush=col, pen=None))
+            if name is not None:
+                text = pg.TextItem(name, color=_theme.BG, anchor=(0, 0.5))
+                text.setPos(a, 0.5)
+                strip.addItem(text)
+
+    def _condition_strip(self, layout, row: int) -> None:
+        """Each condition's spans, named."""
+        strip = self._strip(layout, row, "Condition")
+        names = list(dict.fromkeys(c for c in self._conditions if c is not None))
+        for k, cond in enumerate(names):
+            on = np.array([c == cond for c in self._conditions], dtype=bool)
+            self._bars(strip, on, _theme.SERIES[k % len(_theme.SERIES)], str(cond))
+
+    def _quality_strip(self, layout, row: int) -> None:
+        """Windows over the artifact limit, rejected windows, channels found bad."""
+        strip = self._strip(layout, row, "Quality")
+        self._bars(strip, self._artifact & ~self._rejected, _ARTIFACT_COLOR)
+        self._bars(strip, self._rejected, _REJECTED_COLOR)
+        found: dict[float, list[str]] = {}
+        for ch, t in self._bad_found.items():
+            found.setdefault(t, []).append(ch)
+        for t, chs in found.items():
+            strip.addItem(
+                pg.InfiniteLine(
+                    t,
+                    pen=pg.mkPen(_REJECTED_COLOR, width=1.5),
+                    label=f"{', '.join(chs)} bad",
+                    labelOpts={"position": 0.5, "color": _REJECTED_COLOR, "anchors": [(0, 0.5)]},
+                )
+            )
+        tips = []
+        if self._artifact.any():
+            tips.append("amber: over the artifact limit")
+        if self._rejected.any():
+            tips.append("red: rejected")
+        if self._bad_found:
+            tips.append("line: a channel found bad")
+        strip.setToolTip("; ".join(tips))
+
+    def _feature_row(self, layout, row, m, label, values, color, px, last) -> None:
+        """One feature (or the SNR) over the session, with its rewards and events."""
+        pi = layout.addPlot(row=row, col=0)
+        _theme.style_axes(pi, px, values=last)
+        _theme.axis_label(pi, "left", label, color=color)
+        pi.getAxis("left").setWidth(110)
+        if last:
+            _theme.axis_label(pi, "bottom", "Session", units="s")
+        else:
+            pi.getAxis("bottom").setHeight(0)
+        pi.setAutoVisible(y=True)  # the values in view set the scale when zoomed
+        if m in self._rewarded:
+            r, g, b = _REWARD_COLOR
+            for a, z in _spans(self._slot_t0, self._win_t1, self._rewarded[m]):
+                span = pg.LinearRegionItem(
+                    (a, z), movable=False, brush=pg.mkBrush(r, g, b, _REWARD_ALPHA)
+                )
+                span.setZValue(-15)
+                for line in span.lines:
+                    line.setPen(pg.mkPen(None))
+                pi.addItem(span)
+        for a, z in _spans(self._slot_t0, self._win_t1, self._paused):
+            span = pg.LinearRegionItem((a, z), movable=False, brush=pg.mkBrush(*_PAUSED_COLOR))
+            span.setZValue(-14)
+            pi.addItem(span)
+        pi.plot(self._win_t1, values, pen=pg.mkPen(color, width=2 * px), connect="finite")
+        for t, name in zip(self._marker_t, self._marker_label):
+            pi.addItem(
+                pg.InfiniteLine(
+                    t,
+                    pen=pg.mkPen(_MARKER_COLOR, width=1, style=Qt.PenStyle.DotLine),
+                    label=name if m == self._mods[0] else None,
+                    labelOpts={"position": 0.92, "color": _MARKER_COLOR},
+                )
+            )
+        for t, kind, text in zip(self._op_t, self._op_kind, self._op_text):
+            if kind not in ("mark", "note"):
+                continue
+            pi.addItem(
+                pg.InfiniteLine(
+                    t,
+                    pen=pg.mkPen(_OPERATOR_COLOR, width=1.5, style=Qt.PenStyle.DashLine),
+                    label=(text or kind)[:24] if m == self._mods[0] else None,
+                    labelOpts={"position": 0.8, "color": _OPERATOR_COLOR},
+                )
+            )
+        cursor = pg.InfiniteLine(self._t_min, movable=True, pen=pg.mkPen("#ffffff", width=2))
+        cursor.sigPositionChanged.connect(lambda line: self.seek(line.value()))
+        pi.addItem(cursor)
+        self._cursors.append(cursor)
+        self._session_axis(pi)
+
+    def _clicked(self, event) -> None:
+        """A click on the session moves the cursor there; a double click zooms out."""
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if event.double():
+            self.show_all()
+            return
+        pos = event.scenePos()
+        for plot in self._feature_plots:
+            vb = plot.getViewBox()
+            if vb.sceneBoundingRect().contains(pos):
+                self.seek(vb.mapSceneToView(pos).x())
+                return
+
+    def _set_span(self, index: int) -> None:
+        self._span = SPANS[index]
+        self._set_raw_title()
+        self._draw_raw()
+
+    def _toggle(self) -> None:
+        self.pause() if self._playing else self.play()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        key = event.key()
+        if key == Qt.Key.Key_Space:
+            self._toggle()
+        elif key == Qt.Key.Key_Left:
+            self.step(-1)
+        elif key == Qt.Key.Key_Right:
+            self.step(1)
+        elif key in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+            self.scale_raw(2.0)
+        elif key == Qt.Key.Key_Minus:
+            self.scale_raw(0.5)
+        else:
+            super().keyPressEvent(event)
+
+    def closeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        self._timer.stop()
+        self.closed.emit()
+        super().closeEvent(event)
