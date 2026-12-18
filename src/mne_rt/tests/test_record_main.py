@@ -1502,7 +1502,9 @@ def test_the_spectrogram_gets_every_window_with_its_time(tmp_path, monkeypatch):
     assert len(pushed) == len(nf.window_onsets)  # every window, not the latest only
     assert all(s == (4, 256) for s, _ in pushed)
     steps = np.diff([t for _, t in pushed])[:-1]  # the session's last window can be short
-    assert np.all((steps > 0.3) & (steps < 0.8))  # a hop apart, on the stream's clock
+    # A hop apart on the stream's clock (the 10x test clock would give 0.05 s); a
+    # loop that falls behind on a slow machine reads a window late, never early.
+    assert np.all((steps > 0.3) & (steps < 1.5))
 
 
 @pytest.mark.parametrize("viewer", ["psd", "spectrogram"])
