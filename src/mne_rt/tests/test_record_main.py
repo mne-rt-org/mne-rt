@@ -1882,3 +1882,44 @@ def test_a_viewer_that_fails_to_update_warns_once_and_the_session_goes_on(
         nf._disconnect()
     assert len(nf.window_onsets) >= 3
     assert sum("update failed" in r.getMessage() for r in caplog.records) == 1
+
+
+def test_nfplot_history_gets_the_judged_threshold_and_the_live_line_the_next(tmp_path, monkeypatch):
+    """A staircase moves after comparing: the two differ by a step, every window."""
+    import mne
+
+    from mne_rt.protocols import UpDownStaircaseProtocol
+
+    seen = {"history": [], "live": []}
+
+    class _NF(viz.NFPlot):
+        def add_window(self, rewards, thresholds, *a, **kw):
+            seen["history"].append(thresholds[0])
+            super().add_window(rewards, thresholds, *a, **kw)
+
+        def push(self, new_vals, thresholds=None, *a, **kw):
+            seen["live"].append(thresholds[0])
+            super().push(new_vals, thresholds, *a, **kw)
+
+    monkeypatch.setattr(viz, "NFPlot", _NF)
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    data = _make_array_data(info, duration=60.0)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(data, info, n_repeat=np.inf)
+    proto = UpDownStaircaseProtocol(1e-10, n_up=1, n_down=1, step_size=1e-11)
+    block = dict(duration=6.0, winsize=1.0, modality="sensor_power", protocol=proto, viewers=["nf"])
+    nf.run_blocks([block, block], rest_duration=0)
+    results = nf.block_results
+    nf.save()
+    judged = nf.threshold_data["sensor_power"]
+    assert seen["history"][-len(judged) :] == pytest.approx(judged)
+    assert proto.current_threshold != judged[-1]  # moved on after the last window
+    # The live line shows levels the history never had: the ones not yet judged.
+    every = [v for r in results for v in r["threshold_data"]["sensor_power"]]
+    live = {round(v / 1e-11) for v in seen["live"] if v is not None}
+    assert live and live <= {round(v / 1e-11) for v in [*every, proto.current_threshold]}
+    assert None not in seen["live"][len(seen["live"]) // 2 :]
+    assert [len(r["threshold_data"]["sensor_power"]) for r in results] == [
+        len(r["reward_data"]["sensor_power"]) for r in results
+    ]
+    assert results[0]["threshold_data"] != results[1]["threshold_data"]

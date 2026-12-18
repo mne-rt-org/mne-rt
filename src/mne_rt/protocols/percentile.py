@@ -94,6 +94,7 @@ class PercentileProtocol:
         self._history: collections.deque[float] = collections.deque(maxlen=history_len)
         self._hits: collections.deque[bool] = collections.deque(maxlen=history_len)
         self._smoothed: Optional[float] = None
+        self._judged: Optional[float] = None
         self._n_evaluated: int = 0
         self._current_threshold: float = float("nan")
 
@@ -132,10 +133,12 @@ class PercentileProtocol:
 
         if len(self._history) < 2:
             self._current_threshold = float("nan")
+            self._judged = None
             self._hits.append(False)
             return False, 0.0
 
         self._current_threshold = float(np.percentile(list(self._history), self.percentile))
+        self._judged = self._current_threshold  # this window's value included
 
         if self.direction == "up":
             crossed = smoothed > self._current_threshold
@@ -156,6 +159,7 @@ class PercentileProtocol:
         self._history.clear()
         self._hits.clear()
         self._smoothed = None
+        self._judged = None
         self._n_evaluated = 0
         self._current_threshold = float("nan")
 
@@ -163,6 +167,18 @@ class PercentileProtocol:
     def n_evaluated(self) -> int:
         """Total number of values evaluated since init or last reset."""
         return self._n_evaluated
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The level the last :meth:`evaluate` compared the value against.
+
+        ``None`` before the first comparison and for a window it did not
+        compare (warmup). Unlike :attr:`current_threshold`, which an adaptive
+        protocol has already moved on for the next window.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._judged
 
     @property
     def current_threshold(self) -> float:

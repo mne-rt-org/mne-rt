@@ -557,7 +557,10 @@ majority vote to flag persistently bad channels.
 ``"correlation"``
     Channels whose median absolute correlation with their :math:`K` nearest
     spatial neighbours falls below ``corr_threshold``.  Requires channel
-    positions to be set in ``info`` (montage applied).
+    positions to be set in ``info`` (montage applied).  It assumes neighbours
+    share signal, as on a scalp: simulated channels of independent noise all
+    fail it, whatever their number. Simulate with a component the channels
+    share, or leave it out (``method=["flat", "variance", "hf_noise"]``).
 
 ``"hf_noise"``
     Channels with an abnormally high ratio of HF power (> ``hf_cutoff`` Hz)

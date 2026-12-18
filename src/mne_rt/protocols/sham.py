@@ -26,7 +26,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-from ._utils import evaluate_protocol
+from ._utils import evaluate_protocol, judged_threshold
 
 
 class ShamProtocol:
@@ -176,6 +176,14 @@ class ShamProtocol:
         """
         total = self.n_real + self.n_sham
         return self.n_sham / total if total > 0 else 0.0
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The wrapped protocol's level for the last :meth:`evaluate`, if any.
+
+        .. versionadded:: 1.4.0
+        """
+        return judged_threshold(self.inner)
 
     @property
     def current_threshold(self) -> Optional[float]:

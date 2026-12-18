@@ -43,6 +43,14 @@ dashed horizontal line on the corresponding :class:`~mne_rt.viz.NFPlot`
 subplot — updating live for adaptive protocols.  The line can be toggled
 from the *Display* panel of the NFPlot window.  See :doc:`visualization`.
 
+An adaptive protocol moves its threshold after it compares (the staircase,
+an adaptive :class:`~mne_rt.protocols.ThresholdProtocol`, ``RLProtocol``),
+so ``current_threshold`` is already the next window's. ``judged_threshold``
+is the level the last window was compared against; the session saves it per
+window as ``threshold_<modality>``, and NFPlot's history strip and the
+report draw it. A custom protocol without
+``judged_threshold`` is shown with its ``current_threshold``.
+
 ----
 
 Choosing a Protocol

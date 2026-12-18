@@ -537,3 +537,40 @@ def test_the_timeline_stays_on_the_session_and_without_the_features(tmp_path):
         plt.close(fig)
     html = nf.create_report(include_nf_signal=False).read_text(encoding="utf-8")
     assert "Session timeline" in html
+
+
+def test_each_window_is_saved_with_the_threshold_it_was_judged_against(tmp_path):
+    """A staircase moves after comparing: the level read after evaluate() is the next."""
+    import mne
+
+    from mne_rt.protocols import UpDownStaircaseProtocol
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    first = None
+    try:
+        nf.record_main(duration=6.0, winsize=1.0, modality="sensor_power", viewers=[])
+        first = float(np.median(nf.nf_data["sensor_power"]))
+    finally:
+        nf.save()
+    proto = UpDownStaircaseProtocol(first, n_up=1, n_down=1, step_size=0.2 * first)
+    nf = _make_rt_stream(tmp_path, session="02", montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=6.0, winsize=1.0, modality="sensor_power", viewers=[], protocol=proto
+        )
+    finally:
+        saved = nf.save(bids_tsv=True)
+    values = np.array(nf.nf_data["sensor_power"])
+    thr = np.array(nf.threshold_data["sensor_power"])
+    rewarded = np.array(nf.reward_data["sensor_power"]) > 0
+    assert len(thr) == len(values) and np.isfinite(thr).all()
+    assert np.ptp(thr) > 0  # it moved
+    assert np.array_equal(rewarded, values > thr)
+    payload = json.loads(saved["nf_data"].read_text())
+    assert payload["data"]["threshold_sensor_power"] == pytest.approx(thr.tolist())
+    assert "threshold_sensor_power" in payload["columns"]
+    header = saved["nf_tsv"].read_text().splitlines()[0].split("\t")
+    assert "threshold_sensor_power" in header
