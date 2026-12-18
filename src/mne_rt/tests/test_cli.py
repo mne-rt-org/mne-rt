@@ -521,3 +521,27 @@ def test_run_exits_cleanly_when_calibration_gives_nothing_to_fit(monkeypatch, tm
     assert "calibration failed" in capsys.readouterr().err
     assert "disconnect" in calls
     assert calls[0]["processing_flags"] == "all"  # the marker stream's clock too
+
+
+def test_replay_passes_the_raw_and_the_baseline(parser, monkeypatch):
+    pytest.importorskip("qtpy")
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt import cli, viz
+
+    made = {}
+
+    class _Replay:
+        def __init__(self, session, **kw):
+            made.update(session=session, **kw)
+
+        def show(self):
+            pass
+
+    monkeypatch.setattr(viz, "SessionReplay", _Replay)
+    monkeypatch.setattr(QApplication, "exec", lambda self: 0)
+    args = parser.parse_args(
+        ["replay", "s_beh.json", "--raw", "r.fif", "--baseline", "b.fif", "--speed", "2"]
+    )
+    cli._cmd_replay(args)
+    assert made == {"session": "s_beh.json", "raw": "r.fif", "baseline": "b.fif", "speed": 2.0}

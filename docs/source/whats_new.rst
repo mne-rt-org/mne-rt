@@ -15,7 +15,10 @@ Enhancements
 
 - :class:`~mne_rt.viz.SessionReplay` (``mne-rt replay``) scrubs or plays through a saved session: its
   raw signal, features with the threshold each window was judged against, rewards, markers,
-  operator events and signal quality, in step.
+  operator events and signal quality, in step; *Analyse window* shows the window under the
+  cursor's spectrum against the baseline's, and its topomap.
+- The session JSON records the stream's band-pass and notch, and whether the baseline was
+  recorded through them (``bandpass_hz``, ``notch_hz``, ``baseline_filtered``).
 - The session JSON marks each window over the artifact limit (``windows["artifact"]``).
 - :class:`~mne_rt.viz.NFPlot` shows the session's history under the traces: the reward rate over the last
   30 s and since the start, the threshold, and this run's reward rate beside earlier runs'

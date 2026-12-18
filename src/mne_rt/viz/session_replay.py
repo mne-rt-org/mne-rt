@@ -77,6 +77,15 @@ def _spans(t0: np.ndarray, t1: np.ndarray, on: np.ndarray) -> list[tuple[float, 
     return [(a, b) for a, b in out]
 
 
+def _baseline_beside(fname: Path) -> Optional[Path]:
+    """``eeg/sub-X_ses-Y_task-baseline_eeg.fif``, as record_baseline saves it."""
+    if not fname.name.endswith("_beh.json") or "_task-" not in fname.name:
+        return None
+    prefix = fname.name[: fname.name.index("_task-")]
+    path = fname.parent.parent / "eeg" / f"{prefix}_task-baseline_eeg.fif"
+    return path if path.exists() else None
+
+
 def _raw_beside(fname: Path) -> Optional[Path]:
     """``eeg/<stem>_eeg.fif`` next to ``beh/<stem>_beh.json``, if saved."""
     if not fname.name.endswith("_beh.json"):
@@ -98,7 +107,8 @@ class SessionReplay(QMainWindow):
     was saved, its channels chosen on a scalp map. Click or drag the cursor, or
     the slider, play at 0.5x to 8x, or step window by window; the wheel zooms
     the session and a double click shows all of it. The status bar reads out
-    the window under the cursor.
+    the window under the cursor; *Analyse window* opens its spectrum, against
+    the baseline's, and its topomap, following the cursor.
 
     Parameters
     ----------
@@ -111,6 +121,11 @@ class SessionReplay(QMainWindow):
         ``eeg/<stem>_eeg.fif`` beside ``fname``'s folder; ``None`` uses that one,
         or shows none. Another recording cannot be placed in the session's time
         and is not shown.
+    baseline : str | Path | mne.io.Raw | None
+        The session's baseline, drawn under the analysed window's spectrum, if
+        it is not ``eeg/sub-<id>_ses-<id>_task-baseline_eeg.fif`` beside
+        ``fname``'s folder; ``None`` uses that one, or draws none. Filtered as
+        the session's stream filtered its windows, when it was recorded before.
     span : float
         Seconds of raw signal shown, ending at the cursor: 5, 10, 20 or 30.
     speed : float
@@ -138,6 +153,7 @@ class SessionReplay(QMainWindow):
         fname: Union[str, Path, dict],
         raw: Union[str, Path, mne.io.BaseRaw, None] = None,
         *,
+        baseline: Union[str, Path, mne.io.BaseRaw, None] = None,
         span: float = 10.0,
         speed: float = 1.0,
         verbose=None,
@@ -157,6 +173,12 @@ class SessionReplay(QMainWindow):
         ns = SimpleNamespace()
         self._load_session(ns, payload)
         self._load_raw(ns, raw if raw is not None else (_raw_beside(path) if path else None))
+        if baseline is not None:
+            self._load_baseline(ns, baseline, found=False)
+        elif path is not None and _baseline_beside(path) is not None:
+            self._load_baseline(ns, _baseline_beside(path), found=True)
+        else:
+            ns._baseline = None
         super().__init__()
         vars(self).update(vars(ns))
         self._span, self._speed = float(span), float(speed)
@@ -170,6 +192,12 @@ class SessionReplay(QMainWindow):
         self._timer = QTimer(self)
         self._timer.setInterval(int(_TICK_S * 1000))
         self._timer.timeout.connect(self._tick)
+        self._psd = self._topo = None
+        self._analysed: Optional[int] = None
+        self._analysis_timer = QTimer(self)
+        self._analysis_timer.setSingleShot(True)
+        self._analysis_timer.setInterval(120)
+        self._analysis_timer.timeout.connect(self._analyse_window)
         self.seek(self._t_min)
 
     # The session
@@ -298,6 +326,45 @@ class SessionReplay(QMainWindow):
             if a["description"] == "BAD_ACQ_SKIP"
         ]
 
+    @staticmethod
+    def _load_baseline(ns, baseline, found: bool) -> None:
+        """The baseline on the raw's channels, filtered as the session's windows.
+
+        One found beside the session is used only if it is the one the session
+        ran with: the file is overwritten by each baseline recorded.
+        """
+        from mne_rt.rt_stream import _baseline_id
+
+        ns._baseline = None
+        if ns._raw is None:
+            return
+        if not isinstance(baseline, mne.io.BaseRaw):
+            baseline = mne.io.read_raw_fif(baseline, preload=True, verbose=False)
+        want, got = ns._meta.get("baseline_id"), _baseline_id(baseline)
+        if (found and (want is None or got != want)) or (got and want and got != want):
+            logger.warning(
+                "The baseline file is not the one this session ran with (a later baseline "
+                "overwrote it); analysing without it."
+            )
+            return
+        missing = sorted(set(ns._raw.ch_names) - set(baseline.ch_names))
+        if missing or baseline.info["sfreq"] != ns._raw.info["sfreq"]:
+            logger.warning(
+                "The baseline does not match the session's raw (%s); analysing without it.",
+                f"no {', '.join(missing[:3])}" if missing else "another rate",
+            )
+            return
+        data = baseline.get_data(picks=ns._raw.ch_names)
+        meta = ns._meta
+        if not meta.get("baseline_filtered"):
+            from mne_rt.rt_stream import _filter_causal, _notch_band
+
+            bands = [tuple(meta["bandpass_hz"])] if meta.get("bandpass_hz") else []
+            bands += [_notch_band(float(f)) for f in meta.get("notch_hz") or []]
+            if bands:
+                data = _filter_causal(data, baseline.info["sfreq"], bands)
+        ns._baseline = data
+
     # Navigation
 
     @property
@@ -319,6 +386,10 @@ class SessionReplay(QMainWindow):
         self._follow()
         self._draw_raw()
         self._readout()
+        if (self._psd is not None or self._topo is not None) and not (
+            self._analysis_timer.isActive()
+        ):
+            self._analysis_timer.start()  # at most every 120 ms, while playing too
 
     def show_all(self) -> None:
         """Show the whole session, after zooming in."""
@@ -533,6 +604,16 @@ class SessionReplay(QMainWindow):
         self._speed_box.setCurrentIndex(SPEEDS.index(self._speed))
         self._speed_box.currentIndexChanged.connect(lambda i: setattr(self, "_speed", SPEEDS[i]))
         controls.addWidget(self._speed_box)
+        self._analyse = QPushButton("Analyse window", bar)
+        self._analyse.setCheckable(True)
+        self._analyse.setEnabled(self._raw is not None)
+        self._analyse.setToolTip(
+            "The spectrum of the window under the cursor, against the baseline's, and its topomap"
+            if self._raw is not None
+            else 'Needs the session\'s raw file (save=("raw",))'
+        )
+        self._analyse.toggled.connect(self._set_analysis)
+        controls.addWidget(self._analyse)
         if self._raw is not None:
             controls.addWidget(_panel.key_label("Raw span", bar))
             self._span_box = QComboBox(bar)
@@ -771,7 +852,7 @@ class SessionReplay(QMainWindow):
             y = np.repeat(thr, 2)
             pen = pg.mkPen(_THRESHOLD_COLOR, width=1.5 * px)
             pen.setDashPattern([6, 4])
-            pi.plot(np.nan_to_num(x, neginf=np.nan), y, pen=pen, connect="finite")
+            pi.plot(np.where(np.isfinite(x), x, np.nan), y, pen=pen, connect="finite")
         pi.plot(self._win_t1, values, pen=pg.mkPen(color, width=2 * px), connect="finite")
         for t, name in zip(self._marker_t, self._marker_label):
             pi.addItem(
@@ -836,7 +917,76 @@ class SessionReplay(QMainWindow):
         else:
             super().keyPressEvent(event)
 
+    # The window under the cursor, analysed
+
+    def _set_analysis(self, on: bool) -> None:
+        if not on:
+            for w in (self._psd, self._topo):
+                if w is not None:
+                    w.close()
+            self._psd = self._topo = None
+            return
+        from mne_rt.viz.psd_plot import PSDPlot
+        from mne_rt.viz.topomap_plot import TopomapPlot
+
+        info = self._raw.info
+        self._psd = PSDPlot(info, display_smoothing=1.0)
+        if self._baseline is not None:
+            n = int(round(float(self._meta.get("winsize_s") or 1.0) * info["sfreq"]))
+            self._psd.set_baseline(self._baseline, n_times=n)
+        # Dropped after Qt finished closing it, not inside its closeEvent: the last
+        # reference gone there would delete the widget mid-close.
+        self._psd.closed.connect(
+            lambda: QTimer.singleShot(0, lambda: self._analysis_closed("_psd"))
+        )
+        self._psd.show()
+        locs = np.array([ch["loc"][:3] for ch in info["chs"]])
+        if np.any(np.isfinite(locs).all(axis=1) & (np.abs(locs).sum(axis=1) > 0)):
+            self._topo = TopomapPlot(info, info["sfreq"])
+            self._topo.closed.connect(
+                lambda: QTimer.singleShot(0, lambda: self._analysis_closed("_topo"))
+            )
+            self._topo.show()
+        self._analysed = None
+        self._analyse_window()
+
+    def _analysis_closed(self, which: str) -> None:
+        view = getattr(self, which)
+        if view is not None and view.isVisible():  # reopened since
+            return
+        setattr(self, which, None)
+        if self._psd is None and self._topo is None:
+            self._analyse.blockSignals(True)
+            self._analyse.setChecked(False)
+            self._analyse.blockSignals(False)
+
+    def _analyse_window(self) -> None:
+        """Push the raw of the window under the cursor, when it changed."""
+        w = self.window_at()
+        if w is None or w["index"] == self._analysed:
+            return
+        k = w["index"]
+        sf = self._raw_sf
+        i0 = int(round((self._win_t0[k] - self._raw_offset) * sf))
+        i1 = int(round((self._win_t1[k] - self._raw_offset) * sf))
+        self._analysed = k
+        title = f"window {k + 1} at {self._clock(self._win_t0[k])}"
+        if i0 < 0 or i1 > self._raw.n_times or i1 - i0 < 2:
+            # Not left showing the previous window under this one's name.
+            for view, name in ((self._psd, "Power spectrum"), (self._topo, "Topomap")):
+                if view is not None:
+                    view.setWindowTitle(f"MNE-RT — {name}, {title}: outside the saved raw")
+            self._status.showMessage(f"Window {k + 1} is outside the saved raw.")
+            return
+        data = self._raw.get_data(start=i0, stop=i1)
+        for view, name in ((self._psd, "Power spectrum"), (self._topo, "Topomap")):
+            if view is not None:
+                view.push(data)
+                view.setWindowTitle(f"MNE-RT — {name}, {title}")
+
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         self._timer.stop()
+        self._analysis_timer.stop()
+        self._set_analysis(False)
         self.closed.emit()
         super().closeEvent(event)

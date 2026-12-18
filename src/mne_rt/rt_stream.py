@@ -514,6 +514,15 @@ def _make_demo_raw_fif(
     return fif_path
 
 
+_BASELINE_ID = "mne-rt baseline "
+
+
+def _baseline_id(raw) -> Optional[str]:
+    """The id record_baseline gave this baseline, ``None`` for one set by hand."""
+    desc = (raw.info.get("description") or "") if raw is not None else ""
+    return desc[len(_BASELINE_ID) :] if desc.startswith(_BASELINE_ID) else None
+
+
 def _notch_band(freq: float) -> tuple[float, float]:
     """A notch as StreamLSL.notch_filter designs it: a band-stop of width f / 200
     plus a 1 Hz transition, as ``(l_freq, h_freq)`` with ``l_freq > h_freq``."""
@@ -2019,6 +2028,8 @@ class RTStream(ModalityMixin):
         # use_picks=False: the chunks hold every good channel, whatever the
         # `picks` of an earlier record_main.
         raw_baseline = RawArray(data, self._acquired_info(use_picks=False))
+        # Its file is overwritten by the next baseline: the id says which this was.
+        raw_baseline.info["description"] = f"{_BASELINE_ID}{uuid.uuid4().hex}"
 
         self._ensure_dirs()
         _stem = f"sub-{self.subject_id}_ses-{self.session}"
@@ -6232,6 +6243,19 @@ class RTStream(ModalityMixin):
             "bad_window_rate": getattr(self, "bad_window_rate", None),
             "bad_channels_found": getattr(self, "bad_channels_found", None),
             "hop_s": float(getattr(self, "winsize", 0)) / 2.0,
+            # The stream's filters, and whether the baseline went through them, so
+            # a reader can compare the two (SessionReplay does).
+            "bandpass_hz": (
+                [float(f) if f is not None else None for f in self.bandpass_freq]
+                if getattr(self, "bandpass_freq", None) is not None
+                else None
+            ),
+            "notch_hz": self._notch_freqs() if hasattr(self, "notch_freq") else [],
+            "baseline_id": _baseline_id(getattr(self, "raw_baseline", None)),
+            "baseline_filtered": (
+                getattr(self, "raw_baseline", None) is not None
+                and getattr(self, "_prefiltered_baseline", None) is self.raw_baseline
+            ),
             "zscore_normalize": bool(getattr(self, "_zscore_normalize", False)),
             # Unconditional: when every window is dropped this is the
             # only durable record of why the session came out empty.

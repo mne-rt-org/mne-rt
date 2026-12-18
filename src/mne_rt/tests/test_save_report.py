@@ -739,3 +739,39 @@ def test_each_window_is_saved_with_the_threshold_it_was_judged_against(tmp_path)
     assert "threshold_sensor_power" in payload["columns"]
     header = saved["nf_tsv"].read_text().splitlines()[0].split("\t")
     assert "threshold_sensor_power" in header
+
+
+def test_a_saved_session_says_how_its_baseline_compares_and_replays_with_it(tmp_path):
+    pytest.importorskip("qtpy")
+    import mne
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt.viz import SessionReplay
+    from mne_rt.viz.tests._helpers import tear_down_widgets
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1", bandpass_freq=(1.0, 40.0), notch_freq=50.0)
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_baseline(baseline_duration=3)  # before the stream's filters
+        nf.record_main(duration=3.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    assert meta["bandpass_hz"] == [1.0, 40.0] and meta["notch_hz"] == [50.0]
+    assert meta["baseline_filtered"] is False
+    app = QApplication.instance() or QApplication([])
+    try:
+        w = SessionReplay(saved["nf_data"])
+        assert w._baseline is not None and w._baseline.shape[0] == len(w._raw.ch_names)
+        w.close()
+        nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+        try:
+            nf.record_baseline(baseline_duration=3)  # overwrites the file
+        finally:
+            nf._disconnect()
+        w = SessionReplay(saved["nf_data"])
+        assert w._baseline is None  # not the one the session ran with
+        w.close()
+    finally:
+        tear_down_widgets(app)
