@@ -144,6 +144,7 @@ class RLProtocol:
         self._n_evaluated: int = 0
         self._n_explored: int = 0
         self._smoothed: Optional[float] = None
+        self._judged: Optional[float] = None
 
         # Rolling window for hit/miss of non-exploration evaluations
         self._hit_history: collections.deque[bool] = collections.deque(maxlen=history_len)
@@ -190,6 +191,7 @@ class RLProtocol:
 
         smoothed = self._smoothed
         self._n_evaluated += 1
+        self._judged = None
         self._value_history.append(smoothed)
 
         # Running std from the rolling window. No floor: a degenerate spread
@@ -205,6 +207,7 @@ class RLProtocol:
             return False, 0.0
 
         # Threshold crossing check
+        self._judged = float(self._threshold)  # before the update moves it
         if self.direction == "up":
             real_crossed = smoothed > self._threshold
         else:
@@ -252,6 +255,7 @@ class RLProtocol:
         self._n_evaluated = 0
         self._n_explored = 0
         self._smoothed = None
+        self._judged = None
         self._hit_history.clear()
         self._value_history.clear()
 
@@ -269,6 +273,18 @@ class RLProtocol:
     def threshold(self) -> float:
         """Current decision threshold."""
         return self._threshold
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The level the last :meth:`evaluate` compared the value against.
+
+        ``None`` before the first comparison and for a window it did not
+        compare (warmup). Unlike :attr:`current_threshold`, which an adaptive
+        protocol has already moved on for the next window.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._judged
 
     @property
     def current_threshold(self) -> float:

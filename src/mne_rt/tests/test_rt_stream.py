@@ -81,19 +81,24 @@ def test_filtered_baseline_is_not_filtered_twice(tmp_path):
     assert not np.allclose(nf._filtered_baseline()[0], signal)
 
 
-def test_filtered_baseline_on_an_array_stream_is_zero_phase(tmp_path, monkeypatch):
-    """ArrayStream filters its array zero-phase, so the baseline is too."""
+def test_an_array_stream_filters_causally_as_its_baseline_is(tmp_path):
+    """ArrayStream filters as a live stream does, so the baseline matches it."""
     import mne
 
     from mne_rt.rt_stream import ArrayStream
 
     sfreq = 500
     signal = np.random.default_rng(1).standard_normal(10 * sfreq) * 1e-6
-    nf = _make_rt_stream(tmp_path, notch_freq=(50, 100))
+    signal[: 2 * sfreq] = 0  # a causal filter cannot respond before the signal
+    info = mne.create_info(["Cz"], sfreq, "eeg")
+    stream = ArrayStream(signal[np.newaxis], info)
+    stream.filter(1.0, 40.0).notch_filter([50.0, 100.0])
+    nf = _make_rt_stream(tmp_path, bandpass_freq=(1.0, 40.0), notch_freq=(50, 100))
     _baseline_of(nf, signal, sfreq)
-    monkeypatch.setattr(nf, "stream", object.__new__(ArrayStream), raising=False)
-    expected = mne.filter.notch_filter(signal[np.newaxis], sfreq, [50.0, 100.0], verbose=False)
-    np.testing.assert_allclose(nf._filtered_baseline(), expected)
+    nf.stream = stream
+    np.testing.assert_allclose(nf._filtered_baseline(), stream._source)
+    np.testing.assert_array_equal(stream._source[0, : 2 * sfreq], 0)
+    assert np.abs(stream._source[0, 2 * sfreq :]).max() > 0
 
 
 def test_valid_instantiation(subjects_dir):

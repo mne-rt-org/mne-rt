@@ -180,6 +180,7 @@ class TransferProtocol:
         # Initialise Welford accumulators from prior
         self._n_evaluated: int = 0
         self._smoothed: Optional[float] = None
+        self._judged: Optional[float] = None
         self._zscore: float = 0.0
 
         self._welford_n: int = self._n_prior
@@ -251,6 +252,7 @@ class TransferProtocol:
 
         # Compute std and z-score
         self._zscore = zscore(smoothed, self._welford_mean, self._current_std())
+        self._judged = self.current_threshold  # the statistics this z-score used
 
         # Reward criterion
         if self.direction == "up":
@@ -271,6 +273,7 @@ class TransferProtocol:
         """
         self._n_evaluated = 0
         self._smoothed = None
+        self._judged = None
         self._zscore = 0.0
 
         self._welford_n = self._n_prior
@@ -335,6 +338,18 @@ class TransferProtocol:
         Before any adaptations this equals :attr:`prior_std`.
         """
         return self._current_std()
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The level the last :meth:`evaluate` compared the value against.
+
+        ``None`` before the first comparison and for a window it did not
+        compare (warmup). Unlike :attr:`current_threshold`, which an adaptive
+        protocol has already moved on for the next window.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._judged
 
     @property
     def current_threshold(self) -> float:

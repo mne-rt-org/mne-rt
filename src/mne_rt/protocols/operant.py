@@ -25,7 +25,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-from ._utils import evaluate_protocol
+from ._utils import evaluate_protocol, judged_threshold
 
 _VALID_SCHEDULES = ("FR", "VR", "FI", "VI")
 
@@ -232,6 +232,14 @@ class OperantProtocol:
         if self._n_hits == 0:
             return 0.0
         return self._n_rewards / self._n_hits
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The wrapped protocol's level for the last :meth:`evaluate`, if any.
+
+        .. versionadded:: 1.4.0
+        """
+        return judged_threshold(self.base_protocol)
 
     @property
     def current_threshold(self) -> Optional[float]:

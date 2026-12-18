@@ -110,6 +110,7 @@ class ZScoreProtocol:
 
         self._n_evaluated: int = 0
         self._smoothed: Optional[float] = None
+        self._judged: Optional[float] = None
         self._zscore: float = 0.0
 
         # Welford online mean/variance accumulators
@@ -164,7 +165,10 @@ class ZScoreProtocol:
         )
 
         if self._n_evaluated <= self.warmup_windows:
+            self._judged = None
             return False, 0.0
+        # The running statistics include this window, as the z-score does.
+        self._judged = self.current_threshold
 
         if self.direction == "up":
             crossed = self._zscore > self.zscore_threshold
@@ -182,6 +186,7 @@ class ZScoreProtocol:
         """
         self._n_evaluated = 0
         self._smoothed = None
+        self._judged = None
         self._zscore = 0.0
         self._welford_mean = 0.0
         self._welford_m2 = 0.0
@@ -228,6 +233,18 @@ class ZScoreProtocol:
         which is then returned as the floor.
         """
         return self._current_std()
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The level the last :meth:`evaluate` compared the value against.
+
+        ``None`` before the first comparison and for a window it did not
+        compare (warmup). Unlike :attr:`current_threshold`, which an adaptive
+        protocol has already moved on for the next window.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._judged
 
     @property
     def current_threshold(self) -> Optional[float]:

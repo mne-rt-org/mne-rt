@@ -73,10 +73,17 @@ Enhancements
   one theme and one stylesheet.
 - The viewers reopen where they were last closed, at the same size;
   :func:`mne_rt.viz.forget_window_positions` forgets those places.
+- Each window is saved with the threshold it was judged against
+  (``threshold_<modality>``), from the protocols' new ``judged_threshold``; NFPlot's
+  history strip and the report draw it as it moved.
 
 Bug fixes
 ^^^^^^^^^
 
+- NFPlot's history strip showed an adaptive protocol's threshold after it moved, not
+  the one the window was judged against.
+- A session on :meth:`~mne_rt.RTStream.connect_to_array` filters causally, as a live
+  stream does, so its features have a live session's delay.
 - The topomap, PSD and raw viewers get the session's last windows: a short session
   could end before they were drawn.
 - ``cfc_sensor`` no longer prints pactools' progress bar to the terminal on every window.
