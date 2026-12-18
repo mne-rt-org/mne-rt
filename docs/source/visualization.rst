@@ -541,7 +541,9 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                </div>
              </div>
              <div class="viz-media-wrap">
-               <img src="_static/viz/PSDPlot.png" alt="PSDPlot: the average and three channels' spectra over the baseline's, alpha shaded">
+               <video autoplay muted loop playsinline>
+                 <source src="https://mne-rt-org.github.io/mne-rt/_media/PSDPlot-1.4.mp4" type="video/mp4">
+               </video>
              </div>
            </div>
          </div>
@@ -593,7 +595,9 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                </div>
              </div>
              <div class="viz-media-wrap">
-               <img src="_static/viz/SpectrogramPlot.png" alt="SpectrogramPlot: occipital power relative to the baseline, alpha lower during feedback">
+               <video autoplay muted loop playsinline>
+                 <source src="https://mne-rt-org.github.io/mne-rt/_media/SpectrogramPlot-1.4.mp4" type="video/mp4">
+               </video>
              </div>
            </div>
          </div>
@@ -647,7 +651,9 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                </div>
              </div>
              <div class="viz-media-wrap">
-               <img src="_static/viz/OperatorPanel.png" alt="OperatorPanel: session clock, feedback, signal quality and controls">
+               <video autoplay muted loop playsinline>
+                 <source src="https://mne-rt-org.github.io/mne-rt/_media/OperatorPanel-1.4.mp4" type="video/mp4">
+               </video>
              </div>
            </div>
          </div>

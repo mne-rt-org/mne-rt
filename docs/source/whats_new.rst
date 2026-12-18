@@ -80,6 +80,7 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- The operator panel's End button no longer reads "Click again to end" once the session has ended.
 - NFPlot's history strip showed an adaptive protocol's threshold after it moved, not
   the one the window was judged against.
 - A session on :meth:`~mne_rt.RTStream.connect_to_array` filters causally, as a live
