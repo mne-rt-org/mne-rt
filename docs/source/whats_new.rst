@@ -77,6 +77,14 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- The topomap, PSD and raw viewers get the session's last windows: a short session
+  could end before they were drawn.
+- ``cfc_sensor`` no longer prints pactools' progress bar to the terminal on every window.
+- Latencies measured on the mock player (``mock_lsl=True``) are no longer up to a chunk too short: it
+  stamps each chunk ahead of time.
+- Causal multiband GEDAI no longer stops the session when a window takes longer than the window
+  itself: it gets every sample since the last it cleaned.
+- An error drawing the topomap no longer ends the session: it is logged once, as for the other viewers.
 - The baseline that ASR, GEDAI, ORICA and the bad-channel and bad-window detectors are
   fitted on is filtered exactly as the session's windows are: notch included, without a
   start-up transient, and not twice when recorded after a session. ``notch_freq`` accepts

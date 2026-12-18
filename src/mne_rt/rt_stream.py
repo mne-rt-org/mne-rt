@@ -3412,6 +3412,13 @@ class RTStream(ModalityMixin):
             or (isinstance(_flags, (list, tuple)) and "clocksync" in _flags)
         )
         _track_latency = estimate_delays and _same_clock
+        # mne-lsl's player pushes each chunk when it starts and stamps its last
+        # sample one chunk ahead, where an amplifier pushes it once that sample
+        # exists: without this, ages on a mock stream read a chunk too short.
+        _player = getattr(self, "_mock_player", None)
+        _stamp_lead = (
+            float(_player.chunk_size) / float(_player.info["sfreq"]) if _player is not None else 0.0
+        )
         if estimate_delays and not _same_clock:
             logger.warning(
                 "The stream was connected without clocksync, so its timestamps may be "
@@ -3769,7 +3776,25 @@ class RTStream(ModalityMixin):
                     tic = time.time()
                     # One fetch for the analysis and the displays: a second get_data would reset
                     # the count the raw feed reads and drop samples from the viewer.
-                    _win_all, _ts = self._read_window(winsize, all_channels=True)
+                    _block, _ts_block = self._read_window(winsize, all_channels=True)
+                    _gedai_last = None if _causal_gedai is None else _causal_gedai.last_timestamp
+                    if (
+                        _gedai_last is not None
+                        and _ts_block.size
+                        and _ts_block[0] > _gedai_last + 1.5 / self._sfreq
+                    ):
+                        # Causal GEDAI needs every sample once: after a hop that ran longer
+                        # than a window, read back to the last it cleaned. Both times are
+                        # the stream's, so this holds without clock synchronisation.
+                        _back = _ts_block[-1] - _gedai_last + 2.0 / self._sfreq
+                        _bufsize = float(getattr(self, "bufsize", 0) or winsize)
+                        _block, _ts_block = self._read_window(
+                            min(_back, _bufsize), all_channels=True
+                        )
+                    _win_all, _ts = (
+                        _block[:, -self.window_size_s :],
+                        _ts_block[-self.window_size_s :],
+                    )
                     _t_read = _now()
                     data = _win_all[_pick_rows]
                     if raw_queue is not None:
@@ -3797,7 +3822,7 @@ class RTStream(ModalityMixin):
                     _gedai_clean = None
                     if _causal_gedai is not None:
                         art_tic = time.time()
-                        corrected = _causal_gedai.update(data, _ts)
+                        corrected = _causal_gedai.update(_block[_pick_rows], _ts_block)
                         if corrected is None:
                             continue
                         _gedai_clean, data, _ts = corrected
@@ -4083,7 +4108,7 @@ class RTStream(ModalityMixin):
 
                     _send = _feedback_on and not _rejected
                     if _track_latency and _t_end > 0.0:
-                        _lat_read.append(_t_read - _t_end)
+                        _lat_read.append(_t_read - _t_end + _stamp_lead)
                     for osc_sender in osc_senders if _send else ():
                         try:
                             osc_sender.send_all(_osc_names, _vals)
@@ -4112,7 +4137,7 @@ class RTStream(ModalityMixin):
                                 )
 
                     if _track_latency and _t_end > 0.0 and _send:
-                        _lat_out.append(_now() - _t_end)
+                        _lat_out.append(_now() - _t_end + _stamp_lead)
                     # The feedback has reached the participant, so the window
                     # is part of the record from here on, whatever the displays
                     # below do.
@@ -4185,8 +4210,16 @@ class RTStream(ModalityMixin):
                 if _finished[0]:
                     return
                 _finished[0] = True
+                # The last windows, still queued: a session shorter than a pump's
+                # interval would otherwise end without reaching the viewer.
                 if spec_timer is not None and spec_timer.isActive():
-                    _pump_spec()  # its last columns, still queued
+                    _pump_spec()
+                if topo_timer is not None and topo_timer.isActive():
+                    _pump_topo_qt()
+                if psd_timer is not None and psd_timer.isActive():
+                    _pump_psd()
+                if raw_timer is not None and raw_timer.isActive():
+                    _pump_raw()
                 if nf_plot is not None and signal_timer.isActive():
                     _pump_signal()  # the last windows' history, still queued
                 for _t in (
@@ -4357,16 +4390,20 @@ class RTStream(ModalityMixin):
             # pyqtgraph so we use a separate slower timer.
             topo_timer: Optional[QTimer] = None
             if topo_plot is not None:
+                _topo_warned = [False]
 
                 def _pump_topo_qt() -> None:
                     topo_data = None
                     try:
                         while not topo_queue.empty():
                             topo_data = topo_queue.get_nowait()
+                        if topo_data is not None:
+                            topo_plot.push(topo_data)
                     except Exception:
-                        pass
-                    if topo_data is not None:
-                        topo_plot.push(topo_data)
+                        # Once: an error in a Qt timer slot must not end the session.
+                        if not _topo_warned[0]:
+                            _topo_warned[0] = True
+                            logger.warning("Topomap viewer update failed.", exc_info=True)
 
                 topo_timer = QTimer()
                 topo_timer.setInterval(200)  # 5 fps

@@ -291,8 +291,12 @@ def test_microstates_with_individual_maps_fitted_on_the_baseline(tmp_path, array
 # Real time: GEDAI's per-window compute, 10x longer in session time, outran the
 # hop on CI runners and tripped its missing-samples check.
 @pytest.mark.real_time
-def test_causal_gedai_record_main_uses_sensai_and_delayed_windows(tmp_path, array_info):
+# A stall longer than a window (load on a CI runner) once left a gap of samples
+# that causal GEDAI never saw, and it stopped the session.
+@pytest.mark.parametrize("stall", [0.0, 0.8])
+def test_causal_gedai_record_main_uses_sensai_and_delayed_windows(tmp_path, array_info, stall):
     pytest.importorskip("gedai")
+    import time
     from unittest.mock import patch
 
     from mne_rt.tools.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser
@@ -316,9 +320,15 @@ def test_causal_gedai_record_main_uses_sensai_and_delayed_windows(tmp_path, arra
             wavelet_low_cutoff=1,
         ).fit(data[:, :1024], leadfield=np.eye(data.shape[0]))
         nf.blink_template = np.arange(data.shape[0], dtype=float)
-        with patch.object(
-            nf.gedai, "update_and_denoise", wraps=nf.gedai.update_and_denoise
-        ) as update:
+        original, calls = nf.gedai.update_and_denoise, [0]
+
+        def _maybe_stall(chunk):
+            calls[0] += 1
+            if calls[0] == 30:
+                time.sleep(stall)
+            return original(chunk)
+
+        with patch.object(nf.gedai, "update_and_denoise", wraps=_maybe_stall) as update:
             nf.record_main(
                 duration=3.0,
                 winsize=0.5,
@@ -1541,6 +1551,8 @@ def test_latency_on_a_live_stream_is_measured_and_saved(tmp_path, short_mock_fif
     out = np.asarray(nf.latencies["sample_to_output"])
     assert out.size >= 5
     assert np.median(out) < 0.25  # chunks of 10 samples at 256 Hz, plus the loop
+    # The player stamps a chunk ahead; without allowing for it, down to -38 ms.
+    assert np.min(nf.latencies["sample_to_read"]) > -0.005
     latency = json.loads(saved["delays"].read_text())["latency"]
     assert latency["sample_to_output"]["n"] == out.size
 
@@ -1842,3 +1854,31 @@ def test_an_interrupted_run_is_not_kept_for_comparison(tmp_path, monkeypatch):
     finally:
         nf._disconnect()
     assert nf.run_history == []
+
+
+@pytest.mark.parametrize(
+    "viewer, cls", [("topo", "TopomapPlot"), ("psd", "PSDPlot"), ("spectrogram", "SpectrogramPlot")]
+)
+def test_a_viewer_that_fails_to_update_warns_once_and_the_session_goes_on(
+    tmp_path, monkeypatch, caplog, viewer, cls
+):
+    """An exception in a Qt timer slot aborts the process under PyQt6."""
+    import logging
+
+    import mne
+
+    def _fail(self, *a, **k):
+        raise RuntimeError("drawing failed")
+
+    monkeypatch.setattr(getattr(viz, cls), "push", _fail)
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, duration=20.0), info, n_repeat=np.inf)
+    logging.getLogger("mne_rt").addHandler(caplog.handler)  # it does not propagate
+    try:
+        nf.record_main(duration=2.0, winsize=1.0, modality="sensor_power", viewers=[viewer])
+    finally:
+        logging.getLogger("mne_rt").removeHandler(caplog.handler)
+        nf._disconnect()
+    assert len(nf.window_onsets) >= 3
+    assert sum("update failed" in r.getMessage() for r in caplog.records) == 1
