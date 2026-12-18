@@ -71,6 +71,8 @@ def test_ending_takes_two_clicks_and_disables_the_controls(qt_app):
     p._end()
     assert got == [("endRequested",)]
     assert not p._pause_btn.isEnabled() and p._state.text() == "Ended"
+    p._disarm_end()  # its timer, still pending from the first click
+    assert p._end_btn.text() == "Session ended"
     p._mark()
     assert got == [("endRequested",)]
 

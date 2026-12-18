@@ -209,6 +209,7 @@ class OperatorPanel(QMainWindow):
         """Show the session as over and disable the controls."""
         self._ended = True
         self._set_state("Ended", _panel.DIM)
+        self._end_btn.setText("Session ended")
         for w in (
             self._pause_btn,
             self._mark_btn,

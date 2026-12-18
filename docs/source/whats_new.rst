@@ -74,6 +74,7 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- The operator panel's End button no longer reads "Click again to end" once the session has ended.
 - ``cfc_sensor`` no longer prints pactools' progress bar to the terminal on every window.
 - Latencies measured on the mock player (``mock_lsl=True``) are no longer up to a chunk too short: it
   stamps each chunk ahead of time.
