@@ -1863,6 +1863,8 @@ def test_a_viewer_that_fails_to_update_warns_once_and_the_session_goes_on(
     tmp_path, monkeypatch, caplog, viewer, cls
 ):
     """An exception in a Qt timer slot aborts the process under PyQt6."""
+    import logging
+
     import mne
 
     def _fail(self, *a, **k):
@@ -1872,10 +1874,11 @@ def test_a_viewer_that_fails_to_update_warns_once_and_the_session_goes_on(
     info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(info, duration=20.0), info, n_repeat=np.inf)
+    logging.getLogger("mne_rt").addHandler(caplog.handler)  # it does not propagate
     try:
-        with caplog.at_level("WARNING", logger="mne_rt"):
-            nf.record_main(duration=2.0, winsize=1.0, modality="sensor_power", viewers=[viewer])
+        nf.record_main(duration=2.0, winsize=1.0, modality="sensor_power", viewers=[viewer])
     finally:
+        logging.getLogger("mne_rt").removeHandler(caplog.handler)
         nf._disconnect()
     assert len(nf.window_onsets) >= 3
     assert sum("update failed" in r.getMessage() for r in caplog.records) == 1
