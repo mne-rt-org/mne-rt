@@ -14,7 +14,8 @@ Enhancements
 ^^^^^^^^^^^^
 
 - :class:`~mne_rt.viz.SessionReplay` (``mne-rt replay``) scrubs or plays through a saved session: its
-  raw signal, features, rewards, markers, operator events and signal quality, in step.
+  raw signal, features with the threshold each window was judged against, rewards, markers,
+  operator events and signal quality, in step.
 - The session JSON marks each window over the artifact limit (``windows["artifact"]``).
 - :class:`~mne_rt.viz.NFPlot` shows the session's history under the traces: the reward rate over the last
   30 s and since the start, the threshold, and this run's reward rate beside earlier runs'

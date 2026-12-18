@@ -37,7 +37,7 @@ from mne_rt.viz._decimate import peak_decimate
 from mne_rt.viz._labels import _label_for
 from mne_rt.viz._layout import fit_to_screen
 from mne_rt.viz._sensor_selector import SensorSelector, sensor_positions
-from mne_rt.viz.nf_plot import _COLORS, _REWARD_ALPHA, _REWARD_COLOR
+from mne_rt.viz.nf_plot import _COLORS, _REWARD_ALPHA, _REWARD_COLOR, _THRESHOLD_COLOR
 
 SPEEDS = (0.5, 1.0, 2.0, 4.0, 8.0)
 SPANS = (5.0, 10.0, 20.0, 30.0)
@@ -54,6 +54,14 @@ _STRIP_PX = 26
 def _floats(values) -> np.ndarray:
     """A saved column as floats, ``None`` (a window with no value) as NaN."""
     return np.array([np.nan if v is None else float(v) for v in values], dtype=float)
+
+
+def _per_window(values, n: int) -> np.ndarray:
+    """A per-window column, NaN where a short one (a file written in part) ends."""
+    out = np.full(n, np.nan)
+    v = _floats(values)[:n]
+    out[: v.size] = v
+    return out
 
 
 def _spans(t0: np.ndarray, t1: np.ndarray, on: np.ndarray) -> list[tuple[float, float]]:
@@ -82,7 +90,8 @@ class SessionReplay(QMainWindow):
     """Scrub or play through a saved session.
 
     The session's features, one row each over the whole session, with the
-    windows the protocol rewarded, the windows the operator paused, the
+    windows the protocol rewarded and the threshold each was judged against
+    (saved from 1.4), the windows the operator paused, the
     conditions, the markers and the operator's marks and notes; its quality,
     the SNR and the windows over the artifact limit or rejected, and when a
     channel was found bad; above them, the raw signal up to the cursor, when it
@@ -188,12 +197,18 @@ class SessionReplay(QMainWindow):
         # would too. Never longer than the window (after a gap, say).
         prev = np.concatenate([[-np.inf], ns._win_t1[:-1]])
         ns._slot_t0 = np.fmax(np.nan_to_num(prev, nan=-np.inf), ns._win_t0)
-        ns._values = {m: _floats(data[m])[:n] for m in ns._mods}
+        ns._values = {m: _per_window(data[m], n) for m in ns._mods}
         ns._rewarded = {}
         for m in ns._mods:
             r = data.get(f"reward_{m}")
             if r is not None:
-                ns._rewarded[m] = np.nan_to_num(_floats(r)[:n]) > 0
+                ns._rewarded[m] = np.nan_to_num(_per_window(r, n)) > 0
+        # The level each window was judged against (saved from 1.4), NaN where none.
+        ns._thresholds = {
+            m: _per_window(data[f"threshold_{m}"], n)
+            for m in ns._mods
+            if data.get(f"threshold_{m}") is not None
+        }
         ns._conditions = list(windows.get("condition") or [None] * n)
         ns._paused = np.asarray(windows.get("paused") or [0] * n, dtype=bool)
         ns._rejected = np.asarray(windows.get("rejected") or [0] * n, dtype=bool)
@@ -358,7 +373,8 @@ class SessionReplay(QMainWindow):
         -------
         window : dict | None
             ``"index"``, ``"onset"``, ``"values"`` (by modality), ``"rewarded"``
-            (by modality with a protocol), ``"condition"``, ``"paused"``,
+            (by modality with a protocol), ``"thresholds"`` (by modality with a
+            saved threshold, NaN where the window was not judged), ``"condition"``, ``"paused"``,
             ``"rejected"``, ``"gated"``, ``"artifact"`` and ``"snr"`` (NaN when
             not tracked); ``None`` before the first window ended.
         """
@@ -372,6 +388,7 @@ class SessionReplay(QMainWindow):
             "onset": float(self._win_t0[k]),
             "values": {m: float(v[k]) for m, v in self._values.items()},
             "rewarded": {m: bool(r[k]) for m, r in self._rewarded.items()},
+            "thresholds": {m: float(v[k]) for m, v in self._thresholds.items()},
             "condition": self._conditions[k] if k < len(self._conditions) else None,
             "paused": bool(self._paused[k]) if k < self._paused.size else False,
             "rejected": bool(self._rejected[k]) if k < self._rejected.size else False,
@@ -431,6 +448,9 @@ class SessionReplay(QMainWindow):
         parts = [f"Window {w['index'] + 1} at {self._clock(w['onset'])}"]
         for m, v in w["values"].items():
             text = f"{_label_for(m)}: {v:.4g}" if np.isfinite(v) else f"{_label_for(m)}: —"
+            thr = w["thresholds"].get(m, float("nan"))
+            if np.isfinite(thr):
+                text += f" (threshold {thr:.4g})"
             if w["rewarded"].get(m):
                 text += ", rewarded"
             parts.append(text)
@@ -744,6 +764,14 @@ class SessionReplay(QMainWindow):
             span = pg.LinearRegionItem((a, z), movable=False, brush=pg.mkBrush(*_PAUSED_COLOR))
             span.setZValue(-14)
             pi.addItem(span)
+        if m in self._thresholds:
+            # Held over each window's own stretch, as its value is judged there.
+            thr = self._thresholds[m]
+            x = np.column_stack([self._slot_t0, self._win_t1]).ravel()
+            y = np.repeat(thr, 2)
+            pen = pg.mkPen(_THRESHOLD_COLOR, width=1.5 * px)
+            pen.setDashPattern([6, 4])
+            pi.plot(np.nan_to_num(x, neginf=np.nan), y, pen=pen, connect="finite")
         pi.plot(self._win_t1, values, pen=pg.mkPen(color, width=2 * px), connect="finite")
         for t, name in zip(self._marker_t, self._marker_label):
             pi.addItem(
