@@ -809,6 +809,20 @@ def test_cfc_says_what_to_install_when_pactools_cannot_import(monkeypatch):
         ModalityMixin._cfc_sensor_prep(object.__new__(ModalityMixin))
 
 
+def test_cfc_prints_nothing_per_window(capsys):
+    """pactools' progress bar went to the terminal on every window."""
+    try:  # ImportError, not only a missing module: pactools needs scipy's interp2d
+        import pactools  # noqa: F401
+    except ImportError:
+        pytest.skip("pactools cannot be imported")
+    obj = _make_dummy_modality_mixin()
+    obj.params = {"frange_1": [4, 8], "frange_2": [30, 45], "method": "tort"}
+    prep = obj._cfc_sensor_prep()
+    capsys.readouterr()
+    obj._cfc_sensor(_make_alpha_eeg()[:1], **prep)
+    assert capsys.readouterr().out == ""
+
+
 # Per-pair values for the connectivity viewer
 
 

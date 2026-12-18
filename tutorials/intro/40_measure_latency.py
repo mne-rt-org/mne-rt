@@ -19,9 +19,8 @@ stream and the modalities, so measure them before a study.
 # stands in for one: it pushes 10 samples at a time (39 ms at 256 Hz), each
 # chunk once its last sample is due.
 #
-# The mock player (``connect_to_lsl(mock_lsl=True)``) is not a good stand-in
-# here: it stamps a chunk's samples ahead of time, so the latencies it gives
-# read up to a chunk too short.
+# The mock player (``connect_to_lsl(mock_lsl=True)``) works too: it stamps each
+# chunk ahead of time, and the session allows for it.
 
 import json
 import tempfile

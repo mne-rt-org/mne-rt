@@ -794,6 +794,7 @@ class ModalityMixin:
             high_fq_range=np.linspace(self.params["frange_2"][0], self.params["frange_2"][1], 5),
             method=self.params["method"],
             n_surrogates=0,
+            progress_bar=False,  # else printed to the terminal on every window
         )
         return {"comod": comod}
 
