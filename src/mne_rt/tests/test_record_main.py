@@ -1878,7 +1878,8 @@ def test_a_viewer_that_fails_to_update_warns_once_and_the_session_goes_on(
     nf.connect_to_array(_make_array_data(info, duration=20.0), info, n_repeat=np.inf)
     logging.getLogger("mne_rt").addHandler(caplog.handler)  # it does not propagate
     try:
-        nf.record_main(duration=2.0, winsize=1.0, modality="sensor_power", viewers=[viewer])
+        # Up to five windows: three show it went on, on a slow machine too.
+        nf.record_main(duration=3.0, winsize=1.0, modality="sensor_power", viewers=[viewer])
     finally:
         logging.getLogger("mne_rt").removeHandler(caplog.handler)
         nf._disconnect()

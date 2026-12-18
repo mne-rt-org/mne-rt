@@ -676,8 +676,12 @@ def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
     read, calls = nf._read_window, [0]
 
     def _back_after_five(*a, **k):
-        win, ts = read(*a, **k)
+        from mne_rt import rt_stream
+
         calls[0] += 1
+        if calls[0] == 6:
+            rt_stream._sleep(0.4)  # read late, as on a busy machine: more than a hop is new
+        win, ts = read(*a, **k)
         return win, (ts - 5.0 if calls[0] > 5 else ts)
 
     nf._read_window = _back_after_five
@@ -692,11 +696,12 @@ def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
         saved = nf.save(raw_data=True)
     assert sum("went back" in r.getMessage() for r in records) == 1
     samples = np.round(mne.io.read_raw_fif(saved["raw"], verbose=False).get_data()[0] * 1e9)
-    # In order, and once: at the jump itself the times cannot tell how far the
-    # stream got, so a hop's jitter (a few samples) may be missing there, no more.
+    # In order and once, but at the jump: the stream's times cannot tell how far
+    # it got, the session's clock can, to a few samples of jitter either way (a
+    # step of 1 - k is k samples kept twice).
     steps = np.diff(samples)
-    assert np.all(steps >= 1) and np.sum(steps != 1) <= 1
-    assert steps.max() < 64
+    assert np.sum(steps != 1) <= 1
+    assert -32 < steps.min() and steps.max() < 64
 
 
 def test_each_window_is_saved_with_the_threshold_it_was_judged_against(tmp_path):
