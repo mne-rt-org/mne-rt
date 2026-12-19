@@ -524,3 +524,43 @@ def test_the_history_is_kept_while_the_display_is_paused(qt_app):
     w._toggle_pause(True)
     w.add_window([True, None], t=0.0)
     assert w.history("sensor_power")["session_rate"] == pytest.approx(100.0)
+
+
+def test_nf_grid_is_behind_the_traces_not_in_the_axes(qt_app):
+    """The axes' own grid made them repaint, tick labels included, with every
+    new value; the grid item follows the axes' ticks and the Show grid box."""
+    from mne_rt.viz.nf_plot import NFPlot
+
+    w = NFPlot(["sensor_power"], {"sensor_power": 1.0}, sfreq=30.0)
+    w.show()
+    for _ in range(30):
+        w.push([1.0])
+    qt_app.processEvents()
+    pi = w._plots[0]
+    assert pi.getAxis("left").grid is False and pi.getAxis("bottom").grid is False
+    grid = w._grids[pi]
+    assert grid.isVisible() and grid.zValue() < 0
+    assert grid._picture is not None  # painted once, kept
+    assert grid.boundingRect() == pi.getViewBox().viewRect()
+    w._set_grid(False)
+    assert not grid.isVisible()
+    pi.setYRange(-5.0, 5.0, padding=0)
+    assert grid._picture is None  # a new range draws new lines
+
+
+def test_nf_grid_follows_a_new_tick_spacing(qt_app):
+    """A new time window moves the ticks without changing the range: the grid
+    moves with them."""
+    from mne_rt.viz.nf_plot import NFPlot
+
+    w = NFPlot(["sensor_power"], {"sensor_power": 1.0}, sfreq=30.0, time_window=30.0)
+    w.show()
+    w.push([1.0])
+    qt_app.processEvents()
+    pi = w._plots[0]
+    grid = w._grids[pi]
+    before = grid._key
+    NFPlot._apply_x_tick_spacing(pi, 3.0)
+    w.push([1.0])
+    qt_app.processEvents()
+    assert grid._key is not None and grid._key != before

@@ -384,7 +384,7 @@ class ConnectivityPlot(QMainWindow):
         glw = pg.GraphicsLayoutWidget()
         glw.setBackground(_BG)
         self._trend = glw.addPlot(row=0, col=0)
-        self._trend.showGrid(x=True, y=True, alpha=0.12)
+        self._trend_grid = _theme.show_grid(self._trend, alpha=0.12)
         self._trend.setMouseEnabled(x=False, y=False)
         self._trend.setMenuEnabled(False)
         self._trend.hideButtons()
@@ -442,6 +442,7 @@ class ConnectivityPlot(QMainWindow):
 
     def _rebuild_trend(self, series: _Series) -> None:
         self._trend.clear()
+        self._trend.addItem(self._trend_grid, ignoreBounds=True)  # clear() removes it
         self._legend.clear()
         _theme.axis_label(self._trend, "left", series.metric)
         self._curves = []

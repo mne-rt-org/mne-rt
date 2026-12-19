@@ -342,7 +342,7 @@ class NFPlot(QMainWindow):
             is_bottom = i == self._n - 1
 
             pi = glw.addPlot(row=i, col=0)
-            self._apply_grid_style(pi, visible=True)
+            self._apply_grid_style(pi)
             pi.setMouseEnabled(x=False, y=False)
 
             self._reward_regions.append([])
@@ -852,14 +852,13 @@ class NFPlot(QMainWindow):
             major, minor = 10.0, 2.0
         pi.getAxis("bottom").setTickSpacing(major=major, minor=minor)
 
-    @staticmethod
-    def _apply_grid_style(pi: pg.PlotItem, visible: bool = True) -> None:
-        """Show or hide the grid: the axes draw it with their tick pen (the theme's)."""
-        pi.showGrid(x=visible, y=visible, alpha=0.3 if visible else 0.0)
+    def _apply_grid_style(self, pi: pg.PlotItem) -> None:
+        """The grid, in the axes' tick pen (the theme's)."""
+        self.__dict__.setdefault("_grids", {})[pi] = _theme.show_grid(pi, alpha=0.3)
 
     def _set_grid(self, checked: bool) -> None:
         for pi in self._plots:
-            self._apply_grid_style(pi, visible=checked)
+            self._grids[pi].setVisible(checked)
 
     def _set_threshold_visible(self, checked: bool) -> None:
         """Toggle threshold-line visibility (only shown for active modalities)."""
