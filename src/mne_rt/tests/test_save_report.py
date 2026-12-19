@@ -663,8 +663,13 @@ def test_the_saved_raw_fills_real_gaps_only(tmp_path, true_rate, stall, back, n_
         assert data[0, 20 * 128 + n_zeros] == 20  # the piece after the stall
 
 
+@pytest.mark.real_time
 def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
-    """A sender that restarts stamps from an earlier time: nothing is new by time."""
+    """A sender that restarts stamps from an earlier time: nothing is new by time.
+
+    On the real clock: at 10x, a 0.2 s stall of a busy runner is a whole window,
+    and samples no window held are lost whatever the session counts.
+    """
     import logging
 
     import mne
@@ -680,8 +685,10 @@ def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
 
         calls[0] += 1
         if calls[0] == 6:
-            rt_stream._sleep(0.4)  # read late, as on a busy machine: more than a hop is new
+            rt_stream._sleep(0.2)  # read late, as on a busy machine: more than a hop is new
         win, ts = read(*a, **k)
+        if calls[0] == 5:
+            rt_stream._sleep(0.4)  # a stall after a read: the clock alone would miss it
         return win, (ts - 5.0 if calls[0] > 5 else ts)
 
     nf._read_window = _back_after_five
@@ -690,15 +697,16 @@ def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
     handler.emit = records.append
     logging.getLogger("mne_rt").addHandler(handler)  # it does not propagate
     try:
-        nf.record_main(duration=6.0, winsize=1.0, modality="sensor_power", viewers=[])
+        # 2 s windows: the late read, a hop and two stalls, still fits in one.
+        nf.record_main(duration=8.0, winsize=2.0, modality="sensor_power", viewers=[])
     finally:
         logging.getLogger("mne_rt").removeHandler(handler)
         saved = nf.save(raw_data=True)
     assert sum("went back" in r.getMessage() for r in records) == 1
     samples = np.round(mne.io.read_raw_fif(saved["raw"], verbose=False).get_data()[0] * 1e9)
     # In order and once, but at the jump: the stream's times cannot tell how far
-    # it got, the session's clock can, to a few samples of jitter either way (a
-    # step of 1 - k is k samples kept twice).
+    # it got, its count of new samples can, but for those arriving during a read
+    # (a step of 1 - k is k samples kept twice).
     steps = np.diff(samples)
     assert np.sum(steps != 1) <= 1
     assert -32 < steps.min() and steps.max() < 64
@@ -739,3 +747,39 @@ def test_each_window_is_saved_with_the_threshold_it_was_judged_against(tmp_path)
     assert "threshold_sensor_power" in payload["columns"]
     header = saved["nf_tsv"].read_text().splitlines()[0].split("\t")
     assert "threshold_sensor_power" in header
+
+
+def test_a_saved_session_says_how_its_baseline_compares_and_replays_with_it(tmp_path):
+    pytest.importorskip("qtpy")
+    import mne
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt.viz import SessionReplay
+    from mne_rt.viz.tests._helpers import tear_down_widgets
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1", bandpass_freq=(1.0, 40.0), notch_freq=50.0)
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_baseline(baseline_duration=3)  # before the stream's filters
+        nf.record_main(duration=3.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    assert meta["bandpass_hz"] == [1.0, 40.0] and meta["notch_hz"] == [50.0]
+    assert meta["baseline_filtered"] is False
+    app = QApplication.instance() or QApplication([])
+    try:
+        w = SessionReplay(saved["nf_data"])
+        assert w._baseline is not None and w._baseline.shape[0] == len(w._raw.ch_names)
+        w.close()
+        nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+        try:
+            nf.record_baseline(baseline_duration=3)  # overwrites the file
+        finally:
+            nf._disconnect()
+        w = SessionReplay(saved["nf_data"])
+        assert w._baseline is None  # not the one the session ran with
+        w.close()
+    finally:
+        tear_down_widgets(app)

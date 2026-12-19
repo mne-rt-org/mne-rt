@@ -1742,7 +1742,9 @@ def test_a_pause_hides_the_combined_trace_too(tmp_path, monkeypatch, array_info)
     class _Spy(viz.OperatorPanel):
         def update(self, *, elapsed, **kw):
             super().update(elapsed=elapsed, **kw)
-            if elapsed > 2.0 and not self._paused:
+            # Its refresh is 2.5 s of session time on the 10x test clock: a pause
+            # well before the end leaves windows after it on a slow machine too.
+            if elapsed > 1.0 and not self._paused:
                 self._toggle_pause()
 
     monkeypatch.setattr(viz, "NFPlot", _NF)
@@ -1751,7 +1753,7 @@ def test_a_pause_hides_the_combined_trace_too(tmp_path, monkeypatch, array_info)
         tmp_path,
         array_info,
         WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 1.0}),
-        duration=6.0,
+        duration=10.0,
         viewers=["nf", "operator"],
     )
     assert np.isfinite(pushed[0]).any()
