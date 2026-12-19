@@ -1,0 +1,62 @@
+﻿mne\_rt.viz.EvokedBrainPlot
+===========================
+
+.. currentmodule:: mne_rt.viz
+
+.. autoclass:: EvokedBrainPlot
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~EvokedBrainPlot.__init__
+      ~EvokedBrainPlot.clear_custom_band
+      ~EvokedBrainPlot.clear_parcels
+      ~EvokedBrainPlot.parcel_time_courses
+      ~EvokedBrainPlot.record_video
+      ~EvokedBrainPlot.reset_activity
+      ~EvokedBrainPlot.screenshot
+      ~EvokedBrainPlot.select_parcel
+      ~EvokedBrainPlot.set_band
+      ~EvokedBrainPlot.set_compare_conditions
+      ~EvokedBrainPlot.set_condition
+      ~EvokedBrainPlot.set_custom_band
+      ~EvokedBrainPlot.set_display_mode
+      ~EvokedBrainPlot.set_extract_mode
+      ~EvokedBrainPlot.set_parcellation
+      ~EvokedBrainPlot.set_playing
+      ~EvokedBrainPlot.set_surface
+      ~EvokedBrainPlot.set_time
+      ~EvokedBrainPlot.set_unfold
+      ~EvokedBrainPlot.stop_recording
+      ~EvokedBrainPlot.update
+      ~EvokedBrainPlot.update_from_arrays
+      ~EvokedBrainPlot.write_frame_if_recording
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~EvokedBrainPlot.band
+      ~EvokedBrainPlot.condition
+      ~EvokedBrainPlot.custom_band
+      ~EvokedBrainPlot.display_mode
+      ~EvokedBrainPlot.parcellation
+      ~EvokedBrainPlot.playing
+      ~EvokedBrainPlot.plotter
+      ~EvokedBrainPlot.scale
+      ~EvokedBrainPlot.selected_parcels
+      ~EvokedBrainPlot.surf
+      ~EvokedBrainPlot.time
+      ~EvokedBrainPlot.times
+      ~EvokedBrainPlot.unfold
+   
+   

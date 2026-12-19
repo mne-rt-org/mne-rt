@@ -1,0 +1,32 @@
+﻿mne\_rt.viz.PSDPlot
+===================
+
+.. currentmodule:: mne_rt.viz
+
+.. autoclass:: PSDPlot
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~PSDPlot.__init__
+      ~PSDPlot.closeEvent
+      ~PSDPlot.push
+      ~PSDPlot.set_baseline
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~PSDPlot.closed
+      ~PSDPlot.frame_ms
+   
+   

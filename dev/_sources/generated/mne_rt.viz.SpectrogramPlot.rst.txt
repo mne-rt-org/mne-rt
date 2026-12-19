@@ -1,0 +1,32 @@
+﻿mne\_rt.viz.SpectrogramPlot
+===========================
+
+.. currentmodule:: mne_rt.viz
+
+.. autoclass:: SpectrogramPlot
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SpectrogramPlot.__init__
+      ~SpectrogramPlot.closeEvent
+      ~SpectrogramPlot.image
+      ~SpectrogramPlot.push
+      ~SpectrogramPlot.set_baseline
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SpectrogramPlot.closed
+   
+   

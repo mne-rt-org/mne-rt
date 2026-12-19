@@ -1,0 +1,87 @@
+
+
+.. _sphx_glr_auto_tutorials_protocols:
+
+Feedback protocols
+------------------
+
+How each protocol turns a feature into rewards, shown on the same feature
+trace. Their parameters and formulas are in :doc:`/protocols`.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A protocol decides, window by window, whether the feature earned a reward. This tutorial runs the four protocols that compare the value with a level: fixed, relative to the participant&#x27;s own values, or a trend.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/protocols/images/thumb/sphx_glr_10_rewarding_a_level_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/protocols/10_rewarding_a_level`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Rewarding a level</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Feedback works best when the participant succeeds often enough to stay motivated, but not so often that the reward means nothing. Two protocols move their threshold to hold the success rate where you set it, as the signal changes.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/protocols/images/thumb/sphx_glr_20_adaptive_difficulty_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/protocols/20_adaptive_difficulty`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Adaptive difficulty</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Three protocols wrap others: one rewards two bands together, one releases only some of the rewards earned, and one replaces some with rewards earned earlier, as a sham control.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/protocols/images/thumb/sphx_glr_30_schedules_and_controls_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/protocols/30_schedules_and_controls`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Two bands, schedules and sham</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_tutorials/protocols/10_rewarding_a_level
+   /auto_tutorials/protocols/20_adaptive_difficulty
+   /auto_tutorials/protocols/30_schedules_and_controls
+

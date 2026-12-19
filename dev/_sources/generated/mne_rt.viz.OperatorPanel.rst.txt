@@ -1,0 +1,35 @@
+﻿mne\_rt.viz.OperatorPanel
+=========================
+
+.. currentmodule:: mne_rt.viz
+
+.. autoclass:: OperatorPanel
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~OperatorPanel.__init__
+      ~OperatorPanel.closeEvent
+      ~OperatorPanel.set_ended
+      ~OperatorPanel.update
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~OperatorPanel.closed
+      ~OperatorPanel.endRequested
+      ~OperatorPanel.markRequested
+      ~OperatorPanel.noteAdded
+      ~OperatorPanel.pauseToggled
+   
+   

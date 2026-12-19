@@ -1,0 +1,6 @@
+﻿mne\_rt.viz.check\_decoder
+==========================
+
+.. currentmodule:: mne_rt.viz
+
+.. autofunction:: check_decoder

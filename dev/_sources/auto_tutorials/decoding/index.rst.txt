@@ -1,0 +1,69 @@
+
+
+.. _sphx_glr_auto_tutorials_decoding:
+
+Decoding
+--------
+
+Fitting a decoder on calibration trials, checking it, and running it live as
+the feedback.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A decoder learns, from labelled calibration trials, to tell conditions apart in a window of data, and then gives a probability for each new window. Here it learns left from right motor imagery, and is checked before any session: how accurate it is, what it has learned, and how many trials and how long a window it needs.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/decoding/images/thumb/sphx_glr_10_fit_and_validate_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/decoding/10_fit_and_validate`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Fitting and validating a decoder</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A fitted decoder becomes a modality like any other: each window of the session is classified, and the probability of one class is the feedback. Here a decoder of left and right motor imagery, fitted on a calibration run, follows a participant who switches hands every few seconds.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/decoding/images/thumb/sphx_glr_20_decoding_live_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/decoding/20_decoding_live`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Decoding live</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_tutorials/decoding/10_fit_and_validate
+   /auto_tutorials/decoding/20_decoding_live
+
