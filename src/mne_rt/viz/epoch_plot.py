@@ -349,7 +349,7 @@ class EpochPlot(QMainWindow):
         vb = self._pi.getViewBox()
         vb.setMouseEnabled(x=False, y=False)
         vb.setMenuEnabled(False)
-        self._pi.showGrid(x=True, y=False, alpha=0.25)
+        self._grid = _theme.show_grid(self._pi, y=False, alpha=0.25)
 
         # The shared look; the traces keep their 1 px pens, as many channels
         # drawn at a wider width cost frame time.
@@ -457,9 +457,7 @@ class EpochPlot(QMainWindow):
         lay.addLayout(row)
         chk_grid = QCheckBox("Show grid")
         chk_grid.setChecked(True)
-        chk_grid.toggled.connect(
-            lambda on: self._pi.showGrid(x=on, y=False, alpha=0.25 if on else 0.0)
-        )
+        chk_grid.toggled.connect(lambda on: self._grid.setVisible(on))
         lay.addWidget(chk_grid)
         return grp
 

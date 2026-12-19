@@ -416,3 +416,14 @@ def test_the_trend_reads_in_the_metric_s_own_units(qt_app):
     qt_app.processEvents()
     assert w._trend.getAxis("left").autoSIPrefixScale == 1.0
     w.close()
+
+
+def test_the_trend_keeps_its_grid_when_its_series_changes(qt_app):
+    """Switching modality clears the trend's curves, not its grid."""
+    w = _plot()
+    w.push({"sensor_connectivity": _snap([0.9, 0.2]), "sensor_graph@beta": _snap([0.1, 0.2])})
+    qt_app.processEvents()
+    w._cmb_mod.setCurrentIndex(1)
+    qt_app.processEvents()
+    assert w._current == "sensor_graph@beta"
+    assert w._trend_grid in w._trend.items

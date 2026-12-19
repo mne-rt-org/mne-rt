@@ -858,7 +858,7 @@ class BrainPlot:
         widget.setMinimumHeight(170)
         plot = self._trace_plot = widget.getPlotItem()
         _theme.style_axes(plot, _theme.pixel_ratio(widget))
-        plot.showGrid(x=True, y=True, alpha=0.15)
+        _theme.show_grid(plot, alpha=0.15)
         plot.setMenuEnabled(False)
         plot.setMouseEnabled(x=False, y=False)
         plot.setXRange(*self._trace_x_range(), padding=0.0)

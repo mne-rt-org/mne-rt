@@ -156,3 +156,85 @@ def add_legend(plot, offset=(14, 14)):
         verSpacing=-2,
         horSpacing=14,
     )
+
+
+_GRID_CLASS = None
+
+
+def show_grid(plot, *, x: bool = True, y: bool = True, alpha: float = 0.3):
+    """Grid lines at the axes' ticks, drawn behind the data; returns the item.
+
+    PlotItem.showGrid draws the grid inside the axes, whose area then covers the
+    plot: every new trace repaints both axes, tick labels included, 7 ms each
+    on a HiDPI screen. Here the axes stay untouched and the lines are kept as a
+    picture until the axes' ticks or the view's size change. Hide it with
+    ``setVisible``; ``PlotItem.clear()`` removes it, as it does every item.
+    """
+    global _GRID_CLASS
+    if _GRID_CLASS is None:
+        import pyqtgraph as pg
+        from qtpy.QtCore import QLineF
+        from qtpy.QtGui import QPainter, QPicture
+
+        class _Grid(pg.GraphicsObject):
+            def __init__(self, plot, axes, alpha):
+                super().__init__()
+                self._vb = plot.getViewBox()
+                self._axes = axes  # (index in viewRange, AxisItem)
+                self._alpha = alpha
+                self._picture = None
+                self._key = None
+                self.setZValue(-1000)
+                self._vb.sigRangeChanged.connect(self._invalidate)
+                self._vb.sigResized.connect(self._invalidate)
+
+            def _invalidate(self, *_):
+                self.prepareGeometryChange()
+                self._picture = None
+                self.update()
+
+            def boundingRect(self):
+                return self._vb.viewRect()
+
+            def _ticks(self):
+                ticks = []
+                for dim, axis in self._axes:
+                    lo, hi = self._vb.viewRange()[dim]
+                    size = self._vb.width() if dim == 0 else self._vb.height()
+                    levels = [list(v) for _, v in axis.tickValues(lo, hi, size)]
+                    ticks.append((dim, axis, size, levels))
+                return ticks
+
+            def paint(self, painter, *_):
+                # The ticks also move without the range changing (setTickSpacing).
+                ticks = self._ticks()
+                rect = self._vb.viewRect()
+                key = (rect.getRect(), [(d, s, lv) for d, _, s, lv in ticks])
+                if self._picture is None or key != self._key:
+                    self._key = key
+                    self._picture = QPicture()
+                    p = QPainter(self._picture)
+                    for dim, axis, size, levels in ticks:
+                        for level, values in enumerate(levels):
+                            # As the axes fade their grid: finer levels and denser
+                            # lines fainter.
+                            fade = min(1.0, max(0.0, 0.05 * size / (len(values) + 1)))
+                            color = axis.tickPen().color()
+                            color.setAlphaF(min(1.0, self._alpha * fade / (level + 1)))
+                            pen = pg.mkPen(color, width=1)
+                            pen.setCosmetic(True)
+                            p.setPen(pen)
+                            for v in values:
+                                if dim == 0:
+                                    p.drawLine(QLineF(v, rect.top(), v, rect.bottom()))
+                                else:
+                                    p.drawLine(QLineF(rect.left(), v, rect.right(), v))
+                    p.end()
+                self._picture.play(painter)
+
+        _GRID_CLASS = _Grid
+    plot.showGrid(x=False, y=False)
+    axes = [(0, plot.getAxis("bottom"))] * x + [(1, plot.getAxis("left"))] * y
+    grid = _GRID_CLASS(plot, axes, alpha)
+    plot.addItem(grid, ignoreBounds=True)
+    return grid

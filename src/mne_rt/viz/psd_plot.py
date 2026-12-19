@@ -437,7 +437,7 @@ class PSDPlot(QMainWindow):
         px = _theme.pixel_ratio(self)
         self._plot = view.addPlot()
         _theme.style_axes(self._plot, px)
-        self._plot.showGrid(x=True, y=True, alpha=0.15)
+        _theme.show_grid(self._plot, alpha=0.15)
         self._plot.setXRange(self._fmin, self._fmax, padding=0.01)
         self._plot.setMouseEnabled(x=False, y=True)
         _theme.axis_label(self._plot, "bottom", "Frequency", "Hz")
