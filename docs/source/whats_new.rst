@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.RawPlot` draws all 306 MEG channels at 1 to 4 kHz in about a frame (30 ms), and a page of 20 in
+  4 ms; it and :class:`~mne_rt.viz.PSDPlot` report their frame time (``frame_ms``) and say in the log when they cannot keep up.
 - :class:`~mne_rt.viz.SessionReplay` (``mne-rt replay``) scrubs or plays through a saved session: its
   raw signal, features with the threshold each window was judged against, rewards, markers,
   operator events and signal quality, in step; *Analyse window* shows the window under the

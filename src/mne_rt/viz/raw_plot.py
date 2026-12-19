@@ -11,6 +11,7 @@ RawPlot
 from __future__ import annotations
 
 import datetime
+import time
 from collections import deque
 from pathlib import Path
 
@@ -38,6 +39,7 @@ from mne_rt._logging import logger
 from mne_rt.viz import _panel, _theme
 from mne_rt.viz._decimate import peak_decimate
 from mne_rt.viz._layout import fit_to_screen
+from mne_rt.viz._pacing import FrameClock
 
 # Per-channel trace colours — 20 visually distinct hues for a dark background
 
@@ -65,6 +67,9 @@ _TRACE_COLORS = [
 ]
 
 _TIME_WINDOW_OPTIONS = [5, 10, 20, 30, 60]
+# Points stroked per frame, all traces together: about 15 ms of painting, half a
+# frame at 30 fps, measured on 306 MEG channels.
+_POINT_BUDGET = 300_000
 
 _QSS = _panel.QSS
 
@@ -245,7 +250,7 @@ class RawPlot(QMainWindow):
         # Online causal filter — SOS coefficients + per-channel state vector
         # Both reset to None when the filter is changed or the buffer is cleared.
         self._filter_sos = None  # ndarray (n_sections, 6) or None
-        self._filter_zi = None  # ndarray (n_ch, n_sections, 2) or None
+        self._filter_zi = None  # ndarray (n_sections, n_ch, 2) or None: all channels at once
 
         # SSP projector matrix (n_ch × n_ch), applied to new incoming chunks
         self._ssp_proj = None
@@ -276,7 +281,7 @@ class RawPlot(QMainWindow):
 
         n_pts = max(int(sfreq * time_window), 30)
         self._time_axis = np.linspace(0.0, time_window, n_pts)
-        self._buf = np.zeros((self._n_ch, n_pts))
+        self._alloc_buffer(n_pts)
 
         # Thread-safe data queue: push() (background thread) queues processed
         # chunks here; _flush_data_queue() (main thread, 30 Hz) drains it.
@@ -366,6 +371,7 @@ class RawPlot(QMainWindow):
         # Not antialiased by default, as in mne-qt-browser: 40% of a frame, for
         # 1 px traces already drawn at two points per pixel. "Smooth lines" in
         # the Display group turns it on.
+        self._curve_colors: list = [None] * self._n_shown
         self._curves: list[pg.PlotCurveItem] = [
             pg.PlotCurveItem(pen=pg.mkPen(color=_TRACE_COLORS[0], width=1), antialias=False)
             for _ in range(self._n_shown)
@@ -389,6 +395,8 @@ class RawPlot(QMainWindow):
         glw.scene().sigMouseClicked.connect(self._on_scene_clicked)
 
         self._glw = glw
+        self._frames = FrameClock("The raw viewer", hint="Fewer channels per page draw faster.")
+        self._frames.timed_paint(glw, lambda: f" with {len(self._visible())} channels shown")
         self._pi.getViewBox().sigResized.connect(self._on_plot_resized)
         return glw
 
@@ -997,8 +1005,34 @@ class RawPlot(QMainWindow):
         self._paused = checked
         self._btn_pause.setText("▶  Resume" if checked else "⏸  Pause")
 
+    def _alloc_buffer(self, n_pts: int) -> None:
+        # Twice the window, with ``_buf`` a view of its newest ``n_pts`` columns:
+        # new samples are written past the view, which then moves, and the data
+        # is moved back to the start only once the end is reached. Shifting a
+        # buffer in place copies all of it, 100 MB a frame at 306 channels, 4 kHz.
+        self._store = np.zeros((self._n_ch, 2 * n_pts))
+        self._start = n_pts
+        self._buf = self._store[:, n_pts:]
+        self._n_filled = 0  # samples in the buffer, at its end; the rest is zeros
+
+    def _append(self, chunk: np.ndarray) -> None:
+        size = self._buf.shape[1]
+        n = chunk.shape[1]
+        if n >= size:
+            self._buf[:] = chunk[:, -size:]
+        else:
+            if self._start + size + n > self._store.shape[1]:
+                self._store[:, :size] = self._buf.copy()
+                self._start = 0
+            end = self._start + size
+            self._store[:, end : end + n] = chunk
+            self._start += n
+            self._buf = self._store[:, self._start : self._start + size]
+        self._n_filled = min(self._n_filled + n, size)
+
     def _clear(self) -> None:
         self._buf[:] = 0.0
+        self._n_filled = 0
         self._reset_online_state()
         self._redraw()
 
@@ -1033,7 +1067,7 @@ class RawPlot(QMainWindow):
         self._time_window = secs
         n_pts = max(int(self._sfreq * secs), 30)
         self._time_axis = np.linspace(0.0, secs, n_pts)
-        self._buf = np.zeros((self._n_ch, n_pts))
+        self._alloc_buffer(n_pts)
         self._reset_online_state()
         self._pi.setXRange(0.0, secs, padding=0.01)
 
@@ -1079,16 +1113,12 @@ class RawPlot(QMainWindow):
                 sos = tf2sos(b, a)
                 label = f"●  Notch  {fn:.1f} Hz"
 
-            # Prime the per-channel state from the current buffer tail
-            # (1 s worth of samples) to avoid a transient at the start.
-            zi_base = sosfilt_zi(sos)  # (n_sections, 2)
-            self._filter_zi = np.zeros((self._n_ch, zi_base.shape[0], zi_base.shape[1]))
+            # Primed on the buffer's last second, started at its level, so the
+            # filter opens without a transient; every channel in one call.
             n_prime = min(int(self._sfreq), self._buf.shape[1])
-            if n_prime > 0:
-                for ch in range(self._n_ch):
-                    _, self._filter_zi[ch] = sosfilt(
-                        sos, self._buf[ch, -n_prime:], zi=zi_base.copy()
-                    )
+            tail = self._buf[:, -n_prime:] if n_prime > 0 else np.zeros((self._n_ch, 1))
+            zi = sosfilt_zi(sos)[:, np.newaxis, :] * tail[np.newaxis, :, :1]
+            _, self._filter_zi = sosfilt(sos, tail, axis=-1, zi=zi)
 
             self._filter_sos = sos
             self._filter_status.setText(label)
@@ -1495,24 +1525,31 @@ class RawPlot(QMainWindow):
 
         # Two points per device pixel, not every sample: a 10 s window at 500 Hz
         # is 5,000 points per trace across ~1,000 px, and stroking them all was
-        # nearly all of a frame's cost.
+        # nearly all of a frame's cost. With many rows, fewer: Qt strokes about
+        # 20,000 points a millisecond, and a row a few pixels tall shows no more.
         self._drawn_px = self._plot_px()
-        x, block = peak_decimate(self._time_axis, self._buf[visible], self._drawn_px)
+        bins = max(1, min(self._drawn_px, _POINT_BUDGET // (2 * max(n_actual, 1))))
+        # A page of consecutive channels is a view; a list would copy the buffer.
+        rows = (
+            slice(visible[0], visible[-1] + 1)
+            if n_actual and visible[-1] - visible[0] == n_actual - 1
+            else visible
+        )
+        x, block = peak_decimate(self._time_axis, self._buf[rows], bins)
+        if self._dc_remove and self._n_filled:
+            # The mean of the full-rate samples, not of the decimated ones, and of
+            # those received: the buffer starts as zeros.
+            means = self._buf[rows, -self._n_filled :].mean(axis=1)
+            block = block - means[:, np.newaxis]
         for vis_idx, ch_idx in enumerate(visible):
             raw = block[vis_idx]
-
-            if self._dc_remove:
-                # The mean of the full-rate samples, not of the decimated ones.
-                nz = self._buf[ch_idx][self._buf[ch_idx] != 0]
-                if nz.size > 0:
-                    raw = raw - nz.mean()
-
-            is_bad = ch_idx in self._bad_ch_idxs
-            color = "#505050" if is_bad else self._ch_colors[ch_idx]
-            width = 1
-            self._curves[vis_idx].setPen(pg.mkPen(color=color, width=width))
+            color = "#505050" if ch_idx in self._bad_ch_idxs else self._ch_colors[ch_idx]
+            curve = self._curves[vis_idx]
+            if self._curve_colors[vis_idx] != color:  # a new pen only when it changes
+                curve.setPen(pg.mkPen(color=color, width=1))
+                self._curve_colors[vis_idx] = color
             offset = float(n_actual - 1 - vis_idx)
-            self._curves[vis_idx].setData(x, offset + raw * gain)
+            curve.setData(x, offset + raw * gain)
 
         for vis_idx in range(n_actual, self._n_shown):
             self._curves[vis_idx].setData([], [])
@@ -1560,10 +1597,9 @@ class RawPlot(QMainWindow):
             try:
                 from scipy.signal import sosfilt
 
-                for ch in range(self._n_ch):
-                    chunk[ch], self._filter_zi[ch] = sosfilt(
-                        self._filter_sos, chunk[ch], zi=self._filter_zi[ch]
-                    )
+                chunk, self._filter_zi = sosfilt(
+                    self._filter_sos, chunk, axis=-1, zi=self._filter_zi
+                )
             except Exception:
                 pass
 
@@ -1598,23 +1634,27 @@ class RawPlot(QMainWindow):
         # main thread via _flush_data_queue() to avoid Qt thread-safety issues.
         self._data_queue.append(chunk)
 
+    @property
+    def frame_ms(self) -> float:
+        """The average time to draw and paint a frame, in ms.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._frames.frame_ms
+
     def _flush_data_queue(self) -> None:
         """Drain the data queue and redraw — called from the main thread at 30 Hz."""
         if not self._data_queue:
             return
+        t0 = time.perf_counter()
+        chunks = []
         while self._data_queue:
-            chunk = self._data_queue.popleft()
-            n = chunk.shape[1]
-            # Not `buf[:, -n:]` for these two: -0 selects the whole buffer,
-            # and a chunk longer than the buffer does not fit in it.
-            if n == 0:
-                continue
-            if n >= self._buf.shape[1]:
-                self._buf[:] = chunk[:, -self._buf.shape[1] :]
-            else:
-                self._buf = np.roll(self._buf, -n, axis=1)
-                self._buf[:, -n:] = chunk
-            self._total_pushed += n
+            chunks.append(self._data_queue.popleft())
+        # One write a frame, however many chunks arrived.
+        chunk = chunks[0] if len(chunks) == 1 else np.concatenate(chunks, axis=1)
+        if chunk.shape[1]:
+            self._append(chunk)
+            self._total_pushed += chunk.shape[1]
         self._run_potato_detection()
         n_shown = len(self._shown_idx)
         if n_shown == 0:
@@ -1623,6 +1663,7 @@ class RawPlot(QMainWindow):
             end = min(self._page_start + self._n_shown, n_shown)
             self._status.showMessage(f"Streaming  —  ch {self._page_start + 1}–{end} of {n_shown}")
         self._redraw()
+        self._frames.draw(1e3 * (time.perf_counter() - t0))
 
     def show_channels(self, ch_names: list[str]) -> None:
         """Show only *ch_names*, in channel order, as the channel picker does.
