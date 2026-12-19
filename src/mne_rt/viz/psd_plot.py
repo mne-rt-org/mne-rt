@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import time
 from typing import Optional
 
 import mne
@@ -37,6 +38,7 @@ from scipy.signal import welch
 from mne_rt._logging import logger, set_log_level
 from mne_rt.viz import _panel, _theme
 from mne_rt.viz._layout import fit_to_screen
+from mne_rt.viz._pacing import FrameClock
 from mne_rt.viz._sensor_selector import SensorSelector, sensor_positions
 from mne_rt.viz._smoothing import check_smoothing, ema_step
 
@@ -261,6 +263,7 @@ class PSDPlot(QMainWindow):
             return
         if np.shape(data)[0] != self._n_rows:
             raise ValueError(f"The window has {np.shape(data)[0]} rows; expected {self._n_rows}.")
+        t0 = time.perf_counter()
         n_times = np.shape(data)[1]
         # The segment set before holds as long as the window is long enough
         # for it: a window a sample longer does not recompute the baseline's.
@@ -272,6 +275,15 @@ class PSDPlot(QMainWindow):
         self._ema = psd if self._ema is None else ema_step(self._ema, psd, self._alpha)
         self._redraw()
         self._status.showMessage(f"Updated {datetime.datetime.now().strftime('%H:%M:%S.%f')[:-3]}")
+        self._frames.draw(1e3 * (time.perf_counter() - t0))
+
+    @property
+    def frame_ms(self) -> float:
+        """The average time to compute, draw and paint a window's spectrum, in ms.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._frames.frame_ms
 
     # Drawing
 
@@ -420,6 +432,8 @@ class PSDPlot(QMainWindow):
 
         view = pg.GraphicsLayoutWidget()
         view.setBackground(_theme.BG)
+        self._frames = FrameClock("The PSD viewer")
+        self._frames.timed_paint(view)
         px = _theme.pixel_ratio(self)
         self._plot = view.addPlot()
         _theme.style_axes(self._plot, px)
