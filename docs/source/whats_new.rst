@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF
+  (:meth:`~mne_rt.viz.SessionReplay.export`, *Export clip*, ``mne-rt replay --export``).
 - :class:`~mne_rt.viz.TopomapPlot` builds each map's interpolation once and redraws only the maps: 23 ms a frame
   instead of 45.
 - The viewers draw their grid behind the data instead of in their axes, which no longer repaint with each frame:

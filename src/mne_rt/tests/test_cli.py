@@ -545,3 +545,72 @@ def test_replay_passes_the_raw_and_the_baseline(parser, monkeypatch):
     )
     cli._cmd_replay(args)
     assert made == {"session": "s_beh.json", "raw": "r.fif", "baseline": "b.fif", "speed": 2.0}
+
+
+def test_replay_exports_a_clip_and_exits(parser, monkeypatch, capsys):
+    pytest.importorskip("qtpy")
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt import cli, viz
+
+    calls = []
+
+    class _Replay:
+        def __init__(self, session, **kw):
+            pass
+
+        def show(self):
+            pass
+
+        def export(self, *args, **kw):
+            calls.append((args, kw))
+            return args[0]
+
+        def close(self):
+            calls.append("close")
+
+    monkeypatch.setattr(viz, "SessionReplay", _Replay)
+    monkeypatch.setattr(QApplication, "exec", lambda self: pytest.fail("opened the window"))
+    args = parser.parse_args(
+        [
+            "replay",
+            "s_beh.json",
+            "--export",
+            "c.mp4",
+            "--start",
+            "5",
+            "--stop",
+            "20",
+            "--width",
+            "800",
+        ]
+    )
+    cli._cmd_replay(args)
+    assert calls == [(("c.mp4", 5.0, 20.0), {"fps": None, "width": 800}), "close"]
+    assert "Clip written: c.mp4" in capsys.readouterr().out
+
+
+def test_replay_export_errors_are_one_line(parser, monkeypatch):
+    pytest.importorskip("qtpy")
+    from mne_rt import cli, viz
+
+    closed = []
+
+    class _Replay:
+        def __init__(self, session, **kw):
+            pass
+
+        def show(self):
+            pass
+
+        def export(self, *args, **kw):
+            raise ValueError("fname must end in .mp4 or .gif, got 'c.avi'.")
+
+        def close(self):
+            closed.append(1)
+
+    monkeypatch.setattr(viz, "SessionReplay", _Replay)
+    args = parser.parse_args(["replay", "s_beh.json", "--export", "c.avi"])
+    with pytest.raises(SystemExit, match="could not be written: fname must end"):
+        cli._cmd_replay(args)
+    assert closed

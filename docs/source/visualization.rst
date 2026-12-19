@@ -718,6 +718,10 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                  <span class="viz-fi-icon">✓</span>
                  <span class="viz-fi-text"><strong>Debrief notes</strong> and marks, saved in the session's file</span>
                </div>
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Export a clip</strong> as MP4 or GIF, for talks and teaching</span>
+               </div>
              </div>
              <div class="viz-media-wrap">
                <img src="_static/viz/SessionReplay.png" alt="SessionReplay: occipital raw signal above alpha power with its threshold, rewards and a debrief note; beside them the value sent to the display and the debrief notes">
@@ -744,6 +748,10 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
       the session's file under ``"debrief"``, apart from the operator's. Space
       plays or pauses, the arrow keys step one window, ``+`` and ``-`` scale the
       raw signal; a double click shows the whole session again.
+
+      *Export clip* writes the part of the session in view as an MP4 or a GIF,
+      at the chosen speed; :meth:`~mne_rt.viz.SessionReplay.export` and
+      ``mne-rt replay <file> --export clip.mp4`` choose the span.
 
       See :class:`mne_rt.viz.SessionReplay` for the full API reference.
 

@@ -502,6 +502,7 @@ signal when the session saved it (``--save raw``).
 
     $ mne-rt replay /data/sub-sub01/ses-01/beh/sub-sub01_ses-01_task-neurofeedback_beh.json
     $ mne-rt replay session_beh.json --raw moved/session_eeg.fif --speed 2
+    $ mne-rt replay session_beh.json --export clip.mp4 --start 60 --stop 90 --speed 2
 
 .. list-table::
    :header-rows: 1
@@ -518,7 +519,19 @@ signal when the session saved it (``--save raw``).
      - The session's baseline, drawn under the analysed window's spectrum, if moved from ``eeg/sub-<id>_ses-<id>_task-baseline_eeg.fif``
    * - ``--speed``
      - 1
-     - Playback speed: 0.5, 1, 2, 4 or 8
+     - Playback speed: 0.5, 1, 2, 4 or 8, and the clip's with ``--export``
+   * - ``--export``
+     - none
+     - Write the replay to this ``.mp4`` or ``.gif`` instead of opening it, then exit
+   * - ``--start``, ``--stop``
+     - the session
+     - With ``--export``: the seconds the clip starts and stops at
+   * - ``--fps``
+     - 30 (GIF 10)
+     - With ``--export``: the clip's frames per second (a GIF's divides 100)
+   * - ``--width``
+     - the window's (GIF 800)
+     - With ``--export``: the clip's width in pixels
 
 Available feature modalities
 -----------------------------

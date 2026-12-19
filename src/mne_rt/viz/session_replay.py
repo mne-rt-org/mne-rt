@@ -46,6 +46,7 @@ from mne_rt.viz.nf_plot import _COLORS, _REWARD_ALPHA, _REWARD_COLOR, _THRESHOLD
 SPEEDS = (0.5, 1.0, 2.0, 4.0, 8.0)
 SPANS = (5.0, 10.0, 20.0, 30.0)
 _TICK_S = 0.05  # playback timer
+_GIF_MAX_FRAMES = 900  # a GIF's frames are held until written: ~0.4 MB each
 _MAX_RAW_SHOWN = 20  # raw channels shown at first; the scalp map chooses others
 _PAUSED_COLOR = (255, 183, 77, 40)
 _MARKER_COLOR = "#c0c0d8"
@@ -125,6 +126,15 @@ def _read_debrief(payload: dict) -> list[dict]:
 
 def _note_key(d: dict) -> tuple:
     return (round(d["onset"], 3), d["kind"], d["text"], d["written"])
+
+
+def _fit(frame: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """``frame`` cropped or padded (black) to ``size`` (width, height)."""
+    w, h = size
+    out = np.zeros((h, w, 3), np.uint8)
+    fh, fw = min(h, frame.shape[0]), min(w, frame.shape[1])
+    out[:fh, :fw] = frame[:fh, :fw]
+    return out
 
 
 class SessionReplay(QMainWindow):
@@ -512,6 +522,210 @@ class SessionReplay(QMainWindow):
             "snr": float(self._snr[k]) if self._snr is not None else float("nan"),
         }
 
+    def export(
+        self,
+        fname,
+        start: Optional[float] = None,
+        stop: Optional[float] = None,
+        *,
+        speed: Optional[float] = None,
+        fps: Optional[int] = None,
+        width: Optional[int] = None,
+        progress=None,
+    ) -> Optional[Path]:
+        """Write the replay between two times to an MP4 or a GIF.
+
+        Each frame moves the cursor on by ``speed / fps`` seconds of session,
+        so the clip plays as the window would, whether or not the machine
+        keeps up while writing it. The window is what is recorded, as it is
+        now: its size, zoom, channels and the windows beside it are not.
+
+        Parameters
+        ----------
+        fname : path-like
+            Where to write: ``.mp4`` (H.264) or ``.gif``.
+        start, stop : float | None
+            Seconds from the first window's onset; ``None`` for the session's
+            start and end.
+        speed : float | None
+            Seconds of session per second of clip; ``None`` for the window's.
+        fps : int | None
+            Frames per second of the clip; ``None`` for 30 (MP4) or 10 (GIF).
+            A GIF's must divide 100: its frames last whole hundredths of a
+            second.
+        width : int | None
+            The clip's width in pixels, scaled from the window's; ``None`` for
+            the window's own, at most 1440 (a HiDPI screen's grab has twice
+            its pixels), or 800 for a GIF: a GIF is several times an MP4's
+            size.
+        progress : callable | None
+            Called with the fraction done after each frame; returning ``False``
+            stops the export and deletes the file.
+
+        Returns
+        -------
+        fname : Path | None
+            The file written, or ``None`` if ``progress`` stopped it.
+
+        Notes
+        -----
+        A GIF is for short clips: its frames are kept until it is written, so
+        it takes at most 900 (90 s at 10 fps). An MP4 is written as it goes.
+        """
+        fname = Path(fname)
+        kind = fname.suffix.lower()
+        if kind not in (".mp4", ".gif"):
+            raise ValueError(f"fname must end in .mp4 or .gif, got {fname.name!r}.")
+        start = self._t_min if start is None else float(np.clip(start, self._t_min, self._t_max))
+        stop = self._t_max if stop is None else float(np.clip(stop, self._t_min, self._t_max))
+        if stop <= start:
+            raise ValueError(f"stop ({stop:g}) must be after start ({start:g}).")
+        speed = self._speed if speed is None else float(speed)
+        fps = (30 if kind == ".mp4" else 10) if fps is None else int(fps)
+        if speed <= 0 or fps <= 0 or (width is not None and width <= 0):
+            raise ValueError("speed, fps and width must be positive.")
+        width = width or (None if kind == ".mp4" else 800)
+        # The last frame at stop, not lost to rounding (0.3 * 10 = 2.9999...).
+        n = int(np.floor((stop - start) / speed * fps + 1e-9)) + 1
+        if kind == ".gif":
+            if 100 % fps:
+                raise ValueError(
+                    f"A GIF's frames last whole hundredths of a second: fps must divide 100 "
+                    f"(10, 20, 25 or 50), got {fps}."
+                )
+            if n > _GIF_MAX_FRAMES:
+                raise ValueError(
+                    f"A GIF of {n} frames is too long to hold (at most {_GIF_MAX_FRAMES}): "
+                    "export a shorter span, at a higher speed, or an .mp4."
+                )
+        was, view = self._t, self._feature_plots[0].viewRange()[0] if self._feature_plots else None
+        self.pause()
+        write, close = self._clip_writer(fname, kind, fps)
+        done = False
+        try:
+            for k in range(n):
+                self.seek(min(start + k * speed / fps, stop))
+                write(self._frame(width))
+                if progress is not None and progress((k + 1) / n) is False:
+                    return None
+            done = True
+        finally:
+            close()
+            if not done:
+                fname.unlink(missing_ok=True)
+            self.seek(was)
+            if view is not None:
+                self._feature_plots[0].setXRange(*view, padding=0)
+        logger.info("Replay: %d frames (%.1f s of session) written to %s", n, stop - start, fname)
+        return fname
+
+    def _frame(self, width: Optional[int]) -> np.ndarray:
+        """The window as it is drawn, an RGB array with an even height and width."""
+        from qtpy.QtGui import QImage
+        from qtpy.QtWidgets import QApplication
+
+        QApplication.processEvents()  # the views laid out at the new cursor
+        img = self.grab().toImage()
+        width = width or min(img.width(), 1440)
+        if img.width() != width:
+            img = img.scaledToWidth(int(width), Qt.TransformationMode.SmoothTransformation)
+        img = img.convertToFormat(QImage.Format.Format_RGB888)
+        w, h = img.width(), img.height()
+        ptr = img.constBits()
+        if hasattr(ptr, "setsize"):  # PyQt's pointer; PySide gives a memoryview
+            ptr.setsize(img.sizeInBytes())
+        rows = np.frombuffer(ptr, np.uint8, count=img.sizeInBytes()).reshape(h, img.bytesPerLine())
+        frame = rows[:, : w * 3].reshape(h, w, 3)
+        return frame[: h // 2 * 2, : w // 2 * 2].copy()  # H.264 needs even sides
+
+    @staticmethod
+    def _clip_writer(fname: Path, kind: str, fps: int):
+        """``write(frame)`` and ``close()`` for an MP4 or a GIF."""
+        if kind == ".mp4":
+            import imageio_ffmpeg
+
+            state = {}
+
+            def write(frame):
+                if "gen" not in state:
+                    h, w = frame.shape[:2]
+                    state["size"] = (w, h)
+                    state["gen"] = imageio_ffmpeg.write_frames(
+                        str(fname),
+                        (w, h),
+                        fps=fps,
+                        codec="libx264",
+                        quality=None,
+                        macro_block_size=2,
+                        ffmpeg_log_level="error",
+                        output_params=["-crf", "26", "-movflags", "+faststart"],
+                    )
+                    state["gen"].send(None)
+                h, w = frame.shape[:2]
+                if (w, h) != state["size"]:  # the window was resized: ffmpeg's input is one size
+                    frame = _fit(frame, state["size"])
+                state["gen"].send(frame.tobytes())
+
+            def close():
+                if "gen" in state:
+                    state["gen"].close()
+
+            return write, close
+        from PIL import Image
+
+        frames = []
+
+        def write(frame):
+            # Quantised now: a palette image is a third of the RGB frame.
+            frames.append(Image.fromarray(frame).quantize(256, dither=Image.Dither.NONE))
+
+        def close():
+            if frames:
+                frames[0].save(
+                    fname,
+                    save_all=True,
+                    append_images=frames[1:],
+                    duration=1000 // fps,
+                    loop=0,
+                    optimize=False,
+                )
+
+        return write, close
+
+    def _export_dialog(self) -> None:
+        from qtpy.QtWidgets import QFileDialog, QProgressDialog
+
+        x0, x1 = (
+            self._feature_plots[0].viewRange()[0]
+            if self._feature_plots
+            else (self._t_min, self._t_max)
+        )
+        x0, x1 = max(x0, self._t_min), min(x1, self._t_max)
+        stem = self._path.stem if self._path is not None else "session"
+        default = str(Path.home() / f"{stem}_{x0:.0f}-{x1:.0f}s.mp4")
+        fname, _ = QFileDialog.getSaveFileName(
+            self, "Export clip", default, "MP4 video (*.mp4);;GIF animation (*.gif)"
+        )
+        if not fname:
+            return
+        dialog = QProgressDialog("Writing the clip…", "Cancel", 0, 1000, self)
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+
+        def progress(frac):
+            dialog.setValue(int(frac * 1000))
+            return not dialog.wasCanceled()
+
+        try:
+            out = self.export(fname, x0, x1, progress=progress)
+        except (OSError, ValueError, RuntimeError) as err:
+            logger.warning("Replay: the clip could not be written (%s).", err)
+            self.statusBar().showMessage(f"Clip not written: {err}", 10000)
+            return
+        finally:
+            dialog.close()
+        if out is not None:
+            self.statusBar().showMessage(f"Clip written: {Path(out).name}", 5000)
+
     def _tick(self) -> None:
         t = self._t + _TICK_S * self._speed
         if t >= self._t_max:
@@ -664,6 +878,12 @@ class SessionReplay(QMainWindow):
         )
         self._analyse.toggled.connect(self._set_analysis)
         controls.addWidget(self._analyse)
+        export = QPushButton("Export clip", bar)
+        export.setToolTip(
+            "The part of the session in view, as an MP4 or a GIF, at the chosen speed"
+        )
+        export.clicked.connect(self._export_dialog)
+        controls.addWidget(export)
         if self._raw is not None:
             controls.addWidget(_panel.key_label("Raw span", bar))
             self._span_box = QComboBox(bar)
