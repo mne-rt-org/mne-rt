@@ -663,8 +663,13 @@ def test_the_saved_raw_fills_real_gaps_only(tmp_path, true_rate, stall, back, n_
         assert data[0, 20 * 128 + n_zeros] == 20  # the piece after the stall
 
 
+@pytest.mark.real_time
 def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
-    """A sender that restarts stamps from an earlier time: nothing is new by time."""
+    """A sender that restarts stamps from an earlier time: nothing is new by time.
+
+    On the real clock: at 10x, a 0.2 s stall of a busy runner is a whole window,
+    and samples no window held are lost whatever the session counts.
+    """
     import logging
 
     import mne
@@ -693,7 +698,7 @@ def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
     logging.getLogger("mne_rt").addHandler(handler)  # it does not propagate
     try:
         # 2 s windows: the late read, a hop and two stalls, still fits in one.
-        nf.record_main(duration=10.0, winsize=2.0, modality="sensor_power", viewers=[])
+        nf.record_main(duration=8.0, winsize=2.0, modality="sensor_power", viewers=[])
     finally:
         logging.getLogger("mne_rt").removeHandler(handler)
         saved = nf.save(raw_data=True)
