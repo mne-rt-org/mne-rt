@@ -710,9 +710,17 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                  <span class="viz-fi-icon">✓</span>
                  <span class="viz-fi-text"><strong>Click to jump</strong>, wheel to zoom, play at 0.5x to 8x, step by window</span>
                </div>
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Sent to the display</strong>: each value as a bar against its threshold, none where nothing was sent</span>
+               </div>
+               <div class="viz-feature-item">
+                 <span class="viz-fi-icon">✓</span>
+                 <span class="viz-fi-text"><strong>Debrief notes</strong> and marks, saved in the session's file</span>
+               </div>
              </div>
              <div class="viz-media-wrap">
-               <img src="_static/viz/SessionReplay.png" alt="SessionReplay: occipital raw signal above sensor power with its threshold, rewards, conditions and markers">
+               <img src="_static/viz/SessionReplay.png" alt="SessionReplay: occipital raw signal above alpha power with its threshold, rewards and a debrief note; beside them the value sent to the display and the debrief notes">
              </div>
            </div>
          </div>
@@ -730,9 +738,12 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
       signal is shown when the session saved it (``save=("raw",)``), and the
       quality rows when it tracked them (``track=``). The status bar reads out
       the window under the cursor; *Analyse window* opens its spectrum, against
-      the baseline's, and its topomap, following the cursor. Space plays or pauses, the arrow keys step
-      one window, ``+`` and ``-`` scale the raw signal; a double click shows
-      the whole session again.
+      the baseline's, and its topomap, following the cursor. Beside the
+      features, the values sent to the participant's display (on OSC or LSL) for
+      that window, and the debrief notes: each added at the cursor and saved in
+      the session's file under ``"debrief"``, apart from the operator's. Space
+      plays or pauses, the arrow keys step one window, ``+`` and ``-`` scale the
+      raw signal; a double click shows the whole session again.
 
       See :class:`mne_rt.viz.SessionReplay` for the full API reference.
 

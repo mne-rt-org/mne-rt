@@ -2811,6 +2811,7 @@ class RTStream(ModalityMixin):
         track_snr = "snr" in o.track
         snr_frange = o.track.get("snr")
         osc_senders, lsl_senders = o.osc, o.lsl
+        self.feedback_outputs = ["osc"] * bool(osc_senders) + ["lsl"] * bool(lsl_senders)
         save_raw, save_tsv = "raw" in o.save, "tsv" in o.save
         bad_channel_params = o.track.get("bad_channels")
         bad_window_params = o.track.get("bad_windows")
@@ -6258,6 +6259,8 @@ class RTStream(ModalityMixin):
             ),
             "notch_hz": self._notch_freqs() if hasattr(self, "notch_freq") else [],
             "baseline_id": _baseline_id(getattr(self, "raw_baseline", None)),
+            # Where the values went: none means no participant display got them.
+            "feedback_outputs": getattr(self, "feedback_outputs", None),
             "baseline_filtered": (
                 getattr(self, "raw_baseline", None) is not None
                 and getattr(self, "_prefiltered_baseline", None) is self.raw_baseline

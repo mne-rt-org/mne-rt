@@ -16,6 +16,8 @@ Enhancements
 - The viewers draw their grid behind the data instead of in their axes, which no longer repaint with each frame:
   :class:`~mne_rt.viz.NFPlot` takes 12 ms a frame instead of 28 on a HiDPI screen, RawPlot 8 instead of 12.
 - The :ref:`latency` page times each artifact correction and each viewer's frame (``benchmarks/latency.py --viewers``).
+- :class:`~mne_rt.viz.SessionReplay` shows the values sent to the participant's display, as bars against their
+  thresholds, and takes debrief notes (:meth:`~mne_rt.viz.SessionReplay.add_note`), saved in the session's file.
 - :class:`~mne_rt.viz.RawPlot` draws all 306 MEG channels at 1 to 4 kHz in about a frame (30 ms), and a page of 20 in
   4 ms; it and :class:`~mne_rt.viz.PSDPlot` report their frame time (``frame_ms``) and say in the log when they cannot keep up.
 - :class:`~mne_rt.viz.SessionReplay` (``mne-rt replay``) scrubs or plays through a saved session: its

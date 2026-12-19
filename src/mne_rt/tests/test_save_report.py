@@ -783,3 +783,19 @@ def test_a_saved_session_says_how_its_baseline_compares_and_replays_with_it(tmp_
         w.close()
     finally:
         tear_down_widgets(app)
+
+
+@pytest.mark.parametrize("lsl, outputs", [(False, []), (True, ["lsl"])])
+def test_the_session_file_says_where_the_values_went(tmp_path, array_info, lsl, outputs):
+    """A replay tells a display's values from values nothing received."""
+    import uuid
+
+    from mne_rt.lsl_output import LSLSender
+
+    name = f"test-{uuid.uuid4().hex[:8]}"
+    outs = [LSLSender(stream_name=name, source_id=name, n_channels=1)] if lsl else None
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=30.0), array_info, n_repeat=np.inf)
+    nf.record_main(duration=2.0, winsize=1.0, modality="sensor_power", viewers=[], outputs=outs)
+    saved = json.loads(nf.save()["nf_data"].read_text())["meta"]
+    assert saved["feedback_outputs"] == outputs
