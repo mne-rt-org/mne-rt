@@ -99,6 +99,9 @@ Bug fixes
   any sequence, such as a tuple or an array.
 - :meth:`~mne_rt.RTStream.fit_gedai` warns when multiband GEDAI is used with a session
   filter narrower than 4-30 Hz, where its calibration was not checked.
+- :meth:`~mne_rt.RTStream.find_bad_channels` warns when it runs without a band-pass
+  (``bandpass_freq=None``), so slow drifts and line noise in the scored windows do not
+  quietly make a channel look bad.
 - :func:`~mne_rt.tools.simulate_nf_session` with 128 or 256 channels puts alpha at the
   back and blinks at the front, choosing those channels by position, and no longer
   changes MNE's log level.
