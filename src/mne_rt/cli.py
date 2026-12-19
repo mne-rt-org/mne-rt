@@ -495,6 +495,12 @@ def _add_replay_parser(sub):
         help="The raw file the session saved, if moved from eeg/<stem>_eeg.fif.",
     )
     p.add_argument(
+        "--baseline",
+        default=None,
+        help="The session's baseline, for 'Analyse window', if moved from "
+        "eeg/sub-<id>_ses-<id>_task-baseline_eeg.fif.",
+    )
+    p.add_argument(
         "--speed",
         type=float,
         default=1.0,
@@ -1474,7 +1480,7 @@ def _cmd_replay(args) -> None:
     from mne_rt.viz import SessionReplay
 
     app = QApplication.instance() or QApplication(sys.argv)
-    win = SessionReplay(args.session, raw=args.raw, speed=args.speed)
+    win = SessionReplay(args.session, raw=args.raw, baseline=args.baseline, speed=args.speed)
     win.show()
     app.exec()
 

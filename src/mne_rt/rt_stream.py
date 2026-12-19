@@ -514,6 +514,15 @@ def _make_demo_raw_fif(
     return fif_path
 
 
+_BASELINE_ID = "mne-rt baseline "
+
+
+def _baseline_id(raw) -> Optional[str]:
+    """The id record_baseline gave this baseline, ``None`` for one set by hand."""
+    desc = (raw.info.get("description") or "") if raw is not None else ""
+    return desc[len(_BASELINE_ID) :] if desc.startswith(_BASELINE_ID) else None
+
+
 def _notch_band(freq: float) -> tuple[float, float]:
     """A notch as StreamLSL.notch_filter designs it: a band-stop of width f / 200
     plus a 1 Hz transition, as ``(l_freq, h_freq)`` with ``l_freq > h_freq``."""
@@ -2019,6 +2028,8 @@ class RTStream(ModalityMixin):
         # use_picks=False: the chunks hold every good channel, whatever the
         # `picks` of an earlier record_main.
         raw_baseline = RawArray(data, self._acquired_info(use_picks=False))
+        # Its file is overwritten by the next baseline: the id says which this was.
+        raw_baseline.info["description"] = f"{_BASELINE_ID}{uuid.uuid4().hex}"
 
         self._ensure_dirs()
         _stem = f"sub-{self.subject_id}_ses-{self.session}"
@@ -3714,7 +3725,7 @@ class RTStream(ModalityMixin):
         _raw_starts: list[float] = []
         _raw_ends: list[float] = []  # the stream time of each piece's last sample
         _clock_back_warned = [False]
-        _t_prev_read: list = [None]  # the last window's read, on the session clock
+        _arrived_prev: list = [None]  # samples arrived by the last window's read
         # What the loop appends to per window. A failed window is rolled back, so a
         # failed run saves whole windows only.
         _window_lists = [
@@ -3959,8 +3970,8 @@ class RTStream(ModalityMixin):
                         _last = next((e for e in reversed(_raw_ends) if np.isfinite(e)), None)
                         if _last is not None and _ts[-1] < _last - 0.5 / self._sfreq:
                             # The stream's clock went back (a sender restarted): no
-                            # stream time tells new from seen. The session's clock
-                            # does: what arrived since the last read, a hop at least.
+                            # stream time tells new from seen. The stream's own count
+                            # does: what arrived since the last window, a hop at least.
                             if not _clock_back_warned[0]:
                                 _clock_back_warned[0] = True
                                 logger.warning(
@@ -3969,14 +3980,15 @@ class RTStream(ModalityMixin):
                                     _last - _ts[-1],
                                 )
                             _n_new = max(1, self.window_size_s // 2)
-                            if _t_prev_read[0] is not None:
-                                _since = (_t_read - _t_prev_read[0]) * self._sfreq
-                                _n_new = max(_n_new, int(round(_since)))
+                            if _arrived_prev[0] is not None:
+                                _n_new = max(
+                                    _n_new, getattr(self, "_samples_arrived", 0) - _arrived_prev[0]
+                                )
                             _keep[: -min(_n_new, _keep.size)] = False
                         elif _last is not None:
                             _keep &= _ts > _last + 0.5 / self._sfreq
                         _raw_chunks.append(data[:, _keep].copy())
-                        _t_prev_read[0] = _t_read
+                        _arrived_prev[0] = getattr(self, "_samples_arrived", 0)
                         _kept_ts = _ts[_keep]
                         _raw_starts.append(float(_kept_ts[0]) if _kept_ts.size else float("nan"))
                         _raw_ends.append(float(_kept_ts[-1]) if _kept_ts.size else float("nan"))
@@ -4829,6 +4841,11 @@ class RTStream(ModalityMixin):
         exclude: Any = "bads",
     ) -> tuple[np.ndarray, np.ndarray]:
         """``stream.get_data``, converted to SI units if the stream is not in them."""
+        # Counted before the read, which resets the stream's count: every sample
+        # that arrived, whatever its timestamp says (see record_main's raw).
+        n_new = getattr(self.stream, "n_new_samples", None)
+        if isinstance(n_new, (int, np.integer)):
+            self._samples_arrived = getattr(self, "_samples_arrived", 0) + int(n_new)
         data, ts = self.stream.get_data(winsize, picks=picks, exclude=exclude)
         scale = getattr(self, "_si_scale", None)
         if scale is None:
@@ -6232,6 +6249,19 @@ class RTStream(ModalityMixin):
             "bad_window_rate": getattr(self, "bad_window_rate", None),
             "bad_channels_found": getattr(self, "bad_channels_found", None),
             "hop_s": float(getattr(self, "winsize", 0)) / 2.0,
+            # The stream's filters, and whether the baseline went through them, so
+            # a reader can compare the two (SessionReplay does).
+            "bandpass_hz": (
+                [float(f) if f is not None else None for f in self.bandpass_freq]
+                if getattr(self, "bandpass_freq", None) is not None
+                else None
+            ),
+            "notch_hz": self._notch_freqs() if hasattr(self, "notch_freq") else [],
+            "baseline_id": _baseline_id(getattr(self, "raw_baseline", None)),
+            "baseline_filtered": (
+                getattr(self, "raw_baseline", None) is not None
+                and getattr(self, "_prefiltered_baseline", None) is self.raw_baseline
+            ),
             "zscore_normalize": bool(getattr(self, "_zscore_normalize", False)),
             # Unconditional: when every window is dropped this is the
             # only durable record of why the session came out empty.

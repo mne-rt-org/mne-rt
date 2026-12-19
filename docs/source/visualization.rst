@@ -700,7 +700,7 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
                </div>
                <div class="viz-feature-item">
                  <span class="viz-fi-icon">✓</span>
-                 <span class="viz-fi-text"><strong>Each feature</strong> with its rewarded windows</span>
+                 <span class="viz-fi-text"><strong>Each feature</strong> with its threshold and rewarded windows</span>
                </div>
                <div class="viz-feature-item">
                  <span class="viz-fi-icon">✓</span>
@@ -729,7 +729,8 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
       Or from a terminal: ``mne-rt replay <path to the _beh.json>``. The raw
       signal is shown when the session saved it (``save=("raw",)``), and the
       quality rows when it tracked them (``track=``). The status bar reads out
-      the window under the cursor. Space plays or pauses, the arrow keys step
+      the window under the cursor; *Analyse window* opens its spectrum, against
+      the baseline's, and its topomap, following the cursor. Space plays or pauses, the arrow keys step
       one window, ``+`` and ``-`` scale the raw signal; a double click shows
       the whole session again.
 
