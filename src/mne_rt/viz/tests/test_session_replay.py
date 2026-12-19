@@ -707,3 +707,90 @@ def test_the_panel_says_whether_a_display_got_the_values(qt_app, outputs, title)
     w.seek(3.0)
     assert title in [g.title() for g in w.findChildren(QGroupBox)]
     assert ("no OSC or LSL output" in w._sent_note.text()) is (not outputs)
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".gif"])
+def test_a_clip_is_written_on_a_fixed_clock(qt_app, tmp_path, suffix):
+    from mne_rt.viz import SessionReplay
+
+    w = SessionReplay(_session())
+    w.resize(900, 600)
+    w.show()
+    w.seek(7.0)
+    times = []
+    seek = w.seek
+    w.seek = lambda t: (times.append(t), seek(t))
+    out = w.export(tmp_path / f"clip{suffix}", 1.0, 3.0, speed=2.0, fps=10, width=600)
+    w.seek = seek
+    # Each frame a 1/fps step of the clip, speed seconds of session a second.
+    np.testing.assert_allclose(times[:-1], 1.0 + 0.2 * np.arange(11))
+    assert w.time == pytest.approx(7.0)  # and the cursor where it was
+    if suffix == ".mp4":
+        import imageio_ffmpeg
+
+        gen = imageio_ffmpeg.read_frames(str(out))
+        meta = gen.__next__()
+        n = sum(1 for _ in gen)
+        assert meta["size"][0] == 600 and meta["size"][1] % 2 == 0
+        assert meta["fps"] == pytest.approx(10.0)
+    else:
+        from PIL import Image
+
+        with Image.open(out) as gif:
+            n, size, duration = gif.n_frames, gif.size, gif.info["duration"]
+        assert size[0] == 600 and duration == 100
+    assert n == 11
+
+
+def test_a_clip_can_be_stopped_and_leaves_no_file(qt_app, tmp_path):
+    from mne_rt.viz import SessionReplay
+
+    w = SessionReplay(_session())
+    w.seek(5.0)
+    out = w.export(tmp_path / "clip.mp4", 0.0, 4.0, fps=10, progress=lambda f: f < 0.3)
+    assert out is None and not (tmp_path / "clip.mp4").exists()
+    assert w.time == pytest.approx(5.0)
+
+
+@pytest.mark.parametrize(
+    "fname, kw, match",
+    [
+        ("clip.avi", {}, "mp4 or .gif"),
+        ("clip.mp4", {"start": 4.0, "stop": 2.0}, "after start"),
+        ("clip.mp4", {"speed": 0.0}, "positive"),
+        ("clip.mp4", {"width": -10}, "positive"),
+        ("clip.gif", {"fps": 15}, "divide 100"),  # stored as 60 ms: played 11% fast
+        ("clip.gif", {"speed": 0.01}, "too long"),  # its frames all held in memory
+    ],
+)
+def test_a_clip_refuses_what_it_cannot_write(qt_app, tmp_path, fname, kw, match):
+    from mne_rt.viz import SessionReplay
+
+    w = SessionReplay(_session())
+    with pytest.raises(ValueError, match=match):
+        w.export(tmp_path / fname, **kw)
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_clip_ends_on_its_stop_despite_rounding(qt_app, tmp_path):
+    from mne_rt.viz import SessionReplay
+
+    w = SessionReplay(_session())
+    times = []
+    seek = w.seek
+    w.seek = lambda t: (times.append(t), seek(t))
+    w.export(tmp_path / "clip.mp4", 1.0, 1.3, speed=1.0, fps=10)  # 0.3 * 10 = 2.9999...
+    assert times[:-1] == pytest.approx([1.0, 1.1, 1.2, 1.3])
+
+
+def test_a_clip_not_written_says_so_in_the_window(qt_app, tmp_path, monkeypatch):
+    from qtpy.QtWidgets import QFileDialog
+
+    from mne_rt.viz import SessionReplay
+
+    w = SessionReplay(_session())
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *a, **k: (str(tmp_path / "clip.avi"), "")
+    )
+    w._export_dialog()
+    assert w.statusBar().currentMessage().startswith("Clip not written")

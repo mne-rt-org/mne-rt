@@ -505,7 +505,25 @@ def _add_replay_parser(sub):
         type=float,
         default=1.0,
         choices=[0.5, 1.0, 2.0, 4.0, 8.0],
-        help="Playback speed (default: 1).",
+        help="Playback speed (default: 1), and the clip's with --export.",
+    )
+    p.add_argument(
+        "--export",
+        default=None,
+        metavar="CLIP",
+        help="Write the replay to this .mp4 or .gif instead of opening it, then exit.",
+    )
+    p.add_argument(
+        "--start", type=float, default=None, help="With --export: from this second (default: 0)."
+    )
+    p.add_argument(
+        "--stop", type=float, default=None, help="With --export: to this second (default: the end)."
+    )
+    p.add_argument(
+        "--fps", type=int, default=None, help="With --export: frames per second (30, a GIF 10)."
+    )
+    p.add_argument(
+        "--width", type=int, default=None, help="With --export: the clip's width in pixels."
     )
     return p
 
@@ -1482,6 +1500,15 @@ def _cmd_replay(args) -> None:
     app = QApplication.instance() or QApplication(sys.argv)
     win = SessionReplay(args.session, raw=args.raw, baseline=args.baseline, speed=args.speed)
     win.show()
+    if args.export:
+        try:
+            out = win.export(args.export, args.start, args.stop, fps=args.fps, width=args.width)
+        except (OSError, ValueError, RuntimeError) as err:
+            raise SystemExit(f"mne-rt replay: the clip could not be written: {err}") from None
+        finally:
+            win.close()
+        print(f"Clip written: {out}")
+        return
     app.exec()
 
 
