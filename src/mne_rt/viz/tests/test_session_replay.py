@@ -334,3 +334,52 @@ def test_quality_shows_artifacts_rejections_snr_and_bad_channels(qt_app):
     assert not w._raw_curves[1]._bad
     w.seek(4.5)
     assert w._raw_curves[1]._bad and not w._raw_curves[0]._bad
+
+
+def test_each_window_is_drawn_with_the_threshold_it_was_judged_against(qt_app):
+    from mne_rt.viz import SessionReplay
+
+    payload = _session()
+    thr = [None, None] + [0.5 * k for k in range(2, 20)]  # not judged during warmup
+    payload["data"]["threshold_sensor_power"] = thr
+    w = SessionReplay(payload)
+    w.seek(1.0)
+    assert np.isnan(w.window_at()["thresholds"]["sensor_power"])
+    assert "threshold" not in w._status.currentMessage()
+    w.seek(3.2)
+    assert w.window_at()["thresholds"] == {"sensor_power": 2.0}
+    assert "(threshold 2)" in w._status.currentMessage()
+    # Held flat over each window's stretch, so a step from one window to the next.
+    import pyqtgraph as pg
+
+    held = [
+        item
+        for view in w.findChildren(pg.GraphicsLayoutWidget)
+        for item in view.scene().items()
+        if isinstance(item, pg.PlotDataItem) and len(item.yData) == 40
+    ]
+    assert len(held) == 1
+    x, y = held[0].xData, held[0].yData
+    assert y[4] == y[5] == 1.0 and x[5] == pytest.approx(w._win_t1[2])
+
+
+def test_a_session_saved_before_thresholds_replays_without_them(qt_app):
+    from mne_rt.viz import SessionReplay
+
+    w = SessionReplay(_session())
+    w.seek(3.2)
+    assert w.window_at()["thresholds"] == {}
+
+
+def test_a_column_shorter_than_the_windows_is_not_drawn_past_its_end(qt_app):
+    from mne_rt.viz import SessionReplay
+
+    payload = _session()
+    for key in ("sensor_power", "reward_sensor_power"):
+        payload["data"][key] = payload["data"][key][:18]
+    payload["data"]["threshold_sensor_power"] = [1.0] * 15
+    w = SessionReplay(payload)
+    w.seek(1e6)
+    got = w.window_at()
+    assert np.isnan(got["values"]["sensor_power"])
+    assert np.isnan(got["thresholds"]["sensor_power"]) and not got["rewarded"]["sensor_power"]
