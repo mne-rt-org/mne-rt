@@ -8,6 +8,8 @@ import mne
 import numpy as np
 import pytest
 
+from mne_rt._montage import make_standard_montage
+
 pytestmark = pytest.mark.usefixtures("_destroy_widgets")
 SFREQ = 100.0
 T0 = 1000.0  # the stream's clock at the first window's onset
@@ -383,3 +385,162 @@ def test_a_column_shorter_than_the_windows_is_not_drawn_past_its_end(qt_app):
     got = w.window_at()
     assert np.isnan(got["values"]["sensor_power"])
     assert np.isnan(got["thresholds"]["sensor_power"]) and not got["rewarded"]["sensor_power"]
+
+
+def _scalp_raw(seconds):
+    """Four scalp channels, 10 Hz at the back, each sample's time on C3."""
+    t = np.arange(int(seconds * SFREQ)) / SFREQ
+    info = mne.create_info(["Fz", "C3", "C4", "Oz"], SFREQ, "eeg")
+    info.set_montage(make_standard_montage("standard_1020"))
+    alpha = np.sin(2 * np.pi * 10 * t)
+    data = np.vstack([0.1 * alpha, t, -t, alpha]) * 1e-6
+    return mne.io.RawArray(data, info, verbose=False)
+
+
+def test_analyse_shows_the_window_under_the_cursor_against_the_baseline(qt_app, monkeypatch):
+    from mne_rt.viz import PSDPlot, SessionReplay, TopomapPlot
+
+    pushed = {"psd": [], "topo": []}
+    monkeypatch.setattr(PSDPlot, "push", lambda self, d: pushed["psd"].append(d))
+    monkeypatch.setattr(TopomapPlot, "push", lambda self, d: pushed["topo"].append(d))
+    payload = _session()
+    payload["meta"]["bandpass_hz"] = [1.0, 40.0]
+    base = _scalp_raw(20.0)
+    w = SessionReplay(payload, raw=_scalp_raw(10.5), baseline=base)
+    assert w._baseline is not None  # filtered: recorded before the session's filters
+    assert not np.allclose(w._baseline, base.get_data())
+    w.seek(3.2)  # window 4: 2.0 to 3.0 s
+    w._analyse.setChecked(True)
+    assert w._psd._base is not None and w._topo is not None
+    (got,) = pushed["psd"]
+    assert got.shape == (4, 100)
+    assert got[1, 0] == pytest.approx(2.0e-6) and got[1, -1] == pytest.approx(2.99e-6)
+    assert np.array_equal(pushed["topo"][0], got)
+    assert "window 5" in w._psd.windowTitle()
+    w.seek(3.4)  # the same window: nothing new
+    w.seek(5.2)
+    w._analysis_timer.timeout.emit()  # the coalescing timer, fired now
+    assert len(pushed["psd"]) == 2 and pushed["psd"][1][1, 0] == pytest.approx(4.0e-6)
+    w._psd.close()
+    qt_app.processEvents()  # dropped once Qt finished closing it
+    assert w._psd is None and w._analyse.isChecked()  # the topomap is still open
+    w._topo.close()
+    qt_app.processEvents()
+    assert not w._analyse.isChecked()
+
+
+def test_the_analysis_follows_while_playing(qt_app, monkeypatch):
+    """Played, the cursor moves every 50 ms: a timer restarted each time never fires."""
+    from mne_rt.viz import PSDPlot, SessionReplay
+
+    pushed = []
+    monkeypatch.setattr(PSDPlot, "push", lambda self, d: pushed.append(d))
+    w = SessionReplay(_session(), raw=_scalp_raw(10.5))
+    w.seek(1.2)
+    w._analyse.setChecked(True)
+    starts = []
+    timer = w._analysis_timer
+    for k in range(10):  # ten ticks, 0.05 s of session time apart
+        w.seek(1.25 + 0.3 * k)
+        starts.append(timer.isActive())
+        if k == 4:
+            timer.timeout.emit()
+            timer.stop()  # as the single shot does when it fires
+    assert len(pushed) == 2 and all(starts)
+
+
+def test_a_window_outside_the_saved_raw_is_not_shown_as_another(qt_app, monkeypatch):
+    from mne_rt.viz import PSDPlot, SessionReplay
+
+    monkeypatch.setattr(PSDPlot, "push", lambda self, d: None)
+    w = SessionReplay(_session(), raw=_scalp_raw(10.5))
+    w._raw.crop(tmax=9.0)  # as a raw that ended up to a second early would
+    w.seek(5.2)
+    w._analyse.setChecked(True)
+    assert "outside" not in w._psd.windowTitle()
+    w.seek(10.5)
+    w._analysis_timer.timeout.emit()
+    assert "window 20" in w._psd.windowTitle() and "outside the saved raw" in w._psd.windowTitle()
+
+
+def test_a_window_without_an_onset_leaves_a_gap_in_the_threshold(qt_app):
+    import pyqtgraph as pg
+
+    from mne_rt.viz import SessionReplay
+
+    payload = _session()
+    payload["windows"]["onset"][10] = None
+    payload["data"]["threshold_sensor_power"] = [1.0] * 20
+    w = SessionReplay(payload)
+    (line,) = [
+        item
+        for view in w.findChildren(pg.GraphicsLayoutWidget)
+        for item in view.scene().items()
+        if isinstance(item, pg.PlotDataItem) and len(item.yData) == 40
+    ]
+    x = line.xData[np.isfinite(line.xData)]
+    assert np.all(np.diff(x) >= 0)  # nothing drawn back to the start
+
+
+def test_a_baseline_recorded_through_the_filters_is_not_filtered_again(qt_app):
+    from mne_rt.viz import SessionReplay
+
+    payload = _session()
+    payload["meta"].update(bandpass_hz=[1.0, 40.0], notch_hz=[50.0], baseline_filtered=True)
+    base = _scalp_raw(20.0)
+    w = SessionReplay(payload, raw=_scalp_raw(10.5), baseline=base)
+    assert np.array_equal(w._baseline, base.get_data())
+
+
+def test_closing_the_replay_closes_its_analysis(qt_app):
+    from mne_rt.viz import SessionReplay
+
+    w = SessionReplay(_session(), raw=_scalp_raw(10.5))
+    w.seek(3.2)
+    w._analyse.setChecked(True)
+    psd, topo = w._psd, w._topo
+    assert psd._base is None  # no baseline: the spectrum alone
+    closed = []
+    psd.closed.connect(lambda: closed.append("psd"))
+    topo.closed.connect(lambda: closed.append("topo"))
+    w.close()
+    assert sorted(closed) == ["psd", "topo"]
+
+
+def test_analyse_needs_the_raw_and_a_baseline_must_match_it(qt_app, caplog):
+    from mne_rt.viz import SessionReplay
+
+    assert not SessionReplay(_session())._analyse.isEnabled()
+    w = SessionReplay(_session(), raw=_scalp_raw(10.5), baseline=_raw(20.0))
+    assert w._baseline is None
+
+
+@pytest.mark.parametrize(
+    "file_id, session_id, used",
+    [
+        ("a1", "a1", True),  # the baseline the session ran with
+        ("b2", "a1", False),  # a later baseline overwrote it
+        (None, None, False),  # a session on a baseline set by hand
+    ],
+)
+def test_the_baseline_beside_the_session_file_is_its_own(
+    qt_app, tmp_path, file_id, session_id, used
+):
+    from mne_rt.rt_stream import _BASELINE_ID
+    from mne_rt.viz import SessionReplay
+
+    payload = _session()
+    payload["meta"]["baseline_id"] = session_id
+    beh = tmp_path / "beh" / "sub-01_ses-01_task-neurofeedback_beh.json"
+    beh.parent.mkdir()
+    beh.write_text(json.dumps(payload))
+    (tmp_path / "eeg").mkdir()
+    _scalp_raw(10.5).save(tmp_path / "eeg" / "sub-01_ses-01_task-neurofeedback_eeg.fif")
+    base = _scalp_raw(20.0)
+    if file_id:
+        base.info["description"] = _BASELINE_ID + file_id
+    base.save(tmp_path / "eeg" / "sub-01_ses-01_task-baseline_eeg.fif")
+    w = SessionReplay(beh)
+    assert (w._baseline is not None) == used
+    if used:
+        assert w._baseline.shape == (4, 2000)

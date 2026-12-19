@@ -513,6 +513,9 @@ signal when the session saved it (``--save raw``).
    * - ``--raw``
      - beside it
      - The raw file the session saved, if moved from ``eeg/<stem>_eeg.fif`` next to its ``beh`` folder
+   * - ``--baseline``
+     - beside it
+     - The session's baseline, drawn under the analysed window's spectrum, if moved from ``eeg/sub-<id>_ses-<id>_task-baseline_eeg.fif``
    * - ``--speed``
      - 1
      - Playback speed: 0.5, 1, 2, 4 or 8
