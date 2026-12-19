@@ -54,6 +54,7 @@ _DEFAULT_BANDS: dict[str, tuple[float, float]] = {
 }
 
 _CMAPS = ["RdBu_r", "hot", "plasma", "viridis", "Reds", "RdYlBu_r"]
+_RES = 32  # the image's grid, as passed to plot_topomap
 
 _QSS = """
 QMainWindow, QWidget {
@@ -243,6 +244,10 @@ class TopomapPlot(QMainWindow):
         # Where plot_topomap puts each sensor, worked out once: given the Info,
         # it projects every position again on each call, for every band.
         self._topo_pos = self._sensor_positions()
+        self._grid = self._grid_matrix()
+        # Each band's image and contours once drawn by plot_topomap: later
+        # frames only set their data.
+        self._maps: dict[str, tuple] = {}
         # Rows of a window holding only the good channels (what mne-lsl's
         # get_data returns), in the full info: push() puts them back in place.
         bads = set(self._info["bads"])
@@ -376,6 +381,8 @@ class TopomapPlot(QMainWindow):
         # every frame, where it measured every text again for an unchanged result.
         self._layout_pending = True
         self._canvas.mpl_connect("resize_event", self._on_canvas_resize)
+        self._bg = None
+        self._canvas.mpl_connect("draw_event", self._on_draw)
 
     def _on_canvas_resize(self, _event) -> None:
         self._layout_pending = True
@@ -392,6 +399,70 @@ class TopomapPlot(QMainWindow):
         except Exception:  # a private helper: if it moves, let plot_topomap do it
             return self._plot_info
 
+    def _grid_matrix(self):
+        """The topomap image as a linear map of the channel values, or None.
+
+        plot_topomap's image is linear in the values (Clough-Tocher on a fixed
+        triangulation, border points the mean of their neighbours), so its
+        interpolation is built once here instead of on every frame. Checked
+        against plot_topomap's own image on each band's first frame.
+        """
+        if not isinstance(self._topo_pos, np.ndarray):
+            return None
+        try:
+            from mne.utils.check import _check_sphere
+            from mne.viz.topomap import (
+                _check_extrapolate,
+                _make_head_outlines,
+                _setup_interp,
+            )
+
+            pos = self._topo_pos[:, :2]
+            outlines = _make_head_outlines(_check_sphere(None), pos, "head", (0.0, 0.0))
+            _, xi, yi, interp = _setup_interp(
+                pos, _RES, "cubic", _check_extrapolate("auto", self._ch_type), outlines, "mean"
+            )
+            interp.set_locations(xi, yi)
+            eye = np.eye(len(pos))
+            m = np.stack([interp.set_values(e)().ravel() for e in eye], axis=1)
+        except Exception as err:  # private helpers: if they move, draw as before
+            logger.debug("TopomapPlot: no precomputed interpolation (%s).", err)
+            return None
+        outside = ~np.isfinite(m).all(axis=1)
+        m[outside] = 0.0
+        return m, outside, xi, yi
+
+    def _image(self, values: np.ndarray) -> np.ndarray:
+        m, outside, _, _ = self._grid
+        z = m @ values
+        z[outside] = np.nan
+        return z.reshape(_RES, _RES)
+
+    def _redraw_fast(self, band: str, powers: np.ndarray, vlim: tuple) -> None:
+        im, lines, _ = self._maps[band]
+        z = self._image(powers)  # in volts², and the limits too
+        im.set_data(z)
+        im.set_clim(*vlim)
+        lines.set_segments(self._contour_lines(z))
+
+    def _contour_lines(self, z: np.ndarray) -> list:
+        """The contour lines ax.contour(xi, yi, z, n) draws, as segments."""
+        import contourpy
+        from matplotlib.ticker import MaxNLocator
+
+        finite = z[np.isfinite(z)]
+        if not self._contours or not finite.size:
+            return []
+        lo, hi = float(finite.min()), float(finite.max())
+        if hi <= lo:
+            return []
+        # Matplotlib's levels for an int: MaxNLocator's, those inside the data.
+        levels = MaxNLocator(self._contours + 1, min_n_ticks=1).tick_values(lo, hi)
+        levels = levels[(levels > lo) & (levels < hi)]
+        _, _, xi, yi = self._grid
+        gen = contourpy.contour_generator(xi, yi, np.ma.masked_invalid(z), line_type="Separate")
+        return [seg for level in levels for seg in gen.lines(level)]
+
     def _rebuild_canvas(self) -> None:
         old = self._canvas_layout.itemAt(0)
         if old is not None:
@@ -401,6 +472,7 @@ class TopomapPlot(QMainWindow):
 
         self._fig.clear()
         self._axes.clear()
+        self._drop_fast()
         self._build_canvas()
 
         if self._last_data is not None:
@@ -576,21 +648,47 @@ class TopomapPlot(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Save Screenshot", default, "PNG Image (*.png)")
         if not path:
             return
-        self._fig.savefig(path, dpi=150, facecolor=self._fig.get_facecolor())
+        self._save_figure(path)
         self._status.showMessage(f"Screenshot saved: {Path(path).name}")
+
+    def _save_figure(self, path) -> None:
+        # The maps are left out of a full draw (they are blitted): drawn in it
+        # for the file, and the screen's background kept afterwards again.
+        artists = [a for _, _, arts in self._maps.values() for a in arts]
+        self._printing = True
+        for artist in artists:
+            artist.set_animated(False)
+        try:
+            self._fig.savefig(path, dpi=150, facecolor=self._fig.get_facecolor())
+        finally:
+            for artist in artists:
+                artist.set_animated(True)
+            self._printing = False
+            self._bg = None
+            self._canvas.draw_idle()
+
+    def _drop_fast(self) -> None:
+        """Back to plot_topomap for every band, its artists drawn in full."""
+        for _, _, artists in self._maps.values():
+            for artist in artists:
+                artist.set_animated(False)
+        self._maps.clear()
 
     def _change_cmap(self, cmap: str) -> None:
         self._cmap = cmap
+        self._drop_fast()  # drawn again by plot_topomap
         if self._last_data is not None and not self._paused:
             self._update_topomaps(self._last_data)
 
     def _change_contours(self, val: int) -> None:
         self._contours = val
+        self._drop_fast()  # drawn again by plot_topomap
         if self._last_data is not None and not self._paused:
             self._update_topomaps(self._last_data)
 
     def _toggle_sensors(self, checked: bool) -> None:
         self._sensors = checked
+        self._drop_fast()  # drawn again by plot_topomap
         if self._last_data is not None and not self._paused:
             self._update_topomaps(self._last_data)
 
@@ -669,6 +767,10 @@ class TopomapPlot(QMainWindow):
                 cache = getattr(self, "_clim_cache", {})
                 vmin, vmax_use = cache.get(band_name, (-1e-20, 1e-20))
 
+            if band_name in self._maps:
+                self._redraw_fast(band_name, powers, (vmin, vmax_use))
+                continue
+
             # The previous map's artists, not ax.clear(): that rebuilt the axes,
             # their ticks and title on every frame, for a third of its cost.
             for artist in [*ax.images, *ax.collections, *ax.lines, *ax.patches, *ax.texts]:
@@ -680,9 +782,14 @@ class TopomapPlot(QMainWindow):
             try:
                 # The head, nose and ears in a light colour: black disappeared on
                 # the dark background (plot_topomap draws them in axes.edgecolor).
+                # In units of the peak: plot_topomap's cubic interpolation stops
+                # on an absolute tolerance, and at powers of 1e-10 V² its image
+                # was a few percent off.
+                finite = np.abs(powers[np.isfinite(powers)])
+                scale = float(finite.max()) if finite.size and finite.max() > 0 else 1.0
                 with matplotlib.rc_context({"axes.edgecolor": _theme.TICK_TEXT}):
-                    mne.viz.plot_topomap(
-                        powers,
+                    im, cont = mne.viz.plot_topomap(
+                        powers / scale,
                         self._topo_pos,
                         # Given positions rather than the Info, plot_topomap takes
                         # them for EEG: MEG's "auto" extrapolation would change.
@@ -690,7 +797,7 @@ class TopomapPlot(QMainWindow):
                         axes=ax,
                         show=False,
                         cmap=self._cmap,
-                        vlim=(vmin, vmax_use),
+                        vlim=(vmin / scale, vmax_use / scale),
                         sensors=self._sensors and not own_sensors,
                         contours=self._contours,
                         res=32,
@@ -708,6 +815,7 @@ class TopomapPlot(QMainWindow):
                         linewidths=0.6,
                         zorder=10,
                     )
+                self._keep_if_exact(band_name, ax, powers / scale, im, cont)
             except Exception as _e:
                 ax.text(
                     0.5,
@@ -721,10 +829,74 @@ class TopomapPlot(QMainWindow):
                     wrap=True,
                 )
 
+        joined, self._joined = getattr(self, "_joined", False), False
         if self._layout_pending:
             self._fig.tight_layout(pad=1.2)
             self._layout_pending = False
-        self._canvas.draw_idle()
+            self._canvas.draw_idle()
+        elif joined:
+            self._canvas.draw_idle()
+        elif self._bg is not None and self._axes and all(b in self._maps for b in self._axes):
+            self._blit()
+        else:
+            self._canvas.draw_idle()
+
+    def _on_draw(self, _event) -> None:
+        if getattr(self, "_printing", False):
+            return
+        # The figure without the maps, which are drawn over it on each frame.
+        self._bg = self._canvas.copy_from_bbox(self._fig.bbox)
+        self._draw_maps()
+
+    def _draw_maps(self) -> None:
+        for band, (_, _, artists) in self._maps.items():
+            ax = self._axes.get(band)
+            if ax is None:
+                continue
+            for artist in sorted(artists, key=lambda a: a.get_zorder()):
+                ax.draw_artist(artist)
+
+    def _blit(self) -> None:
+        self._canvas.restore_region(self._bg)
+        self._draw_maps()
+        self._canvas.blit(self._fig.bbox)
+
+    def _keep_if_exact(self, band: str, ax, powers: np.ndarray, im, cont) -> None:
+        """Take the fast path for this band if it gives plot_topomap's image.
+
+        ``powers`` as plot_topomap was given them, in units of their peak.
+        """
+        if self._grid is None or not np.isfinite(powers).all():
+            return
+        drawn = np.ma.filled(np.ma.asarray(im.get_array(), dtype=float), np.nan)
+        if drawn.shape != (_RES, _RES) or not np.allclose(
+            self._image(powers), drawn, rtol=1e-5, atol=1e-6, equal_nan=True
+        ):
+            logger.debug("TopomapPlot: the precomputed image differs from MNE's; not used.")
+            self._grid = None
+            self._drop_fast()
+            return
+        from matplotlib.collections import LineCollection
+
+        # The contours as one collection whose lines are replaced each frame:
+        # a new ContourSet per frame was most of a frame's cost.
+        width = float(np.atleast_1d(cont.get_linewidths())[0]) if cont is not None else 0.5
+        lines = LineCollection(
+            self._contour_lines(self._image(powers)),
+            colors="k",
+            linewidths=width,
+            zorder=cont.get_zorder() if cont is not None else im.get_zorder() + 1,
+        )
+        lines.set_clip_path(im.get_clip_path())
+        ax.add_collection(lines, autolim=False)
+        if cont is not None:
+            cont.remove()
+        # Drawn on each frame over the figure kept without them (blitting).
+        artists = [*ax.images, *ax.collections, *ax.lines, *ax.patches, *ax.texts]
+        for artist in artists:
+            artist.set_animated(True)
+        self._maps[band] = (im, lines, artists)
+        self._joined = True  # its previous map is in the background kept: draw it all
 
     # Public interface
 

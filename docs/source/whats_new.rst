@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.TopomapPlot` builds each map's interpolation once and redraws only the maps: 23 ms a frame
+  instead of 45.
 - The viewers draw their grid behind the data instead of in their axes, which no longer repaint with each frame:
   :class:`~mne_rt.viz.NFPlot` takes 12 ms a frame instead of 28 on a HiDPI screen, RawPlot 8 instead of 12.
 - The :ref:`latency` page times each artifact correction and each viewer's frame (``benchmarks/latency.py --viewers``).
@@ -91,6 +93,8 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :class:`~mne_rt.viz.TopomapPlot`'s maps no longer depend on the data's units: at EEG band powers MNE's interpolation
+  stopped early and drew them a few percent off.
 - The operator panel's End button no longer reads "Click again to end" once the session has ended.
 - NFPlot's history strip showed an adaptive protocol's threshold after it moved, not
   the one the window was judged against.

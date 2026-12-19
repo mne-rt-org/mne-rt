@@ -125,9 +125,9 @@ delays the others' too; at 30 frames a second, a frame has 33 ms.
      - 3.7 / 4.2
      - 3.8 / 4.3
    * - TopomapPlot (each window)
-     - 44.8 / 46.9
-     - 45.9 / 47.4
-     - 47.3 / 50.2
+     - 22.4 / 23.2
+     - 22.8 / 23.9
+     - 23.6 / 25.5
 
 Where the viewers cannot keep up, they refresh less often rather than delay the
 session: its loop runs in its own thread, and the windows stay responsive.
@@ -148,7 +148,7 @@ Reading them
 - **Artifact correction adds 0.2 to 8 ms**, multiband GEDAI about 200 ms.
 - **LSL transport on one machine takes about 0.3 ms.** Across a network, add its
   latency.
-- **The viewers take 4 to 15 ms a frame**, TopomapPlot about 45 ms. They draw on
+- **The viewers take 4 to 15 ms a frame**, TopomapPlot about 23 ms. They draw on
   the Qt thread, not the session's, so they do not delay the feedback sent on
   OSC or LSL.
 - **This is not the latency to the participant.** A display adds its refresh
