@@ -623,26 +623,22 @@ def test_debrief_notes_without_a_session_file_stay_in_the_replay(qt_app):
     assert "debrief" not in _session()
 
 
-def test_a_note_that_cannot_be_saved_stays_in_the_replay(qt_app, tmp_path):
-    import os
-    import stat
+def test_a_note_that_cannot_be_saved_stays_in_the_replay(qt_app, tmp_path, monkeypatch):
+    import mne_rt.viz.session_replay as replay
 
-    from mne_rt.viz import SessionReplay
-
-    folder = tmp_path / "beh"
-    folder.mkdir()
-    fname = folder / "sub-01_ses-01_task-nf_beh.json"
+    fname = tmp_path / "sub-01_ses-01_task-nf_beh.json"
     fname.write_text(json.dumps(_session()))
-    w = SessionReplay(fname)
-    os.chmod(folder, stat.S_IRUSR | stat.S_IXUSR)  # read-only: no file can be written in it
-    try:
-        w.add_note("kept")
-    finally:
-        os.chmod(folder, stat.S_IRWXU)
+    w = replay.SessionReplay(fname)
+
+    def locked(*args):  # a read-only share, a full disk, a file open elsewhere
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(replay.os, "replace", locked)
+    w.add_note("kept")
     assert w.debrief[0]["text"] == "kept"
     assert w._note_hint.text().startswith("Not saved")
     assert "debrief" not in json.loads(fname.read_text())
-    assert list(folder.iterdir()) == [fname]  # no .tmp left behind
+    assert list(tmp_path.iterdir()) == [fname]  # no .tmp left behind
 
 
 def test_two_replays_of_one_session_keep_each_others_notes(qt_app, tmp_path):
