@@ -148,8 +148,8 @@ def welford_std(m2, n, *, ddof=1) -> float:
     ----------
     m2 : float
         The accumulated sum of squared deviations.
-    n : int
-        Number of samples seen.
+    n : int or float
+        Number of samples seen, or the total observation weight.
     ddof : int, default 1
         Delta degrees of freedom.  The default of 1 (sample standard deviation)
         is the right convention throughout this library: these statistics are

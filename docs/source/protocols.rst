@@ -575,8 +575,13 @@ the Welford accumulators directly:
    n_0 = N_\mathrm{prior}
 
 From the first window onward, each new value is z-scored against this
-informed prior and updates the statistics via Welford's algorithm, gradually
-replacing the prior with session-specific data.
+informed prior and updates the statistics via Welford's algorithm.  With
+``adapt_rate=0`` (the default) the prior statistics are frozen.  A positive
+``adapt_rate`` adds each new value with that observation weight (prior samples
+count as 1 each), so after :math:`k` windows the prior's share of the total
+weight is :math:`N_\mathrm{prior} / (N_\mathrm{prior} + k \cdot a)` for
+:math:`a =` ``adapt_rate``, and the statistics gradually move toward the
+current session's distribution.
 
 **Session file format** (BIDS-compatible ``beh.json``)::
 

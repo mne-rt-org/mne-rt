@@ -106,6 +106,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :class:`~mne_rt.protocols.TransferProtocol` weights each new sample by ``adapt_rate`` consistently in
+  its mean and variance, so a small positive ``adapt_rate`` no longer shrinks the variance and inflates
+  z-scores.
 - ``connect_to_lsl(mock_lsl=True)`` and :meth:`~mne_rt.RTStream.connect_mock_markers` no longer time out at random:
   they look the player's streams up by name alone, and give up an opening that hangs for a new one.
 - :meth:`~mne_rt.RTStream.record_baseline` called right after connecting no longer saves seconds of zeros from the

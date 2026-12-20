@@ -100,6 +100,10 @@ def test_welford_std_uses_sample_variance():
     assert welford_std(2.0, 3, ddof=0) == pytest.approx(math.sqrt(2 / 3))
 
 
+def test_welford_std_accepts_fractional_weight():
+    assert welford_std(2.0, 3.0) == pytest.approx(1.0)
+
+
 def test_ema_variance_converges_to_the_true_variance():
     """Tracks a variance, not a mean absolute deviation.
 
