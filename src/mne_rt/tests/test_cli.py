@@ -614,3 +614,26 @@ def test_replay_export_errors_are_one_line(parser, monkeypatch):
     with pytest.raises(SystemExit, match="could not be written: fname must end"):
         cli._cmd_replay(args)
     assert closed
+
+
+def test_replay_of_several_sessions_compares_them(parser, monkeypatch):
+    pytest.importorskip("qtpy")
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt import cli, viz
+
+    made = {}
+
+    class _Runs:
+        def __init__(self, fnames):
+            made["fnames"] = fnames
+
+        def show(self):
+            pass
+
+    monkeypatch.setattr(viz, "RunComparison", _Runs)
+    monkeypatch.setattr(QApplication, "exec", lambda self: 0)
+    cli._cmd_replay(parser.parse_args(["replay", "run-01_beh.json", "run-02_beh.json"]))
+    assert made == {"fnames": ["run-01_beh.json", "run-02_beh.json"]}
+    with pytest.raises(SystemExit, match="take one session"):
+        cli._cmd_replay(parser.parse_args(["replay", "a.json", "b.json", "--export", "c.mp4"]))

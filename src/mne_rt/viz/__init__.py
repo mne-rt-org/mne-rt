@@ -28,6 +28,9 @@ SpectrogramPlot
 SessionReplay
     Scrub or play through a saved session: raw data, features, rewards,
     markers and operator events in step.
+RunComparison
+    Several saved runs stacked on one time axis, with each run's reward rate
+    in each condition.
 TopoPlot
     Live-updating scalp-layout ERP display — one mini-plot per electrode.
 TFRPlot
@@ -68,6 +71,7 @@ _VIEWERS = {
     "SpectrogramPlot": "spectrogram_plot",
     "RawPlot": "raw_plot",
     "SessionReplay": "session_replay",
+    "RunComparison": "run_comparison",
     "TFRPlot": "tfr_plot",
     "TopoPlot": "topo_plot",
     "TopomapPlot": "topomap_plot",
@@ -142,6 +146,7 @@ __all__ = [
     "SpectrogramPlot",
     "OperatorPanel",
     "SessionReplay",
+    "RunComparison",
     "TopoPlot",
     "TFRPlot",
     "ButterflyPlot",

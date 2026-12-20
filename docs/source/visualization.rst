@@ -753,6 +753,23 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
       at the chosen speed; :meth:`~mne_rt.viz.SessionReplay.export` and
       ``mne-rt replay <file> --export clip.mp4`` choose the span.
 
+      **Several runs** compare in :class:`~mne_rt.viz.RunComparison`: each run
+      a row on one time axis and one scale, with its threshold, rewards and
+      conditions, and beside them each run's reward rate in each condition.
+      A double click opens a run in the replay at the cursor.
+
+      .. image:: _static/viz/RunComparison.png
+         :alt: RunComparison: three runs of alpha power stacked on one time axis, with rest and task blocks, and each run's reward rate overall and in rest and task
+
+      .. code-block:: python
+
+         from mne_rt.viz import RunComparison
+
+         runs = sorted((nf.subject_dir / "beh").glob("*_run-*_beh.json"))
+         RunComparison(runs).show()
+
+      Or ``mne-rt replay <run 1> <run 2> ...``.
+
       See :class:`mne_rt.viz.SessionReplay` for the full API reference.
 
    .. tab:: TFRPlot

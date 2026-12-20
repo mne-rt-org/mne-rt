@@ -484,11 +484,16 @@ def _add_replay_parser(sub):
         description=textwrap.dedent("""\
             Scrub or play through a session saved by 'mne-rt run': its features,
             rewards, markers and operator events, and its raw signal when saved
-            (--save raw).
+            (--save raw). Given several, compare them: the runs stacked on one
+            time axis, with each run's reward rate in each condition.
         """),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("session", help="The session's beh/<stem>_beh.json.")
+    p.add_argument(
+        "session",
+        nargs="+",
+        help="The session's beh/<stem>_beh.json; several to compare runs.",
+    )
     p.add_argument(
         "--raw",
         default=None,
@@ -1498,7 +1503,19 @@ def _cmd_replay(args) -> None:
     from mne_rt.viz import SessionReplay
 
     app = QApplication.instance() or QApplication(sys.argv)
-    win = SessionReplay(args.session, raw=args.raw, baseline=args.baseline, speed=args.speed)
+    if len(args.session) > 1:
+        from mne_rt.viz import RunComparison
+
+        if args.export or args.raw or args.baseline:
+            raise SystemExit("mne-rt replay: --export, --raw and --baseline take one session.")
+        try:
+            win = RunComparison(args.session)
+        except (OSError, ValueError) as err:
+            raise SystemExit(f"mne-rt replay: {err}") from None
+        win.show()
+        app.exec()
+        return
+    win = SessionReplay(args.session[0], raw=args.raw, baseline=args.baseline, speed=args.speed)
     win.show()
     if args.export:
         try:

@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.RunComparison` (``mne-rt replay run-01_beh.json run-02_beh.json ...``) stacks several saved runs
+  on one time axis, with each run's reward rate overall and in each condition.
 - :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF
   (:meth:`~mne_rt.viz.SessionReplay.export`, *Export clip*, ``mne-rt replay --export``).
 - :class:`~mne_rt.viz.TopomapPlot` builds each map's interpolation once and redraws only the maps: 23 ms a frame

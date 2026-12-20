@@ -71,6 +71,14 @@ def _per_window(values, n: int) -> np.ndarray:
     return out
 
 
+def _flags(values, n: int) -> np.ndarray:
+    """A per-window flag column, one per window: False where a short one ends."""
+    out = np.zeros(n, dtype=bool)
+    v = np.asarray(values or [], dtype=bool)[:n]
+    out[: v.size] = v
+    return out
+
+
 def _spans(t0: np.ndarray, t1: np.ndarray, on: np.ndarray) -> list[tuple[float, float]]:
     """Contiguous ``(start, stop)`` of the windows where ``on``, merged."""
     out: list[list[float]] = []
@@ -126,6 +134,85 @@ def _read_debrief(payload: dict) -> list[dict]:
 
 def _note_key(d: dict) -> tuple:
     return (round(d["onset"], 3), d["kind"], d["text"], d["written"])
+
+
+def _judged(ns, m: str) -> np.ndarray:
+    """The windows whose ``m`` the protocol judged, from a loaded session.
+
+    Where the session saved the level each window was judged against, the
+    windows with one; for an older file, those whose feedback was on.
+    """
+    if m not in ns._rewarded:
+        return np.zeros(ns._win_t0.size, dtype=bool)
+    thr = ns._thresholds.get(m)
+    if thr is not None and np.isfinite(thr).any():
+        return np.isfinite(thr)
+    return ~ns._paused & ~ns._gated & np.isfinite(ns._values[m])
+
+
+def _reward_spans(pi, ns, m: str) -> None:
+    """The windows ``m`` was rewarded in, as green spans behind the trace."""
+    if m not in ns._rewarded:
+        return
+    r, g, b = _REWARD_COLOR
+    for a, z in _spans(ns._slot_t0, ns._win_t1, ns._rewarded[m]):
+        span = pg.LinearRegionItem((a, z), movable=False, brush=pg.mkBrush(r, g, b, _REWARD_ALPHA))
+        span.setZValue(-15)
+        for line in span.lines:
+            line.setPen(pg.mkPen(None))
+        pi.addItem(span)
+
+
+def _paused_spans(pi, ns) -> None:
+    for a, z in _spans(ns._slot_t0, ns._win_t1, ns._paused):
+        span = pg.LinearRegionItem((a, z), movable=False, brush=pg.mkBrush(*_PAUSED_COLOR))
+        span.setZValue(-14)
+        pi.addItem(span)
+
+
+def _threshold_steps(pi, ns, m: str, px: float) -> None:
+    """The level each window was judged against, held over its own stretch."""
+    if m not in ns._thresholds:
+        return
+    x = np.column_stack([ns._slot_t0, ns._win_t1]).ravel()
+    y = np.repeat(ns._thresholds[m], 2)
+    pen = pg.mkPen(_THRESHOLD_COLOR, width=1.5 * px)
+    pen.setDashPattern([6, 4])
+    pi.plot(np.where(np.isfinite(x), x, np.nan), y, pen=pen, connect="finite")
+
+
+def _condition_bars(strip, ns, colors: dict) -> None:
+    """Each condition's spans on a strip, named, in its colour."""
+    for cond, color in colors.items():
+        on = np.array([c == cond for c in ns._conditions], dtype=bool)
+        col = pg.mkColor(color)
+        col.setAlpha(150)
+        for a, z in _spans(ns._slot_t0, ns._win_t1, on):
+            strip.addItem(pg.BarGraphItem(x0=[a], x1=[z], y0=[0.1], y1=[0.9], brush=col, pen=None))
+            text = pg.TextItem(str(cond), color=_theme.BG, anchor=(0, 0.5))
+            text.setPos(a, 0.5)
+            strip.addItem(text)
+
+
+def _window_at(ns, t: float) -> Optional[dict]:
+    """The last window of a loaded session that ended by ``t``."""
+    done = np.flatnonzero(np.isfinite(ns._win_t1) & (ns._win_t1 <= t + 1e-9))
+    if not done.size:
+        return None
+    k = int(done[-1])
+    return {
+        "index": k,
+        "onset": float(ns._win_t0[k]),
+        "values": {m: float(v[k]) for m, v in ns._values.items()},
+        "rewarded": {m: bool(r[k]) for m, r in ns._rewarded.items()},
+        "thresholds": {m: float(v[k]) for m, v in ns._thresholds.items()},
+        "condition": ns._conditions[k] if k < len(ns._conditions) else None,
+        "paused": bool(ns._paused[k]) if k < ns._paused.size else False,
+        "rejected": bool(ns._rejected[k]) if k < ns._rejected.size else False,
+        "gated": bool(ns._gated[k]) if k < ns._gated.size else False,
+        "artifact": bool(ns._artifact[k]) if k < ns._artifact.size else False,
+        "snr": float(ns._snr[k]) if ns._snr is not None else float("nan"),
+    }
 
 
 def _fit(frame: np.ndarray, size: tuple[int, int]) -> np.ndarray:
@@ -289,10 +376,10 @@ class SessionReplay(QMainWindow):
             if data.get(f"threshold_{m}") is not None
         }
         ns._conditions = list(windows.get("condition") or [None] * n)
-        ns._paused = np.asarray(windows.get("paused") or [0] * n, dtype=bool)
-        ns._rejected = np.asarray(windows.get("rejected") or [0] * n, dtype=bool)
-        ns._gated = np.asarray(windows.get("gated") or [0] * n, dtype=bool)
-        ns._artifact = np.asarray(windows.get("artifact") or [0] * n, dtype=bool)
+        ns._paused = _flags(windows.get("paused"), n)
+        ns._rejected = _flags(windows.get("rejected"), n)
+        ns._gated = _flags(windows.get("gated"), n)
+        ns._artifact = _flags(windows.get("artifact"), n)
         snr = data.get("snr_db")
         ns._snr = _floats(snr)[:n] if snr is not None else None
         # A channel found bad, at the end of the window that found it.
@@ -503,24 +590,7 @@ class SessionReplay(QMainWindow):
             ``"rejected"``, ``"gated"``, ``"artifact"`` and ``"snr"`` (NaN when
             not tracked); ``None`` before the first window ended.
         """
-        t = self._t if t is None else float(t)
-        done = np.flatnonzero(np.isfinite(self._win_t1) & (self._win_t1 <= t + 1e-9))
-        if not done.size:
-            return None
-        k = int(done[-1])
-        return {
-            "index": k,
-            "onset": float(self._win_t0[k]),
-            "values": {m: float(v[k]) for m, v in self._values.items()},
-            "rewarded": {m: bool(r[k]) for m, r in self._rewarded.items()},
-            "thresholds": {m: float(v[k]) for m, v in self._thresholds.items()},
-            "condition": self._conditions[k] if k < len(self._conditions) else None,
-            "paused": bool(self._paused[k]) if k < self._paused.size else False,
-            "rejected": bool(self._rejected[k]) if k < self._rejected.size else False,
-            "gated": bool(self._gated[k]) if k < self._gated.size else False,
-            "artifact": bool(self._artifact[k]) if k < self._artifact.size else False,
-            "snr": float(self._snr[k]) if self._snr is not None else float("nan"),
-        }
+        return _window_at(self, self._t if t is None else float(t))
 
     def export(
         self,
@@ -1061,9 +1131,9 @@ class SessionReplay(QMainWindow):
         """Each condition's spans, named."""
         strip = self._strip(layout, row, "Condition")
         names = list(dict.fromkeys(c for c in self._conditions if c is not None))
-        for k, cond in enumerate(names):
-            on = np.array([c == cond for c in self._conditions], dtype=bool)
-            self._bars(strip, on, _theme.SERIES[k % len(_theme.SERIES)], str(cond))
+        _condition_bars(
+            strip, self, {c: _theme.SERIES[k % len(_theme.SERIES)] for k, c in enumerate(names)}
+        )
 
     def _quality_strip(self, layout, row: int) -> None:
         """Windows over the artifact limit, rejected windows, channels found bad."""
@@ -1102,28 +1172,9 @@ class SessionReplay(QMainWindow):
         else:
             pi.getAxis("bottom").setHeight(0)
         pi.setAutoVisible(y=True)  # the values in view set the scale when zoomed
-        if m in self._rewarded:
-            r, g, b = _REWARD_COLOR
-            for a, z in _spans(self._slot_t0, self._win_t1, self._rewarded[m]):
-                span = pg.LinearRegionItem(
-                    (a, z), movable=False, brush=pg.mkBrush(r, g, b, _REWARD_ALPHA)
-                )
-                span.setZValue(-15)
-                for line in span.lines:
-                    line.setPen(pg.mkPen(None))
-                pi.addItem(span)
-        for a, z in _spans(self._slot_t0, self._win_t1, self._paused):
-            span = pg.LinearRegionItem((a, z), movable=False, brush=pg.mkBrush(*_PAUSED_COLOR))
-            span.setZValue(-14)
-            pi.addItem(span)
-        if m in self._thresholds:
-            # Held over each window's own stretch, as its value is judged there.
-            thr = self._thresholds[m]
-            x = np.column_stack([self._slot_t0, self._win_t1]).ravel()
-            y = np.repeat(thr, 2)
-            pen = pg.mkPen(_THRESHOLD_COLOR, width=1.5 * px)
-            pen.setDashPattern([6, 4])
-            pi.plot(np.where(np.isfinite(x), x, np.nan), y, pen=pen, connect="finite")
+        _reward_spans(pi, self, m)
+        _paused_spans(pi, self)
+        _threshold_steps(pi, self, m, px)
         pi.plot(self._win_t1, values, pen=pg.mkPen(color, width=2 * px), connect="finite")
         for t, name in zip(self._marker_t, self._marker_label):
             pi.addItem(

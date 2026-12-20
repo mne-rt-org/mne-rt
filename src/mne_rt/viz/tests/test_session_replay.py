@@ -9,41 +9,10 @@ import numpy as np
 import pytest
 
 from mne_rt._montage import make_standard_montage
+from mne_rt.viz.tests._helpers import T0, _session
 
 pytestmark = pytest.mark.usefixtures("_destroy_widgets")
 SFREQ = 100.0
-T0 = 1000.0  # the stream's clock at the first window's onset
-
-
-def _session(n=20, hop=0.5, winsize=1.0, raw_t0=T0, markers=True):
-    """A saved session's payload: windows every ``hop`` s from ``T0``."""
-    onset = [k * hop for k in range(n)]
-    payload = {
-        "meta": {
-            "modalities": ["sensor_power"],
-            "winsize_s": winsize,
-            "t0_lsl": T0,
-            "raw_t0_lsl": raw_t0,
-        },
-        "data": {
-            "sensor_power": [float(k) for k in range(n)],
-            "reward_sensor_power": [k % 4 == 0 for k in range(n)],
-        },
-        "windows": {
-            "onset": onset,
-            "duration": [winsize] * n,
-            "condition": ["rest"] * (n // 2) + ["task"] * (n - n // 2),
-            "paused": [int(k == 5) for k in range(n)],
-        },
-    }
-    if markers:
-        payload["markers"] = {"onset_lsl": [T0 + 2.0, T0 + 6.0], "code": [1, 2]}
-        payload["operator"] = {
-            "onset_lsl": [T0 + 3.0, T0 + 4.0],
-            "kind": ["mark", "pause"],
-            "text": ["blink", ""],
-        }
-    return payload
 
 
 def _raw(seconds, start_sample=0):

@@ -496,13 +496,15 @@ Options (inherits all ``baseline`` flags above, plus):
 
 Scrub or play through a saved session in :class:`~mne_rt.viz.SessionReplay`:
 its features, rewards, markers and operator events, and its raw
-signal when the session saved it (``--save raw``).
+signal when the session saved it (``--save raw``). Given several sessions, it
+compares them in :class:`~mne_rt.viz.RunComparison`.
 
 .. code-block:: console
 
     $ mne-rt replay /data/sub-sub01/ses-01/beh/sub-sub01_ses-01_task-neurofeedback_beh.json
     $ mne-rt replay session_beh.json --raw moved/session_eeg.fif --speed 2
     $ mne-rt replay session_beh.json --export clip.mp4 --start 60 --stop 90 --speed 2
+    $ mne-rt replay beh/*_run-*_beh.json
 
 .. list-table::
    :header-rows: 1
