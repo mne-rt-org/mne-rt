@@ -784,6 +784,27 @@ def _add_run_parser(sub):
         help="LSL outlet stream name (default: MNE_RT).  Only used with --lsl-output.",
     )
     p.add_argument(
+        "--monitor",
+        type=int,
+        default=None,
+        metavar="PORT",
+        help="Serve the session's state read-only at http://HOST:PORT/state, for an "
+        "operator outside the room.",
+    )
+    p.add_argument(
+        "--monitor-host",
+        default="127.0.0.1",
+        metavar="HOST",
+        help="With --monitor: the address to listen on (default 127.0.0.1, this machine "
+        "only; 0.0.0.0 for every network it is on).",
+    )
+    p.add_argument(
+        "--monitor-token",
+        default=None,
+        metavar="TOKEN",
+        help="With --monitor: a token each request must carry (?token=TOKEN).",
+    )
+    p.add_argument(
         "--smoothing",
         type=float,
         default=0.25,
@@ -1649,6 +1670,17 @@ def _cmd_run(args) -> None:
         lsl_sender = LSLSender(stream_name=getattr(args, "lsl_stream_name", "MNE_RT"))
         _say.info(f"LSL output -> stream '{lsl_sender.stream_name}'")
 
+    monitor = None
+    if getattr(args, "monitor", None) is not None:
+        from mne_rt.monitor import SessionMonitor
+
+        try:
+            monitor = SessionMonitor(args.monitor, host=args.monitor_host, token=args.monitor_token)
+        except (OSError, ValueError) as err:
+            _say.error(f"ERROR: --monitor: {err}")
+            sys.exit(1)
+        _say.info(f"Session state -> {monitor.url}")
+
     protocol = _build_protocol_from_args(args)
 
     # Epoch plot windows (RTEpochs side-channel)
@@ -1755,7 +1787,7 @@ def _cmd_run(args) -> None:
                 operator=args.operator,
             ),
             viewer_options={"brain": {"surf": args.surf}},
-            outputs=[s for s in (osc_sender, lsl_sender) if s is not None],
+            outputs=[s for s in (osc_sender, lsl_sender, monitor) if s is not None],
             protocol=protocol,
             gate_conditions=args.gate,
             verbose=args.verbose,
@@ -1768,6 +1800,8 @@ def _cmd_run(args) -> None:
             osc_sender.close()
         if lsl_sender is not None:
             lsl_sender.close()
+        if monitor is not None:
+            monitor.close()
 
     _say.info(f"Session complete.  Data saved to: {nf.subject_dir}")
 

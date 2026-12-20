@@ -136,6 +136,7 @@ Feedback output
 
    mne_rt.OSCSender
    mne_rt.LSLSender
+   mne_rt.SessionMonitor
 
 Tools & utilities
 -----------------

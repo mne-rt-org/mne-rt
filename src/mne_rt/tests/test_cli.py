@@ -1,5 +1,7 @@
 """Tests for the mne-rt command-line interface (parser only, no I/O)."""
 
+import socket
+
 import pytest
 
 from mne_rt.cli import _build_parser, _build_protocol_from_args
@@ -614,3 +616,45 @@ def test_replay_export_errors_are_one_line(parser, monkeypatch):
     with pytest.raises(SystemExit, match="could not be written: fname must end"):
         cli._cmd_replay(args)
     assert closed
+
+
+def test_run_serves_the_session_state_with_monitor(monkeypatch, tmp_path):
+    from mne_rt import RTStream, cli
+    from mne_rt.monitor import SessionMonitor
+
+    seen = {}
+
+    def record_main(self, **kw):
+        seen["outputs"] = kw.get("outputs")
+        seen["serving"] = seen["outputs"][0]._thread.is_alive()
+
+    for name in ("connect_to_lsl", "record_baseline", "save", "_disconnect"):
+        monkeypatch.setattr(RTStream, name, lambda self, *a, **k: None)
+    monkeypatch.setattr(RTStream, "record_main", record_main)
+    with socket.socket() as s:  # a free port
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    run = ["run", "--subject", "s", "--subjects-dir", str(tmp_path), "--duration", "1"]
+    try:
+        cli.main(run + ["--monitor", str(port), "--monitor-token", "t"])
+    except SystemExit as exc:
+        pytest.fail(f"exited: {exc}")
+    (monitor,) = seen["outputs"]
+    assert isinstance(monitor, SessionMonitor) and seen["serving"]
+    assert monitor.port == port and monitor._token == "t"
+    assert not monitor._thread.is_alive()  # closed at the end
+
+
+def test_run_refuses_a_monitor_port_in_use(capsys, monkeypatch, tmp_path):
+    from mne_rt import RTStream, cli
+
+    for name in ("connect_to_lsl", "record_baseline", "save", "_disconnect"):
+        monkeypatch.setattr(RTStream, name, lambda self, *a, **k: None)
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        run = ["run", "--subject", "s", "--subjects-dir", str(tmp_path), "--duration", "1"]
+        with pytest.raises(SystemExit) as exc:
+            cli.main(run + ["--monitor", str(busy.getsockname()[1])])
+    assert exc.value.code == 1
+    assert "--monitor" in capsys.readouterr().err
