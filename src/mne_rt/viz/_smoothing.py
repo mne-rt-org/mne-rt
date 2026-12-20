@@ -39,6 +39,29 @@ def ema_step(state: np.ndarray, x: np.ndarray, alpha: float) -> np.ndarray:
         The new average.
     """
     x_ok = np.isfinite(x)
+    if type(x) is np.ndarray and x.dtype.kind in "fc" and x.ndim > 0:
+        x_finite = x_ok.all()
+        if alpha == 1.0 and x_finite:
+            return x.copy()
+        if (
+            x_finite
+            and type(state) is np.ndarray
+            and state.dtype.kind in "fc"
+            and state.dtype == x.dtype
+            and state.ndim > 0
+            and state.shape == x.shape
+        ):
+            state_ok = np.isfinite(state)
+            if state_ok.all():
+                # The usual case, finite throughout: the blend itself, in
+                # place, where np.where would allocate four arrays of x's size.
+                # Written as two terms, not state + alpha * (x - state): a
+                # difference of two finite extremes can overflow, and the
+                # two-term form keeps its rounding near alpha = 1.
+                with np.errstate(invalid="ignore", over="ignore"):
+                    out = state * (1.0 - alpha)
+                    out += x * alpha
+                return out
     with np.errstate(invalid="ignore", over="ignore"):
         out = np.where(np.isfinite(state), alpha * x + (1.0 - alpha) * state, x)
     return np.where(x_ok, out, state)

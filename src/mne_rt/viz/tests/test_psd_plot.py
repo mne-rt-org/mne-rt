@@ -181,3 +181,91 @@ def test_fmax_is_clipped_to_nyquist(qt_app):
 
     w = PSDPlot(_info(), fmax=500)
     assert w._fmax == SFREQ / 2
+
+
+def test_an_empty_window_has_an_empty_spectrum(qt_app):
+    from mne_rt.viz import PSDPlot
+
+    w = PSDPlot(_info())
+    freqs, psd = w._spectrum(_window()[:, :0], 256)
+    assert freqs.shape == (0,) and psd.shape == (len(w._rows), 0)
+    w.push(_window()[:, :0])  # leaves the state alone
+    assert w._ema is None and w._nper is None
+    w.push(_window(seconds=0.5))
+    ema = w._ema.copy()
+    w.push(_window()[:, :0])
+    np.testing.assert_array_equal(w._ema, ema)
+    w.push(_window())
+    assert w._freqs[-1] == SFREQ / 2
+
+
+@pytest.mark.parametrize("n_times", [63, 128, 201, 256, 384, 512])
+def test_the_spectrum_is_scipys_welch(qt_app, n_times):
+    """Segments of up to a second, half overlapping, averaged, and doubled in
+    the interior bins. A small spectrum keeps double precision."""
+    from scipy.signal import welch
+
+    from mne_rt.viz import PSDPlot
+
+    w = PSDPlot(_info())
+    data = _window(seconds=4.0)[:, :n_times]
+    nper = w._segment(n_times)
+    freqs, psd = w._spectrum(data, nper)
+    f_ref, p_ref = welch(data[:6], SFREQ, nperseg=nper, noverlap=nper // 2, axis=-1)
+    assert psd.dtype == np.float64
+    np.testing.assert_array_equal(freqs, f_ref)
+    np.testing.assert_allclose(psd, p_ref * w._scale2, rtol=1e-12, atol=0)
+
+
+@pytest.mark.parametrize("seconds, offset", [(1.0, 0.0), (1.0, 1e-8), (2.0, 1e-8)])
+def test_welchs_spectrum_at_306_channels_and_4_khz(seconds, offset):
+    """A segment too large for double precision takes one single-precision,
+    threaded rFFT of all channels at once; its dB values match Welch's, also
+    when a DC offset much larger than the signal is removed first."""
+    from scipy.signal import get_window, welch
+
+    from mne_rt.viz.psd_plot import _SINGLE_SAMPLES, _welch_psd
+
+    sfreq, n_ch = 4000.0, 306
+    n_times = int(seconds * sfreq)
+    data = np.random.default_rng(0).standard_normal((n_ch, n_times)) * 1e-12 + offset
+    window = get_window("hann", int(sfreq))
+    scale = 1e30 / (sfreq * np.sum(window**2))  # squared magnetometer scaling
+    scratch: dict = {}
+    psd = _welch_psd(data, int(sfreq), window, scale, scratch)
+    assert n_ch * int(sfreq) > _SINGLE_SAMPLES
+    assert psd.dtype == np.float32 and psd.shape == (n_ch, int(sfreq) // 2 + 1)
+    _, p_ref = welch(data, sfreq, nperseg=int(sfreq), noverlap=int(sfreq) // 2, axis=-1)
+    p_ref *= 1e30
+    loud = p_ref > 1e-6 * p_ref.max()  # within 60 dB of the peak
+    assert np.max(np.abs(10 * np.log10(psd[loud] / p_ref[loud]))) < 0.01
+    assert len(scratch) == 1  # the work array is kept for the next window
+    _welch_psd(data, int(sfreq), window, scale, scratch)
+    assert len(scratch) == 1
+
+
+def test_changing_the_window_length_keeps_one_plan_and_scratch(qt_app):
+    from mne_rt.viz import PSDPlot
+
+    w = PSDPlot(_info())
+    w.push(_window(seconds=1.0))
+    w.push(_window(seconds=0.5))
+    assert list(w._plans) == [w._nper]
+    assert list(w._scratch) == [(len(w._rows), w._nper)]
+
+
+def test_curves_stay_unantialiased_when_another_viewer_turned_it_on(qt_app):
+    import pyqtgraph as pg
+
+    from mne_rt.viz import PSDPlot
+
+    old = pg.getConfigOption("antialias")
+    pg.setConfigOptions(antialias=True)
+    try:
+        w = PSDPlot(_info(), channels=["O1"])
+        w.push(_window())
+        assert all(item.opts["antialias"] is False for item in w._items)
+        assert w._selector.toggle("Fp1")
+        assert all(item.opts["antialias"] is False for item in w._items)
+    finally:
+        pg.setConfigOptions(antialias=old)

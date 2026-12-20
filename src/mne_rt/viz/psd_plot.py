@@ -33,7 +33,8 @@ from qtpy.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from scipy.signal import welch
+from scipy.fft import rfft, rfftfreq
+from scipy.signal import get_window
 
 from mne_rt._logging import logger, set_log_level
 from mne_rt.viz import _panel, _theme
@@ -44,6 +45,11 @@ from mne_rt.viz._smoothing import check_smoothing, ema_step
 
 _MAX_SHOWN = len(_theme.SERIES)
 _DATA_TYPES = ("eeg", "mag", "grad", "seeg", "ecog", "dbs")
+# Channels x samples of a segment from which the FFT runs in single precision:
+# 306 channels at 4 kHz take about half the time, for physiological signals
+# whose displayed dB values differ from scipy.signal.welch's by well under
+# 0.1 dB. Below it double precision matches to roundoff.
+_SINGLE_SAMPLES = 400_000
 # 10-20 name prefixes (letters before the number or z) of each region.
 _REGIONS = {
     "Frontal": ("FP", "AF", "F"),
@@ -79,6 +85,76 @@ def _peak(freqs: np.ndarray, power: np.ndarray) -> Optional[float]:
     denom = a - 2 * b + c
     shift = 0.5 * (a - c) / denom if denom != 0 else 0.0
     return float(freqs[i] + shift * (freqs[1] - freqs[0]))
+
+
+def _welch_psd(x, nper, window, scale, scratch):
+    """Welch's power spectrum of each row of ``x``, as scipy.signal.welch computes it.
+
+    Segments of ``nper`` samples overlapping by half, Hann-windowed (periodic)
+    with each segment's mean removed, averaged, scaled as a density, and
+    doubled in every bin but DC and Nyquist. A threaded rFFT transforms every
+    channel of a segment in one call: scipy's welch spends most of its time
+    copying and detrending segments one by one, 75 ms a window for 306 channels
+    at 4 kHz.
+
+    Parameters
+    ----------
+    x : ndarray, shape (n_channels, n_times)
+        The signals; n_times is at least ``nper``.
+    nper : int
+        Samples per segment.
+    window : ndarray, shape (nper,)
+        The periodic Hann window, float64.
+    scale : float
+        Density and unit scaling: ``1 / (sfreq * sum(window ** 2))`` times the
+        squared channel scaling.
+    scratch : dict
+        Work arrays reused across frames, keyed by shape: allocating and
+        faulting in a few megabytes each frame costs more than the FFT saves.
+
+    Returns
+    -------
+    psd : ndarray, shape (n_channels, nper // 2 + 1)
+        Float64, or float32 when a segment has more than ``_SINGLE_SAMPLES``
+        samples across channels (single precision matches double-precision dB
+        values to display accuracy at physiological signal levels).
+    """
+    n_ch, n_times = x.shape
+    hop = nper - nper // 2
+    n_seg = 1 + (n_times - nper) // hop
+    dtype = np.float64 if n_ch * nper <= _SINGLE_SAMPLES else np.float32
+    win = window.astype(dtype, copy=False)
+    shape = (n_ch, nper)
+    buf = scratch.get(shape)
+    if buf is None or buf.dtype != dtype:
+        buf = scratch[shape] = np.empty(shape, dtype=dtype)
+    total = None if n_seg == 1 else np.zeros((n_ch, nper // 2 + 1), dtype=dtype)
+    for k in range(n_seg):
+        start = k * hop
+        seg = x[:, start : start + nper]
+        if dtype is np.float32:
+            # Detrend before the cast: subtracting the mean after rounding the
+            # segment to float32 would quantize a DC offset into the signal.
+            np.subtract(seg, seg.mean(axis=-1, keepdims=True), out=buf, casting="unsafe")
+        else:
+            np.copyto(buf, seg, casting="unsafe")
+            buf -= buf.mean(axis=-1, keepdims=True)
+        buf *= win
+        power = np.abs(rfft(buf, axis=-1, workers=-1))
+        power *= power
+        if total is None:
+            psd = power
+        else:
+            total += power
+    if total is not None:
+        psd = total
+        psd /= n_seg
+    psd *= scale
+    if nper % 2 == 0:
+        psd[:, 1:-1] *= 2
+    else:
+        psd[:, 1:] *= 2
+    return psd
 
 
 class PSDPlot(QMainWindow):
@@ -195,6 +271,8 @@ class PSDPlot(QMainWindow):
         self._freqs: Optional[np.ndarray] = None  # set by the first spectrum
         self._ema: Optional[np.ndarray] = None  # (channels, freqs), linear power, 0 to Nyquist
         self._base: Optional[np.ndarray] = None
+        self._plans: dict = {}  # segment length -> (window, scale, frequencies)
+        self._scratch: dict = {}  # shape -> float array reused by each window's FFT
 
         self._build_ui()
         self.setWindowTitle("MNE-RT — Power spectrum")
@@ -205,9 +283,20 @@ class PSDPlot(QMainWindow):
     def _spectrum(self, data: np.ndarray, nper: int) -> tuple[np.ndarray, np.ndarray]:
         """Welch spectrum of the drawn channels up to Nyquist, linear power: the
         range drawn is cut at drawing, so changing it needs no new spectra."""
-        x = np.asarray(data, dtype=float)[self._rows]
-        freqs, psd = welch(x, self._sfreq, nperseg=nper, noverlap=nper // 2, axis=-1)
-        return freqs, psd * self._scale2
+        x = np.asarray(data, dtype=float)
+        if len(self._rows) != x.shape[0]:  # leave out channels of another type
+            x = x[self._rows]
+        if x.shape[1] == 0:
+            return np.empty(0, dtype=float), np.empty((x.shape[0], 0), dtype=float)
+        nper = min(int(nper), x.shape[1])
+        plan = self._plans.get(nper)
+        if plan is None:
+            window = get_window("hann", nper)
+            scale = self._scale2 / (self._sfreq * float(np.sum(window**2)))
+            plan = (window, scale, rfftfreq(nper, 1.0 / self._sfreq))
+            self._plans[nper] = plan
+        window, scale, freqs = plan
+        return freqs, _welch_psd(x, nper, window, scale, self._scratch)
 
     def _segment(self, n_times: int) -> int:
         """Welch's segment for windows of ``n_times``: up to one second."""
@@ -216,6 +305,9 @@ class PSDPlot(QMainWindow):
     def _use_segment(self, nper: int) -> None:
         """Spectra from here on use ``nper``-sample segments: the baseline's is
         recomputed at it, so the two keep the same frequencies."""
+        if nper != self._nper:
+            self._scratch.clear()
+            self._plans.clear()
         self._nper, self._ema, self._base = nper, None, None
         if self._base_data is None:
             return
@@ -263,8 +355,10 @@ class PSDPlot(QMainWindow):
             return
         if np.shape(data)[0] != self._n_rows:
             raise ValueError(f"The window has {np.shape(data)[0]} rows; expected {self._n_rows}.")
-        t0 = time.perf_counter()
         n_times = np.shape(data)[1]
+        if n_times == 0:  # no spectrum to draw or smooth, and no segment to set
+            return
+        t0 = time.perf_counter()
         # The segment set before holds as long as the window is long enough
         # for it: a window a sample longer does not recompute the baseline's.
         nper = self._nper
@@ -313,9 +407,17 @@ class PSDPlot(QMainWindow):
         px = _theme.pixel_ratio(self)
         for label, color, _ in self._curves():
             width = 2.5 if label == "Average" else 1.6
-            base = self._plot.plot(pen=pg.mkPen(color, width=1.2 * px, style=Qt.PenStyle.DashLine))
+            # Not antialiased, as RawPlot's traces and the global default: it
+            # costs several ms a frame, and another viewer opened before this
+            # one may have turned it on.
+            base = self._plot.plot(
+                pen=pg.mkPen(color, width=1.2 * px, style=Qt.PenStyle.DashLine),
+                antialias=False,
+            )
             base.setOpacity(0.6)
-            line = self._plot.plot(pen=pg.mkPen(color, width=width * px), name=label)
+            line = self._plot.plot(
+                pen=pg.mkPen(color, width=width * px), name=label, antialias=False
+            )
             self._items += [base, line]
             self._lines.append((base, line))
         self._selector.set_colors(dict(zip(self._shown, _theme.SERIES)))
