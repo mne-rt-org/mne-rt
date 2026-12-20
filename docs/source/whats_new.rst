@@ -106,6 +106,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :class:`~mne_rt.viz.PSDPlot` now finds each peak on the curve it draws: relative mode uses the spectrum
+  relative to the baseline, and leaves the peak blank without a baseline. Windows shorter than 8 samples
+  keep the baseline's frequency grid.
 - ``connect_to_lsl(mock_lsl=True)`` and :meth:`~mne_rt.RTStream.connect_mock_markers` no longer time out at random:
   they look the player's streams up by name alone, and give up an opening that hangs for a new one.
 - :meth:`~mne_rt.RTStream.record_baseline` called right after connecting no longer saves seconds of zeros from the
