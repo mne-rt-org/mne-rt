@@ -755,18 +755,25 @@ all rendering happens on the main Qt thread via an internal 30 Hz timer.
 
       **Several runs** compare in :class:`~mne_rt.viz.RunComparison`: each run
       a row on one time axis and one scale, with its threshold, rewards and
-      conditions, and beside them each run's reward rate in each condition.
-      A double click opens a run in the replay at the cursor.
+      conditions, and beside it the run's block average: the feature over each
+      condition's blocks, aligned to the block's start, with its SD. Beside
+      them each run's reward rate in each condition, and *Over runs* the
+      regulation effect (task minus rest, as Cohen's d) with its slope;
+      transfer runs are hollow and left out of the slope. *Change from
+      baseline* shows each run in its own baseline's SDs, so runs on different
+      days compare. A double click opens a run in the replay at the cursor.
 
       .. image:: _static/viz/RunComparison.png
-         :alt: RunComparison: three runs of alpha power stacked on one time axis, with rest and task blocks, and each run's reward rate overall and in rest and task
+         :alt: RunComparison: four runs as change from baseline, each with its rest and task block averages, and the regulation effect rising over runs with the transfer run hollow
 
       .. code-block:: python
 
          from mne_rt.viz import RunComparison
 
          runs = sorted((nf.subject_dir / "beh").glob("*_run-*_beh.json"))
-         RunComparison(runs).show()
+         win = RunComparison(runs, transfer=["run 4"], reference="baseline")
+         win.show()
+         win.effects()  # each run's task and rest means and Cohen's d
 
       Or ``mne-rt replay <run 1> <run 2> ...``.
 

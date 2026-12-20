@@ -13,6 +13,10 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.RunComparison` shows each run's block averages and its regulation effect (task minus rest, as
+  Cohen's d) over the runs with its slope, marks transfer runs, and can show each run as its change from its baseline.
+- A session saves each feature's mean and SD on the baseline, the reference
+  :class:`~mne_rt.viz.RunComparison` compares runs on different days with.
 - :class:`~mne_rt.viz.RunComparison` (``mne-rt replay run-01_beh.json run-02_beh.json ...``) stacks several saved runs
   on one time axis, with each run's reward rate overall and in each condition.
 - :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF

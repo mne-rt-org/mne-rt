@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import time
 
 import numpy as np
 import pytest
@@ -799,3 +800,102 @@ def test_the_session_file_says_where_the_values_went(tmp_path, array_info, lsl, 
     nf.record_main(duration=2.0, winsize=1.0, modality="sensor_power", viewers=[], outputs=outs)
     saved = json.loads(nf.save()["nf_data"].read_text())["meta"]
     assert saved["feedback_outputs"] == outputs
+
+
+@pytest.mark.parametrize(
+    "baseline, kw, note",
+    [
+        (True, {}, None),
+        (False, {}, "no baseline was recorded"),
+        (True, {"normalize": True}, "z-scores"),
+    ],
+)
+def test_each_feature_on_the_baseline_is_saved_as_the_runs_reference(
+    tmp_path, fast_clock, baseline, kw, note
+):
+    """RunComparison shows a run as its change from this reference."""
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    if baseline:
+        nf.record_baseline(baseline_duration=4.0, winsize=1.0)
+    try:
+        nf.record_main(duration=4.0, winsize=1.0, modality="sensor_power", viewers=[], **kw)
+    finally:
+        saved = nf.save()
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    if note is not None:
+        assert meta["baseline_reference"] is None and note in meta["baseline_reference_note"]
+        return
+    ref = meta["baseline_reference"]["sensor_power"]
+    assert meta["baseline_reference_note"] is None
+    assert 2 <= ref["n_windows"] <= 7 and ref["sd"] > 0
+    # The same noise before and during: the session's values sit around it.
+    values = np.asarray(nf.nf_data["sensor_power"], dtype=float)
+    assert 0.3 < np.nanmean(values) / ref["mean"] < 3
+
+
+def test_the_baseline_reference_is_computed_after_the_session(tmp_path, fast_clock, monkeypatch):
+    """It neither delays the session's first window nor stops a session it cannot read."""
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    nf.record_baseline(baseline_duration=4.0, winsize=1.0)
+    calls = []
+    real = nf._sensor_power
+    monkeypatch.setattr(
+        nf, "_sensor_power", lambda data, **k: (calls.append(1), real(data, **k))[1]
+    )
+
+    def unreadable():
+        raise ValueError("Cz is not in the baseline")
+
+    monkeypatch.setattr(nf, "_filtered_baseline", unreadable)
+    try:
+        nf.record_main(duration=3.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save()
+    assert len(calls) == len(nf.nf_data["sensor_power"])  # the session's windows only
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    assert meta["baseline_reference"] is None
+    assert "Cz is not in the baseline" in meta["baseline_reference_note"]
+
+
+def test_a_slow_feature_gets_a_bounded_reference(tmp_path, monkeypatch):
+    from mne_rt import rt_stream
+
+    nf = _make_rt_stream(tmp_path)
+    nf.raw_baseline = _make_baseline_raw(n_channels=2, duration=40.0)
+    nf.artifact_correction = None
+    nf.window_size_s = 256
+    nf._filtered_baseline = lambda: nf.raw_baseline.get_data()
+    monkeypatch.setattr(rt_stream, "_BASELINE_REF_SECONDS", 0.05)
+
+    def slow(data):
+        time.sleep(0.02)
+        return float(np.var(data)), 0.0
+
+    ref, _ = nf._baseline_reference(["f"], [slow], [{}], 1.0, normalized=False)
+    assert 2 <= ref["f"]["n_windows"] <= 4  # of the 60 it could have used
+
+
+def test_the_baseline_reference_leaves_a_features_state_alone(tmp_path):
+    """individual_peak_power's running estimate is the session's own, untouched."""
+    nf = _make_rt_stream(tmp_path)
+    nf.raw_baseline = _make_baseline_raw(n_channels=2, duration=4.0)
+    nf.artifact_correction = None
+    nf.window_size_s = 256
+    nf._filtered_baseline = lambda: nf.raw_baseline.get_data()
+    cell = [10.0]
+
+    def feature(data, *, _state):
+        _state[0] += 1.0
+        return float(np.var(data)), 0.0
+
+    ref, why = nf._baseline_reference(["f"], [feature], [{"_state": cell}], 1.0, normalized=False)
+    assert why is None and ref["f"]["n_windows"] == 7
+    assert cell == [10.0]
