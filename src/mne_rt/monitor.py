@@ -7,6 +7,7 @@ import ipaddress
 import json
 import math
 import re
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Optional, Union
@@ -35,6 +36,18 @@ def _is_loopback(host: str) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+class _Server(ThreadingHTTPServer):
+    """A port to itself: on Windows, SO_REUSEADDR (which HTTPServer sets) lets a
+    second server bind a port in use, and the two then share its requests."""
+
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows
+        allow_reuse_address = False
+
+        def server_bind(self):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
 
 
 class SessionMonitor:
@@ -100,7 +113,7 @@ class SessionMonitor:
         self._source: Optional[Callable[[], dict]] = None
         self._last: dict = {"status": "waiting"}
         self._good: Optional[dict] = None  # the running session's last state read
-        self._server = ThreadingHTTPServer((host, port), self._handler())
+        self._server = _Server((host, port), self._handler())
         self._server.daemon_threads = True
         self._host = host
         self._thread = threading.Thread(
