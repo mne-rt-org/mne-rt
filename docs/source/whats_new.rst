@@ -103,6 +103,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.record_baseline` called right after connecting no longer saves seconds of zeros from the
+  stream's empty buffer, which lowered everything fitted on the baseline. It and
+  :meth:`~mne_rt.RTStream.record_calibration` keep each sample that arrives after the call once, and say what they missed.
 - :class:`~mne_rt.viz.TopomapPlot`'s maps no longer depend on the data's units: at EEG band powers MNE's interpolation
   stopped early and drew them a few percent off.
 - The operator panel's End button no longer reads "Click again to end" once the session has ended.

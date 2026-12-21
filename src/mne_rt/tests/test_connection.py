@@ -9,6 +9,7 @@ import time
 import numpy as np
 import pytest
 
+from mne_rt._logging import logger
 from mne_rt.tests._helpers import _make_array_data, _make_rt_stream
 
 pytestmark = pytest.mark.usefixtures("fast_clock")
@@ -24,7 +25,7 @@ def test_connect_to_lsl_and_record_baseline(tmp_path, short_mock_fif):
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
         assert nf.raw_baseline is not None
         assert nf.raw_baseline.info["sfreq"] == pytest.approx(256.0)
-        assert nf.raw_baseline.n_times >= int(1.0 * 256.0)
+        assert nf.raw_baseline.n_times == 256
     finally:
         nf.save()  # disconnects the stream / mock player
 
@@ -78,7 +79,7 @@ def test_connect_to_array_and_record_baseline(tmp_path, array_info):
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
         assert nf.raw_baseline is not None
         assert nf.raw_baseline.info["sfreq"] == pytest.approx(256.0)
-        assert nf.raw_baseline.n_times >= int(1.0 * 256.0)
+        assert nf.raw_baseline.n_times == 256
     finally:
         nf.save()  # disconnects the stream
 
@@ -312,3 +313,106 @@ def test_a_mock_session_refuses_a_stream_identifier(tmp_path, kwarg):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     with pytest.raises(ValueError, match="mock_lsl=True"):
         nf.connect_to_lsl(mock_lsl=True, **kwarg)
+
+
+def _ramp_fif(tmp_path, seconds=30.0):
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    ramp = np.arange(int(seconds * 256.0), dtype=float) + 1  # no sample is 0
+    fname = tmp_path / "ramp-raw.fif"
+    mne.io.RawArray(np.tile(ramp * 1e-9, (4, 1)), info, verbose=False).save(fname)
+    return fname, info, ramp
+
+
+@pytest.mark.parametrize("kind", ["array", "lsl"])
+def test_a_baseline_right_after_connecting_holds_each_sample_once(tmp_path, kind):
+    """It used to read the stream before its buffer had filled: seconds of zeros."""
+    fname, info, ramp = _ramp_fif(tmp_path)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    try:
+        if kind == "array":
+            nf.connect_to_array(np.tile(ramp * 1e-9, (4, 1)), info, n_repeat=np.inf)
+        else:
+            nf.connect_to_lsl(mock_lsl=True, fname=str(fname), timeout=15.0)
+        nf.record_baseline(baseline_duration=3.0, winsize=1.0)
+        samples = np.round(nf.raw_baseline.get_data()[0] * 1e9)
+    finally:
+        nf.save()
+    assert samples.size == 3 * 256
+    assert np.all(samples > 0)  # not one sample of the empty buffer
+    # A busy runner may wake too late and skip samples (with a warning), never
+    # repeat one.
+    assert np.all(np.diff(samples) >= 1)
+
+
+def _counted_reads(n_ch, arrivals, clock_back_at=None):
+    """A fake ``_read_new``: a ramp stream that receives ``arrivals[k]`` samples
+    before read ``k`` (0 once they run out), with timestamps that jump back an
+    hour at sample ``clock_back_at``."""
+    state = {"k": 0, "end": 0}
+
+    def read(winsize):
+        k = state["k"]
+        state["k"] += 1
+        n_new = arrivals[k] if k < len(arrivals) else 0
+        state["end"] += n_new
+        idx = np.arange(state["end"] - 256, state["end"]) + 1.0
+        ts = idx / 256.0
+        if clock_back_at is not None:
+            ts = np.where(idx > clock_back_at, ts - 3600.0, ts)
+        data = np.where(idx > 0, idx, 0.0) * 1e-9
+        return np.tile(data, (n_ch, 1)), np.where(idx > 0, ts, 0.0), n_new
+
+    return read
+
+
+@pytest.mark.parametrize(
+    "arrivals, clock_back_at, n_expected, warned",
+    [
+        ([300] + [128] * 20, None, 768, None),  # before the call: not the baseline's
+        ([0] + [128] * 3 + [640] + [128] * 20, None, 768, "1.50 s of the stream were not read"),
+        ([0] + [128] * 2, None, 256, "sent 1.0 s of the 3.0 s baseline"),
+        ([0] + [128] * 20, 400, 768, None),  # the stream's clock went back
+    ],
+    ids=["from-the-call", "read-too-late", "stream-stops", "clock-back"],
+)
+def test_a_baseline_keeps_each_new_sample_once(
+    tmp_path, array_info, monkeypatch, caplog, arrivals, clock_back_at, n_expected, warned
+):
+    from mne_rt import rt_stream
+
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
+    n_ch = len(array_info["ch_names"])
+    monkeypatch.setattr(nf, "_read_new", _counted_reads(n_ch, arrivals, clock_back_at))
+    monkeypatch.setattr(rt_stream, "_BASELINE_GRACE", 0.5)
+    logger.addHandler(caplog.handler)  # the package logger does not propagate
+    try:
+        with caplog.at_level("WARNING", logger="mne_rt"):
+            nf.record_baseline(baseline_duration=3.0, winsize=1.0)
+    finally:
+        logger.removeHandler(caplog.handler)
+        nf.save()
+    samples = np.round(nf.raw_baseline.get_data()[0] * 1e9)
+    assert samples.size == n_expected
+    assert samples[0] == arrivals[0] + 1  # the first sample after the call
+    assert np.all(np.diff(samples) >= 1)  # none twice
+    if warned is None:
+        assert np.all(np.diff(samples) == 1) and "were not read" not in caplog.text
+    else:
+        assert warned in caplog.text
+
+
+def test_a_baseline_from_a_stream_that_sends_nothing_is_refused(tmp_path, array_info, monkeypatch):
+    from mne_rt import rt_stream
+
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
+    monkeypatch.setattr(nf, "_read_new", _counted_reads(len(array_info["ch_names"]), []))
+    monkeypatch.setattr(rt_stream, "_BASELINE_GRACE", 0.5)
+    try:
+        with pytest.raises(RuntimeError, match="sent no samples"):
+            nf.record_baseline(baseline_duration=0.5, winsize=1.0)
+    finally:
+        nf.save()
