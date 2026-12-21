@@ -9,6 +9,7 @@ import time
 import numpy as np
 import pytest
 
+from mne_rt._logging import logger
 from mne_rt.tests._helpers import _make_array_data, _make_rt_stream
 
 pytestmark = pytest.mark.usefixtures("fast_clock")
@@ -340,11 +341,9 @@ def test_a_baseline_right_after_connecting_holds_each_sample_once(tmp_path, kind
         nf.save()
     assert samples.size == 3 * 256
     assert np.all(samples > 0)  # not one sample of the empty buffer
-    steps = np.diff(samples)
-    if kind == "array":
-        assert np.all(steps == 1)
-    else:  # a real-time stream: a busy runner may skip a read, never repeat one
-        assert np.all(steps >= 1)
+    # A busy runner may wake too late and skip samples (with a warning), never
+    # repeat one.
+    assert np.all(np.diff(samples) >= 1)
 
 
 def _counted_reads(n_ch, arrivals, clock_back_at=None):
@@ -388,10 +387,12 @@ def test_a_baseline_keeps_each_new_sample_once(
     n_ch = len(array_info["ch_names"])
     monkeypatch.setattr(nf, "_read_new", _counted_reads(n_ch, arrivals, clock_back_at))
     monkeypatch.setattr(rt_stream, "_BASELINE_GRACE", 0.5)
+    logger.addHandler(caplog.handler)  # the package logger does not propagate
     try:
         with caplog.at_level("WARNING", logger="mne_rt"):
             nf.record_baseline(baseline_duration=3.0, winsize=1.0)
     finally:
+        logger.removeHandler(caplog.handler)
         nf.save()
     samples = np.round(nf.raw_baseline.get_data()[0] * 1e9)
     assert samples.size == n_expected

@@ -2049,7 +2049,8 @@ class RTStream(ModalityMixin):
         _now, _wait = _session_timing(self.stream)
         sfreq = float(self.rec_info["sfreq"])
         n_target = max(1, int(round(baseline_duration * sfreq)))
-        fresh = _FreshSamples(self, winsize)
+        # The whole buffer each read: a late wake-up loses nothing it still holds.
+        fresh = _FreshSamples(self, bufsize if bufsize is not None else winsize)
         chunks: list[np.ndarray] = []
         n_have, last_new = 0, _now()
         while n_have < n_target:
