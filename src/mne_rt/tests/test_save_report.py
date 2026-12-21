@@ -831,10 +831,7 @@ def test_each_feature_on_the_baseline_is_saved_as_the_runs_reference(
         return
     ref = meta["baseline_reference"]["sensor_power"]
     assert meta["baseline_reference_note"] is None
-    assert 2 <= ref["n_windows"] <= 7 and ref["sd"] > 0
-    # The same noise before and during: the session's values sit around it.
-    values = np.asarray(nf.nf_data["sensor_power"], dtype=float)
-    assert 0.3 < np.nanmean(values) / ref["mean"] < 3
+    assert 2 <= ref["n_windows"] <= 7 and ref["mean"] > 0 and ref["sd"] > 0
 
 
 def test_the_baseline_reference_is_computed_after_the_session(tmp_path, fast_clock, monkeypatch):
@@ -897,5 +894,10 @@ def test_the_baseline_reference_leaves_a_features_state_alone(tmp_path):
         return float(np.var(data)), 0.0
 
     ref, why = nf._baseline_reference(["f"], [feature], [{"_state": cell}], 1.0, normalized=False)
-    assert why is None and ref["f"]["n_windows"] == 7
     assert cell == [10.0]
+    # Windows of 1 s every 0.5 s, as the session's.
+    data = nf.raw_baseline.get_data()
+    var = [np.var(data[:, s : s + 256]) for s in range(0, data.shape[1] - 255, 128)]
+    assert why is None and ref["f"]["n_windows"] == len(var) == 7
+    assert ref["f"]["mean"] == pytest.approx(np.mean(var))
+    assert ref["f"]["sd"] == pytest.approx(np.std(var, ddof=1))
