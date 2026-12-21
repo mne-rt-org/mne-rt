@@ -184,7 +184,7 @@ For the experimenter during a session, and for everyone after it.
        <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/RunComparison-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
        <span class="viz-card-body">
          <span class="viz-card-title">RunComparison</span>
-         <span class="viz-card-what">Several runs of a session side by side, with their reward rates.</span>
+         <span class="viz-card-what">Several runs side by side, with their block averages, reward rates and the effect over runs.</span>
          <span class="viz-card-when">Compare runs within and across sessions.</span>
        </span>
      </a>

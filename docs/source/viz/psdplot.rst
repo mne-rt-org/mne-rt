@@ -1,7 +1,7 @@
 .. _viz-psdplot:
 
 PSDPlot
-=======
+========
 
 The power spectrum of each channel, on a scalp map, against the baseline's. Check that the band you train is there.
 

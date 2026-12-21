@@ -1,7 +1,7 @@
 .. _viz-tfrplot:
 
 TFRPlot
-=======
+========
 
 Time-frequency power per condition. Event-related changes in a rhythm, such as ERD and ERS.
 

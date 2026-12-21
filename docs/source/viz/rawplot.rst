@@ -1,7 +1,7 @@
 .. _viz-rawplot:
 
 RawPlot
-=======
+========
 
 The raw traces, scrolling. Check the signal before and during a session: bad channels, artifacts, filters.
 
