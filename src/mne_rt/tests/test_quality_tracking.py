@@ -10,6 +10,7 @@ import logging
 import numpy as np
 import pytest
 
+from mne_rt import SessionMonitor
 from mne_rt.tests._helpers import _CountingProtocol, _make_rt_stream
 
 pytestmark = pytest.mark.usefixtures("fast_clock")
@@ -98,6 +99,7 @@ def test_bad_windows_are_rejected_and_saved_as_missing(tmp_path, array_info):
     # A burst every 4 s: a window that touches one is far outside the baseline.
     data = _eeg(array_info, 16.0, bursts=[(2.0, 2.5), (6.0, 6.5), (10.0, 10.5), (14.0, 14.5)])
     protocol = _CountingProtocol()
+    monitor = SessionMonitor(0)
     try:
         nf.connect_to_array(data, array_info, n_repeat=np.inf)
         _with_baseline(nf, array_info, _eeg(array_info, 30.0, seed=1))
@@ -108,8 +110,14 @@ def test_bad_windows_are_rejected_and_saved_as_missing(tmp_path, array_info):
             viewers=[],
             track={"bad_windows": True},
             save=("tsv",),
+            outputs=[monitor],
         )
         rejected = np.array(nf.window_rejected, bool)
+        # A page's trace: each series one entry per window, so the rewards
+        # shaded under it are the windows' own.
+        recent = monitor.state()["feedback"]["recent"]["sensor_power"]
+        assert len(recent["rewarded"]) == len(recent["values"]) == len(rejected)
+        assert not np.array(recent["rewarded"])[rejected].any()
         values = np.array(nf.nf_data["sensor_power"])
         # Each window whole, from the recording: the kept pieces are its new samples only.
         rec, t0, _ = nf._continuous_raw()
@@ -128,6 +136,8 @@ def test_bad_windows_are_rejected_and_saved_as_missing(tmp_path, array_info):
     except BaseException:
         nf.save()
         raise
+    finally:
+        monitor.close()
     payload = json.loads(saved["nf_data"].read_text())  # valid JSON: no NaN in it
     assert payload["meta"]["bad_window_rate"] == pytest.approx(rejected.mean())
     assert payload["windows"]["rejected"] == rejected.astype(int).tolist()

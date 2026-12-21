@@ -38,7 +38,7 @@ from mne_rt.viz._sensor_selector import SensorSelector, sensor_positions
 
 #: Signal quality per channel, as :meth:`OperatorPanel.update` takes it.
 GOOD, FLAT, NOISY = 0, 1, 2
-_QUALITY_COLORS = {GOOD: "#81c784", FLAT: "#ffb74d", NOISY: "#e57373"}
+_QUALITY_COLORS = {GOOD: _panel.GOOD, FLAT: _panel.FLAT, NOISY: _panel.NOISY}
 _RECENT = 30  # windows the reward rate and the bad channels are taken over
 
 

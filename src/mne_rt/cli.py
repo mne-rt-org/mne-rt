@@ -1735,7 +1735,7 @@ def _cmd_run(args) -> None:
         except (OSError, ValueError) as err:
             _say.error(f"ERROR: --monitor: {err}")
             sys.exit(1)
-        _say.info(f"Session state -> {monitor.url}")
+        _say.info(f"Session page -> {monitor.page_url}  (state: {monitor.url})")
 
     protocol = _build_protocol_from_args(args)
 

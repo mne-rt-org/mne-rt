@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import functools
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -10,6 +13,7 @@ import re
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
 from typing import Callable, Optional, Union
 from urllib.parse import parse_qs, urlsplit
 
@@ -38,6 +42,45 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
+@functools.lru_cache(maxsize=1)
+def _page() -> tuple[bytes, str]:
+    """The browser page, in the viewers' colours, and the Content-Security-Policy
+    that lets its own inline style and script run, and nothing else."""
+    from mne_rt.viz import _panel, _theme
+
+    html = resources.files("mne_rt").joinpath("monitor_page.html").read_text("utf-8")
+    colors = {
+        "BG": _theme.BG, "PANEL": _panel.BG, "BORDER": _panel.BORDER, "TEXT": _panel.TEXT,
+        "DIM": _panel.DIM, "VALUE": _panel.VALUE, "ACCENT": _panel.ACCENT,
+        "GOOD": _panel.GOOD, "FLAT": _panel.FLAT, "NOISY": _panel.NOISY,
+        "HEADING": _theme.LABEL_TEXT,
+    }  # fmt: skip
+    for name, value in colors.items():
+        html = html.replace("{{%s}}" % name, value)
+
+    def digest(tag: str) -> str:
+        body = re.search(rf"<{tag}>(.*?)</{tag}>", html, re.S).group(1)
+        return "'sha256-%s'" % base64.b64encode(hashlib.sha256(body.encode()).digest()).decode()
+
+    csp = (
+        f"default-src 'none'; style-src {digest('style')}; script-src {digest('script')}; "
+        "connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; "
+        "frame-ancestors 'none'"
+    )
+    return html.encode("utf-8"), csp
+
+
+def _network_address() -> str:
+    """This machine's address on its network, the one others reach it by; the
+    loopback when it has none. Choosing a route sends nothing."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.254.254.254", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
 class _Server(ThreadingHTTPServer):
     """A port to itself: on Windows, SO_REUSEADDR (which HTTPServer sets) lets a
     second server bind a port in use, and the two then share its requests."""
@@ -55,11 +98,13 @@ class SessionMonitor:
 
     Pass it to :meth:`~mne_rt.RTStream.record_main` in ``outputs``, as the OSC
     and LSL senders are: while the session runs, ``GET /state`` returns its
-    state as JSON (its clock, each feature's value, threshold and reward rate,
-    the condition, whether the operator paused the feedback, channels flat or
-    noisy, and the operator's marks and notes). Nothing can be changed
-    through it. Between sessions it answers with the last one's final state,
-    so one monitor serves several runs on one address.
+    state as JSON (its clock, each feature's value, threshold and reward rate
+    and its last windows, the condition, whether the operator paused the
+    feedback, channels flat or noisy, and the operator's marks and notes), and
+    ``GET /`` a page that shows it in a browser, updated every second
+    (:attr:`page_url`). Nothing can be changed through either. Between
+    sessions it answers with the last one's final state, so one monitor
+    serves several runs on one address.
 
     It is built on Python's own HTTP server and runs in a thread of its own:
     a request never waits for the session, nor the session for a request.
@@ -73,8 +118,10 @@ class SessionMonitor:
         machine only; ``"0.0.0.0"`` is every network it is on, for an
         operator at another computer, and then a ``token`` is advised.
     token : str | None
-        If given, a request must carry it, as ``?token=...`` or an
-        ``Authorization: Bearer ...`` header.
+        If given, a request for the state must carry it, as ``?token=...`` or
+        an ``Authorization: Bearer ...`` header. The page itself holds nothing
+        of the session; opened with ``?token=...``, it sends the token with
+        each request, and keeps it for a reload of its tab.
     verbose : bool | str | int | None
         Control verbosity of the logging output.
 
@@ -92,7 +139,9 @@ class SessionMonitor:
         with SessionMonitor(8765) as monitor:
             nf.record_main(duration=300, modality="sensor_power", outputs=[monitor])
 
-    and, from the same machine, ``curl http://127.0.0.1:8765/state``.
+    and, from the same machine, open ``http://127.0.0.1:8765/`` in a browser
+    (with a token, ``http://127.0.0.1:8765/?token=...``), or read the state
+    with ``curl http://127.0.0.1:8765/state``.
     """
 
     @verbose
@@ -126,7 +175,7 @@ class SessionMonitor:
                 self.url,
                 "" if self._token else "; anyone who can reach it can read the session (token=)",
             )
-        logger.info("SessionMonitor: the session's state at %s", self.url)
+        logger.info("SessionMonitor: the session at %s (its state at %s)", self.page_url, self.url)
 
     @property
     def port(self) -> int:
@@ -136,8 +185,17 @@ class SessionMonitor:
     @property
     def url(self) -> str:
         """The state's address."""
-        host = "127.0.0.1" if self._host in ("", "0.0.0.0") else self._host
-        return f"http://{host}:{self.port}/state"
+        return f"{self.page_url}state"
+
+    @property
+    def page_url(self) -> str:
+        """The address of the page that shows the state in a browser. Listening on
+        every network (``"0.0.0.0"``), it is this machine's address on its own,
+        for the computer outside the room."""
+        host = _network_address() if self._host in ("", "0.0.0.0") else self._host
+        if ":" in host:  # IPv6
+            host = f"[{host}]"
+        return f"http://{host}:{self.port}/"
 
     def state(self) -> dict:
         """The state served now: the running session's, or the last one's."""
@@ -198,12 +256,18 @@ class SessionMonitor:
                     "SessionMonitor: %s", re.sub(r"token=[^&\s]*", "token=***", format % args)
                 )
 
-            def _send(self, code: int, body: dict) -> None:
-                data = json.dumps(body, allow_nan=False).encode()
+            def _send(self, code: int, body, content_type="application/json", csp=None):
+                data = (
+                    body if isinstance(body, bytes) else json.dumps(body, allow_nan=False).encode()
+                )
                 self.send_response(code)
-                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                if csp is not None:
+                    self.send_header("Content-Security-Policy", csp)
                 self.end_headers()
                 if self.command != "HEAD":
                     self.wfile.write(data)
@@ -230,12 +294,13 @@ class SessionMonitor:
                 url = urlsplit(self.path)
                 if not self._local_host():
                     self._send(403, {"error": "not this machine's address"})
+                elif url.path == "/":  # holds nothing of the session: no token needed
+                    page, csp = _page()
+                    self._send(200, page, "text/html; charset=utf-8", csp)
                 elif not self._allowed(parse_qs(url.query)):
                     self._send(401, {"error": "a token is needed"})
                 elif url.path == "/state":
                     self._send(200, monitor.state())
-                elif url.path == "/":
-                    self._send(200, {"endpoints": {"/state": "the session's state"}})
                 else:
                     self._send(404, {"error": f"no {url.path}"})
 

@@ -18,7 +18,8 @@ Enhancements
 - A session saves each feature's mean and SD on the baseline, the reference
   :class:`~mne_rt.viz.RunComparison` compares runs on different days with.
 - :class:`~mne_rt.SessionMonitor` (``outputs=[SessionMonitor(8765)]``, ``mne-rt run --monitor 8765``) serves a
-  session's state read-only over HTTP, for an operator outside the shielded room; it needs no new dependency.
+  session's state read-only over HTTP, and a page that shows it in a browser, for an operator outside the
+  shielded room; it needs no new dependency.
 - :class:`~mne_rt.viz.RunComparison` (``mne-rt replay run-01_beh.json run-02_beh.json ...``) stacks several saved runs
   on one time axis, with each run's reward rate overall and in each condition.
 - :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF

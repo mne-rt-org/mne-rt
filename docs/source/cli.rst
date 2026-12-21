@@ -493,8 +493,9 @@ Options (inherits all ``baseline`` flags above, plus):
      - LSL stream name (only with ``--lsl-output``)
    * - ``--monitor``
      - —
-     - Serve the session's state read-only at ``http://HOST:PORT/state``
-       (:class:`~mne_rt.SessionMonitor`), for an operator outside the room
+     - Serve the session read-only, as a page at ``http://HOST:PORT/`` and
+       its state at ``/state`` (:class:`~mne_rt.SessionMonitor`), for an
+       operator outside the room
    * - ``--monitor-host``
      - 127.0.0.1
      - With ``--monitor``: the address to listen on; ``0.0.0.0`` for every
