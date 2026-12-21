@@ -205,6 +205,42 @@ def _free_closed_windows() -> None:
     logger.debug("Freed the session's windows in %.0f ms.", (time.perf_counter() - t0) * 1e3)
 
 
+_OPEN_ATTEMPT = 4.0  # s; a mock stream opens in about 1-2 s
+
+
+def _connect_own_stream(make, timeout: float, **connect_kwargs):
+    """Connect to a stream this session's mock player publishes, within ``timeout``.
+
+    liblsl can leave an inlet's opening hanging (about one in five here) while a
+    new inlet opens at once. The player is known to be running, so an attempt
+    that hangs is given up for a fresh one until the time runs out.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        stream = make()
+        left = deadline - time.monotonic()
+        try:
+            stream.connect(timeout=max(0.1, min(left, _OPEN_ATTEMPT)), **connect_kwargs)
+            return stream
+        except (TimeoutError, RuntimeError) as err:
+            # Not found yet (mne-lsl's RuntimeError) is waited for as a hang is.
+            if isinstance(err, RuntimeError) and "0 were found" not in str(err):
+                raise
+            if deadline - time.monotonic() <= 0.5:
+                raise
+            logger.debug("Opening %r failed (%s); trying again.", stream.name, err)
+            # Destroyed before the next opens: while a hung inlet lives, a new one
+            # hangs too. mne-lsl's own destructor, safe to call twice.
+            inlet = getattr(stream, "_inlet", None)
+            if inlet is not None:
+                try:
+                    inlet._del()
+                except Exception:
+                    logger.debug("Destroying a hung inlet failed.", exc_info=True)
+        del stream
+        gc.collect()
+
+
 def _wait_until_visible(name: str, source_id: str, timeout: float) -> None:
     """Wait until a stream can be resolved, at most ``timeout`` seconds.
 
@@ -1481,10 +1517,7 @@ class RTStream(ModalityMixin):
         elif stream_source_id is not None:
             stream = Stream(bufsize=self.bufsize, source_id=stream_source_id)
         elif mock_lsl:
-            # By name too: the player publishes the recording's annotations as
-            # a second stream with the same source_id, and matching the source_id
-            # alone connected to either one at random.
-            stream = Stream(bufsize=self.bufsize, name=mock_name, source_id=self.source_id)
+            stream = None  # connected below, by _connect_own_stream
         else:
             # A live device with no identifier given: the one signal stream on
             # the network. Matching self.source_id here, as before, could only
@@ -1492,11 +1525,22 @@ class RTStream(ModalityMixin):
             stream = Stream(bufsize=self.bufsize, **_find_signal_stream(timeout))
 
         try:
-            stream.connect(
-                acquisition_delay=acquisition_delay,
-                processing_flags=processing_flags,
-                timeout=timeout,
-            )
+            if mock_lsl:
+                # By its name alone, which is its own. With the source_id as well,
+                # mne-lsl splits the timeout between two lookups, and the second
+                # finds the player's annotations stream (same source_id) and drops it.
+                stream = _connect_own_stream(
+                    lambda: Stream(bufsize=self.bufsize, name=mock_name),
+                    timeout,
+                    acquisition_delay=acquisition_delay,
+                    processing_flags=processing_flags,
+                )
+            else:
+                stream.connect(
+                    acquisition_delay=acquisition_delay,
+                    processing_flags=processing_flags,
+                    timeout=timeout,
+                )
         except BaseException:
             if mock_lsl:  # the player this call started: not left publishing
                 self._stop_mock_player()
@@ -1855,10 +1899,11 @@ class RTStream(ModalityMixin):
                 f"`bufsize` is a number of markers and must be a positive integer; got {bufsize!r}."
             )
         self._teardown_marker_stream()
-        stream = Stream(
-            bufsize=int(bufsize), name=f"{self._mock_name}-annotations", source_id=self.source_id
+        stream = _connect_own_stream(
+            lambda: Stream(bufsize=int(bufsize), name=f"{self._mock_name}-annotations"),
+            timeout,
+            processing_flags="all",
         )
-        stream.connect(processing_flags="all", timeout=timeout)
         self._attach_marker_stream(stream, marker_id=None, ch_name=None, one_hot=True)
 
     @verbose

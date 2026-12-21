@@ -104,6 +104,8 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- ``connect_to_lsl(mock_lsl=True)`` and :meth:`~mne_rt.RTStream.connect_mock_markers` no longer time out at random:
+  they look the player's streams up by name alone, and give up an opening that hangs for a new one.
 - :meth:`~mne_rt.RTStream.record_baseline` called right after connecting no longer saves seconds of zeros from the
   stream's empty buffer, which lowered everything fitted on the baseline. It and
   :meth:`~mne_rt.RTStream.record_calibration` keep each sample that arrives after the call once, and say what they missed.
