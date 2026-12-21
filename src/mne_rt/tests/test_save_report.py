@@ -546,8 +546,8 @@ def test_the_saved_raw_is_the_recording_once_not_the_overlapping_windows(tmp_pat
     import mne
 
     info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
-    ramp = np.arange(int(30 * 256.0), dtype=float)
-    data = np.tile(ramp * 1e-9, (4, 1))  # each sample's index, on every channel
+    ramp = np.arange(1, int(30 * 256.0) + 1, dtype=float)
+    data = np.tile(ramp * 1e-9, (4, 1))  # each sample's index from 1, on every channel
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(data, info, n_repeat=np.inf)
     try:
@@ -563,7 +563,8 @@ def test_the_saved_raw_is_the_recording_once_not_the_overlapping_windows(tmp_pat
     # One sample after the other, but where the session did not read (marked).
     steps = np.diff(samples)[~(skipped[1:] | skipped[:-1])]
     assert np.all(steps == 1)
-    assert samples[0] == 0  # the stream's first sample, not the unfilled buffer
+    # The stream's samples, none of the unfilled buffer's zeros.
+    assert np.all(samples[~skipped] >= 1)
     # From its first sample to the last window's end, on the stream's clock.
     meta = json.loads(saved["nf_data"].read_text())["meta"]
     last_end = nf.window_onsets[-1] + 1.0 - 1 / 256.0
@@ -584,12 +585,18 @@ def test_samples_the_session_did_not_read_are_marked_in_the_saved_raw(tmp_path):
     def _slow_once(*a, **k):
         calls[0] += 1
         if calls[0] == 3:
-            time.sleep(0.3)  # 3 s of session time at 10x: longer than a window
+            # Held until the stream has run 3 s past it, longer than a window:
+            # a sleep can pass with the stream starved of time too.
+            t = nf.stream._last_sample_timestamp
+            deadline = time.monotonic() + 10.0
+            while nf.stream._last_sample_timestamp < t + 3.0 and time.monotonic() < deadline:
+                time.sleep(0.005)
         return original(*a, **k)
 
     nf._sensor_power = _slow_once
     try:
-        nf.record_main(duration=6.0, winsize=1.0, modality="sensor_power", viewers=[])
+        # Long enough that windows follow the gap however late it comes.
+        nf.record_main(duration=20.0, winsize=1.0, modality="sensor_power", viewers=[])
     finally:
         saved = nf.save(raw_data=True)
     raw = mne.io.read_raw_fif(saved["raw"], verbose=False)

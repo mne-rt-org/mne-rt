@@ -416,3 +416,63 @@ def test_a_baseline_from_a_stream_that_sends_nothing_is_refused(tmp_path, array_
             nf.record_baseline(baseline_duration=0.5, winsize=1.0)
     finally:
         nf.save()
+
+
+@pytest.mark.parametrize(
+    "error, n_hung, opens",
+    [
+        (TimeoutError, 2, True),
+        (TimeoutError, 99, False),
+        # Not found yet, which mne-lsl raises as a RuntimeError: waited for too.
+        (RuntimeError("... 0 were found: []."), 2, True),
+    ],
+)
+def test_a_hung_open_of_the_mocks_own_stream_is_given_up_for_a_new_one(
+    monkeypatch, error, n_hung, opens
+):
+    from mne_rt import rt_stream
+
+    monkeypatch.setattr(rt_stream, "_OPEN_ATTEMPT", 0.2)
+    made = []
+
+    destroyed = []
+
+    class _Inlet:
+        def _del(self):
+            destroyed.append(self)
+
+    class _Stream:
+        name = "mock"
+
+        def __init__(self):
+            made.append(self)
+            self._inlet = _Inlet()
+
+        def connect(self, timeout, **kwargs):
+            if len(made) <= n_hung:
+                time.sleep(timeout)
+                raise error
+
+    if opens:
+        assert rt_stream._connect_own_stream(_Stream, 5.0) is made[-1]
+        assert len(made) == 3
+        # Each hung one destroyed before the next was made.
+        assert destroyed == [m._inlet for m in made[:2]]
+    else:  # never opens: given up with too little time left for an attempt, not before
+        t0 = time.monotonic()
+        with pytest.raises(TimeoutError):
+            rt_stream._connect_own_stream(_Stream, 2.0)
+        assert time.monotonic() - t0 >= 1.5 and len(made) <= 8
+
+
+def test_an_error_other_than_not_found_is_not_retried():
+    from mne_rt import rt_stream
+
+    class _Stream:
+        name = "mock"
+
+        def connect(self, timeout, **kwargs):
+            raise RuntimeError("The Stream class is designed for numerical types.")
+
+    with pytest.raises(RuntimeError, match="numerical"):
+        rt_stream._connect_own_stream(_Stream, 5.0)
