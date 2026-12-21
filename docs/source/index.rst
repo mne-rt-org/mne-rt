@@ -51,7 +51,7 @@
         <video class="home-card-media" src="_static/home/viewers.mp4" autoplay muted loop playsinline aria-hidden="true"></video>
         <span class="home-card-body">
           <span class="home-card-title">Live viewers</span>
-          <span class="home-card-text">Eleven windows, from raw traces and evoked responses to time-frequency maps, connectivity and the 3-D brain.</span>
+          <span class="home-card-text">Sixteen windows, from raw traces and evoked responses to the 3-D brain, the operator panel and session replay.</span>
         </span>
         <span class="home-card-hint"><strong>Live viewers</strong>Watch the signal, the feedback and the brain as they happen.</span>
       </a>
