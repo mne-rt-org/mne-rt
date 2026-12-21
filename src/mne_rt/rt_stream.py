@@ -132,6 +132,8 @@ def _edge_snapshot(value: EdgeValues, t: float) -> dict:
 # How long record_main waits, past the end of a run, for the acquisition thread
 # to stop before it saves the session without it.
 _ACQ_STOP_TIMEOUT = 10.0
+# How long a baseline waits for a stream that has stopped sending samples.
+_BASELINE_GRACE = 10.0
 
 # How many times faster than real time the in-memory streams, and sessions on
 # them, run. Always 1 in use; the test suite raises it (the `fast_clock` fixture).
@@ -986,6 +988,27 @@ class MarkerArrayStream:
             ts = self._timestamps[self._bufsize - n :].copy()
             self._n_new_samples = 0
         return data, ts
+
+
+class _FreshSamples:
+    """A stream's samples once each, as they arrive, from the first read on.
+
+    By the stream's own count of new samples, not by timestamp: jitter in the
+    timestamps, a clock that goes back, and the zeros of a buffer not yet
+    filled change nothing. Each read takes the window's last ``n_new``
+    samples; what arrived beyond the window was missed, and is counted.
+    """
+
+    def __init__(self, nf, winsize: float) -> None:
+        self._nf, self._winsize = nf, winsize
+        self.missed = 0
+        nf._read_new(winsize)  # what is there already came before the call
+
+    def read(self) -> tuple[np.ndarray, np.ndarray]:
+        data, ts, n_new = self._nf._read_new(self._winsize)
+        k = min(int(n_new), data.shape[1])
+        self.missed += int(n_new) - k
+        return data[:, data.shape[1] - k :], np.asarray(ts)[len(ts) - k :]
 
 
 class RTStream(ModalityMixin):
@@ -1990,9 +2013,15 @@ class RTStream(ModalityMixin):
         ------
         ValueError
             If ``winsize`` is larger than the stream's buffer.
+        RuntimeError
+            If the stream sends no samples at all.
 
         Notes
         -----
+        The baseline is the stream's samples as they arrive after the call,
+        each once: called right after connecting, it waits for them rather
+        than reading the empty buffer.
+
         Output files written under ``<subjects_dir>/sub-<ID>/ses-<session>/``:
 
         * ``eeg/sub-<ID>_ses-<session>_task-baseline_eeg.fif``
@@ -2018,13 +2047,40 @@ class RTStream(ModalityMixin):
         logger.info("Recording baseline (%.0f s) …", baseline_duration)
 
         _now, _wait = _session_timing(self.stream)
-        t_start = _now()
+        sfreq = float(self.rec_info["sfreq"])
+        n_target = max(1, int(round(baseline_duration * sfreq)))
+        fresh = _FreshSamples(self, winsize)
         chunks: list[np.ndarray] = []
-        while _now() < t_start + baseline_duration:
-            chunks.append(self._read_window(winsize)[0])
-            _wait(winsize)
+        n_have, last_new = 0, _now()
+        while n_have < n_target:
+            data, _ = fresh.read()
+            if data.shape[1]:
+                chunks.append(data)
+                n_have += data.shape[1]
+                last_new = _now()
+            elif _now() - last_new > _BASELINE_GRACE:
+                break  # the stream has stopped
+            _wait(winsize / 2)  # half a window: a late read still overlaps the last
 
-        data = np.concatenate(chunks, axis=1)
+        if not n_have:
+            raise RuntimeError(
+                f"The stream sent no samples in {_BASELINE_GRACE:g} s, so there is no "
+                "baseline. Check that it is streaming."
+            )
+        if n_have < n_target:
+            logger.warning(
+                "The stream sent %.1f s of the %.1f s baseline, then stopped; the "
+                "baseline is shorter.",
+                n_have / sfreq,
+                baseline_duration,
+            )
+        if fresh.missed:
+            logger.warning(
+                "%.2f s of the stream were not read while recording the baseline (the "
+                "computer was busy); the baseline joins the samples on either side.",
+                fresh.missed / sfreq,
+            )
+        data = np.concatenate(chunks, axis=1)[:, :n_target]
         # use_picks=False: the chunks hold every good channel, whatever the
         # `picks` of an earlier record_main.
         raw_baseline = RawArray(data, self._acquired_info(use_picks=False))
@@ -2154,22 +2210,22 @@ class RTStream(ModalityMixin):
         _now, _wait = _session_timing(self.stream)
         t_start = _now()
         chunks, stamps, markers = [], [], []
-        last = None
+        # Twice the wait, so a late wake-up leaves no gap.
+        fresh = _FreshSamples(self, min(2 * chunk, bufsize))
         while _now() < t_start + duration:
-            # Twice the wait, so a late wake-up leaves no gap.
-            data, ts = self._read_window(min(2 * chunk, bufsize))
-            if last is None and ts.size:
-                # The buffer holds data from before the call; keep what came after,
-                # measured on the stream's own clock.
-                last = float(ts[-1]) - (_now() - t_start)
-            new = ts > (last or 0.0)
-            if new.any():
-                chunks.append(data[:, new])
-                stamps.append(ts[new])
-                last = float(ts[new][-1])
+            data, ts = fresh.read()
+            if data.shape[1]:
+                chunks.append(data)
+                stamps.append(ts)
             markers += reader.poll()
             _wait(chunk)
         markers += reader.poll()
+        if fresh.missed:
+            logger.warning(
+                "%.2f s of the stream were not read during calibration (the computer "
+                "was busy); the recording joins the samples on either side.",
+                fresh.missed / sfreq,
+            )
         if not chunks:
             raise RuntimeError(
                 f"The stream delivered no data in {duration} s of calibration; check that "
@@ -4899,6 +4955,12 @@ class RTStream(ModalityMixin):
         :func:`_si_scale`).
         """
         return self._get_data_si(winsize, exclude=() if all_channels else "bads")
+
+    def _read_new(self, winsize: float) -> tuple[np.ndarray, np.ndarray, int]:
+        """:meth:`_read_window`, and how many samples arrived since the last read."""
+        before = getattr(self, "_samples_arrived", 0)
+        data, ts = self._read_window(winsize)
+        return data, ts, getattr(self, "_samples_arrived", 0) - before
 
     def _get_data_si(
         self,
