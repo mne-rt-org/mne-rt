@@ -52,6 +52,22 @@ Several runs side by side, with their block averages, reward rates and the effec
            <span class="viz-fi-icon">✓</span>
            <span class="viz-fi-text"><strong>Double click</strong> a run to open it in SessionReplay at the cursor</span>
          </div>
+         <div class="viz-feature-item">
+           <span class="viz-fi-icon">✓</span>
+           <span class="viz-fi-text"><strong>Overlay</strong> every run on one plot, later runs brighter, with each run's block average of the task</span>
+         </div>
+         <div class="viz-feature-item">
+           <span class="viz-fi-icon">✓</span>
+           <span class="viz-fi-text"><strong>Align</strong> each run on its first block of a condition, so the blocks line up</span>
+         </div>
+         <div class="viz-feature-item">
+           <span class="viz-fi-icon">✓</span>
+           <span class="viz-fi-text"><strong>A whole subject</strong> every session's runs, in order, from the subject's folder</span>
+         </div>
+         <div class="viz-feature-item">
+           <span class="viz-fi-icon">✓</span>
+           <span class="viz-fi-text"><strong>Export</strong> the figure (PNG) and its table (CSV) for a report or a spreadsheet</span>
+         </div>
        </div>
        <div class="viz-media-wrap">
          <video autoplay muted loop playsinline>
@@ -70,7 +86,13 @@ Several runs side by side, with their block averages, reward rates and the effec
    win.show()
    win.effects()  # each run's task and rest means and Cohen's d
 
-Or ``mne-rt replay <run 1> <run 2> ...``, with ``--task``, ``--rest``,
-``--transfer`` and ``--reference``.
+   # Every run of a subject, overlaid, each from its first "up" block
+   win = RunComparison.from_subject(nf.subject_dir.parent, layout="overlay", align="up")
+   win.save_figure("runs.png")
+   win.save_table("runs.csv")  # each run's reward rates, means and Cohen's d
+
+Or ``mne-rt replay <run 1> <run 2> ...`` (or ``mne-rt replay <subject folder>``),
+with ``--task``, ``--rest``, ``--transfer``, ``--reference``, ``--layout`` and
+``--align``.
 
 See :class:`mne_rt.viz.RunComparison` for the full API reference.

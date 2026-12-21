@@ -485,16 +485,17 @@ def _add_replay_parser(sub):
         description=textwrap.dedent("""\
             Scrub or play through a session saved by 'mne-rt run': its features,
             rewards, markers and operator events, and its raw signal when saved
-            (--save raw). Given several, compare them: the runs stacked on one
-            time axis, each with its block averages, and the reward rate and
-            regulation effect (task minus rest) over the runs.
+            (--save raw). Given several, or a subject's folder, compare them: the
+            runs stacked on one time axis (or overlaid), each with its block
+            averages, and the reward rate and regulation effect (task minus
+            rest) over the runs.
         """),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument(
         "session",
         nargs="+",
-        help="The session's beh/<stem>_beh.json; several to compare runs.",
+        help="The session's beh/<stem>_beh.json; several, or a subject's folder, to compare runs.",
     )
     p.add_argument(
         "--raw",
@@ -554,6 +555,24 @@ def _add_replay_parser(sub):
         choices=["recorded", "baseline"],
         default="recorded",
         help="With several runs: values as recorded, or as the change from each run's baseline.",
+    )
+    p.add_argument(
+        "--layout",
+        choices=["stacked", "overlay"],
+        default="stacked",
+        help="With several runs: a row per run, or every run on one plot.",
+    )
+    p.add_argument(
+        "--align",
+        default=None,
+        metavar="CONDITION",
+        help="With several runs: count each run's time from its first block of this condition.",
+    )
+    p.add_argument(
+        "--bids-task",
+        default=None,
+        metavar="TASK",
+        help="With a subject's folder: the BIDS task whose runs to compare.",
     )
     return p
 
@@ -1549,32 +1568,54 @@ def _cmd_replay(args) -> None:
     from mne_rt.viz import SessionReplay
 
     app = QApplication.instance() or QApplication(sys.argv)
-    if len(args.session) > 1:
+    folder = len(args.session) == 1 and Path(args.session[0]).is_dir()
+    if len(args.session) > 1 or folder:
         from mne_rt.viz import RunComparison
 
         if args.export or args.raw or args.baseline:
             raise SystemExit("mne-rt replay: --export, --raw and --baseline take one session.")
-        # A transfer run named by its file is its position.
-        files = [str(Path(f).resolve()) for f in args.session]
+        if args.bids_task and not folder:
+            raise SystemExit("mne-rt replay: --bids-task picks a subject's runs; give its folder.")
+        # A transfer run named by its file is its position (from_subject's own,
+        # for a folder).
+        files = [] if folder else [str(Path(f).resolve()) for f in args.session]
         transfer = [
             files.index(str(Path(t).resolve())) if str(Path(t).resolve()) in files else t
             for t in args.transfer or []
         ]
+        kwargs = dict(
+            task=args.task,
+            rest=args.rest,
+            transfer=transfer or None,
+            reference=args.reference,
+            layout=args.layout,
+            align=args.align,
+        )
         try:
-            win = RunComparison(
-                args.session,
-                task=args.task,
-                rest=args.rest,
-                transfer=transfer or None,
-                reference=args.reference,
-            )
+            if folder:
+                win = RunComparison.from_subject(
+                    args.session[0], bids_task=args.bids_task, **kwargs
+                )
+            else:
+                win = RunComparison(args.session, **kwargs)
         except (OSError, ValueError) as err:
             raise SystemExit(f"mne-rt replay: {err}") from None
         win.show()
         app.exec()
         return
-    if args.task or args.rest or args.transfer or args.reference != "recorded":
-        raise SystemExit("mne-rt replay: --task, --rest, --transfer and --reference compare runs.")
+    if (
+        args.task
+        or args.rest
+        or args.transfer
+        or args.reference != "recorded"
+        or args.layout != "stacked"
+        or args.align
+        or args.bids_task
+    ):
+        raise SystemExit(
+            "mne-rt replay: --task, --rest, --transfer, --reference, --layout, --align and "
+            "--bids-task compare runs."
+        )
     win = SessionReplay(args.session[0], raw=args.raw, baseline=args.baseline, speed=args.speed)
     win.show()
     if args.export:

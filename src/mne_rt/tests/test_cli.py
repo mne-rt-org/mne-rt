@@ -660,7 +660,7 @@ def test_run_refuses_a_monitor_port_in_use(capsys, monkeypatch, tmp_path):
     assert "--monitor" in capsys.readouterr().err
 
 
-def test_replay_of_several_sessions_compares_them(parser, monkeypatch):
+def test_replay_of_several_sessions_compares_them(parser, monkeypatch, tmp_path):
     pytest.importorskip("qtpy")
     from qtpy.QtWidgets import QApplication
 
@@ -670,7 +670,12 @@ def test_replay_of_several_sessions_compares_them(parser, monkeypatch):
 
     class _Runs:
         def __init__(self, fnames, **kw):
+            made.clear()
             made.update(fnames=fnames, **kw)
+
+        @classmethod
+        def from_subject(cls, path, **kw):
+            return cls(("subject", path), **kw)
 
         def show(self):
             pass
@@ -684,6 +689,8 @@ def test_replay_of_several_sessions_compares_them(parser, monkeypatch):
         "rest": None,
         "transfer": None,
         "reference": "recorded",
+        "layout": "stacked",
+        "align": None,
     }
     files = ["run-01_beh.json", "run-02_beh.json", "run-03_beh.json"]
     extra = ["--task", "up", "--rest", "rest", "--reference", "baseline"]
@@ -694,3 +701,12 @@ def test_replay_of_several_sessions_compares_them(parser, monkeypatch):
         cli._cmd_replay(parser.parse_args(["replay", "a.json", "b.json", "--export", "c.mp4"]))
     with pytest.raises(SystemExit, match="compare runs"):
         cli._cmd_replay(parser.parse_args(["replay", "a.json", "--task", "up"]))
+    with pytest.raises(SystemExit, match="compare runs"):
+        cli._cmd_replay(parser.parse_args(["replay", "a.json", "--layout", "overlay"]))
+    with pytest.raises(SystemExit, match="give its folder"):
+        cli._cmd_replay(parser.parse_args(["replay", "a.json", "b.json", "--bids-task", "nf"]))
+    # A subject's folder: every run of it, overlaid and aligned as asked.
+    args = ["replay", str(tmp_path), "--bids-task", "nf", "--layout", "overlay", "--align", "up"]
+    cli._cmd_replay(parser.parse_args(args))
+    assert made["fnames"] == ("subject", str(tmp_path)) and made["bids_task"] == "nf"
+    assert (made["layout"], made["align"]) == ("overlay", "up")

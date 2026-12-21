@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 from pathlib import Path
@@ -13,6 +14,7 @@ import pyqtgraph as pg
 from qtpy.QtCore import Qt
 from qtpy.QtWidgets import (
     QComboBox,
+    QFileDialog,
     QHBoxLayout,
     QMainWindow,
     QPushButton,
@@ -41,6 +43,8 @@ _ALL = "all windows"
 _REFERENCES = {"recorded": "As recorded", "baseline": "Change from baseline (SD)"}
 _METRICS = {"effect": "Regulation effect (d)", "reward": "Reward rate (%)", "task": "Task mean"}
 _BLOCK_PX = 260  # the block-average column's width
+_LAYOUTS = {"stacked": "Stacked", "overlay": "Overlay"}
+_TABLE_SEP = {".csv": ",", ".tsv": "\t"}
 
 
 def _run_label(path: Optional[Path], k: int) -> str:
@@ -130,8 +134,14 @@ class RunComparison(QMainWindow):
     judged windows and in each condition, and the regulation effect (task
     minus rest, as Cohen's d) over the runs, with its slope.
 
+    The runs can also be drawn over one another on one plot (``layout``),
+    each in its own shade, later runs brighter; the block average beside it
+    is then the task condition's, one curve per run. Each run's time can
+    start at its first block of a condition (``align``) instead of its start.
+
     A click moves the cursor, the wheel zooms in time, and a double click on
-    a run opens it in :class:`~mne_rt.viz.SessionReplay` at the cursor.
+    a run opens it in :class:`~mne_rt.viz.SessionReplay` at the cursor (in
+    the overlay, the run whose value is nearest the click).
 
     Parameters
     ----------
@@ -154,12 +164,20 @@ class RunComparison(QMainWindow):
         the baseline's SDs, so runs on different days compare. The baseline's
         values are saved by sessions from MNE-RT 1.4 without z-scoring or
         artifact correction.
+    layout : ``"stacked"`` | ``"overlay"``
+        A row per run, or every run on one plot (without the thresholds,
+        rewards and conditions, which the stacked rows show).
+    align : str | None
+        A condition: each run's time is then counted from the start of its
+        first block of it, so the runs' blocks line up. ``None`` counts from
+        each run's start. A run without the condition keeps its start.
     verbose : bool | str | int | None
         Control verbosity of the logging output.
 
     See Also
     --------
     mne_rt.viz.SessionReplay : One session, with its raw signal and notes.
+    RunComparison.from_subject : Every run a subject has saved.
 
     Notes
     -----
@@ -176,6 +194,8 @@ class RunComparison(QMainWindow):
         rest: Optional[str] = None,
         transfer=None,
         reference: str = "recorded",
+        layout: str = "stacked",
+        align: Optional[str] = None,
         verbose=None,
     ) -> None:
         set_log_level(verbose)
@@ -246,6 +266,19 @@ class RunComparison(QMainWindow):
         if reference not in _REFERENCES:
             raise ValueError(f"reference must be one of {list(_REFERENCES)}, got {reference!r}.")
         self._reference = reference
+        if layout not in _LAYOUTS:
+            raise ValueError(f"layout must be one of {list(_LAYOUTS)}, got {layout!r}.")
+        self._layout = layout
+        if align is not None and align not in conds:
+            raise ValueError(f"No run has the condition {align!r} to align on; they have {conds}.")
+        self._align = align
+        # Later runs brighter: their order is what the shades tell.
+        base = np.array(pg.mkColor(_theme.FG).getRgb()[:3], dtype=float)
+        bg = np.array(pg.mkColor(_theme.BG).getRgb()[:3], dtype=float)
+        self._run_colors = [
+            pg.mkColor(*(bg + f * (base - bg)).astype(int))
+            for f in np.linspace(0.35, 1.0, len(runs))
+        ]
         self._metric = "effect"
         self._t_min = min(r._t_min for r in runs)
         self._t_max = max(r._t_max for r in runs)
@@ -255,6 +288,106 @@ class RunComparison(QMainWindow):
         self.setWindowTitle(f"MNE-RT — Runs compared ({len(runs)})")
         fit_to_screen(self, 1400, 860)
         self._draw()
+
+    @classmethod
+    def from_subject(cls, path, *, bids_task: Optional[str] = None, **kwargs) -> RunComparison:
+        """Every run a subject has saved, in the order they were recorded.
+
+        Parameters
+        ----------
+        path : path-like
+            The subject's folder (``sub-01``), or one of its sessions'. The
+            runs are the sessions :meth:`~mne_rt.RTStream.record_main` saved
+            under it (``beh/<stem>_beh.json``); ``derivatives`` and
+            ``sourcedata`` are not looked in.
+        bids_task : str | None
+            The BIDS task whose runs to compare; ``None`` when they have one.
+            (``task`` in ``kwargs`` is the condition, as in
+            :class:`RunComparison`.)
+        **kwargs
+            Passed to :class:`RunComparison`. A transfer run can also be
+            given by its file.
+
+        Returns
+        -------
+        comparison : RunComparison
+            The runs in the order of their saved start times (for files saved
+            without one, by session, then run, numbers in numerical order),
+            each labelled ``run 2``, or ``ses-01 run 2`` when there are
+            several sessions.
+        """
+        path = Path(path)
+        if not path.is_dir():
+            raise ValueError(f"{path} is not a folder.")
+        found = []
+        for f in sorted(path.rglob("*_beh.json")):
+            if {"derivatives", "sourcedata"} & set(f.relative_to(path).parts):
+                continue
+            try:
+                payload = json.loads(f.read_text())
+            except (OSError, ValueError):
+                payload = None
+            # A BIDS export's column sidecar shares the name: not a session.
+            if not isinstance(payload, dict) or not {"meta", "data"} <= set(payload):
+                logger.debug("%s is not a saved session; left out.", f)
+                continue
+            found.append((f, payload["meta"].get("start_time")))
+
+        def entity(f: Path, key: str) -> Optional[str]:
+            m = re.search(rf"(?:^|_){key}-([^_]+)", f.name)
+            return m.group(1) if m else None
+
+        subjects = sorted({s for f, _ in found if (s := entity(f, "sub")) is not None})
+        if len(subjects) > 1:
+            raise ValueError(
+                f"{path} has runs of several subjects, {subjects}: give one subject's folder."
+            )
+        tasks = sorted({t for f, _ in found if (t := entity(f, "task")) is not None})
+        if bids_task is not None:
+            found = [(f, t) for f, t in found if entity(f, "task") == bids_task]
+        elif len(tasks) > 1:
+            raise ValueError(
+                f"{path} has runs of several tasks, {tasks}: pick one with bids_task=."
+            )
+        if len(found) < 2:
+            raise ValueError(
+                f"RunComparison needs at least two runs; found {len(found)} under {path}"
+                + (f" for task {bids_task!r}." if bids_task is not None else ".")
+            )
+
+        def natural(text: Optional[str]):
+            return [
+                (0, int(x), "") if x.isdigit() else (1, 0, x)
+                for x in re.split(r"(\d+)", text or "")
+            ]
+
+        def by_name(item):
+            f = item[0]
+            return (natural(entity(f, "ses")), natural(entity(f, "run")), f.name)
+
+        if all(t for _, t in found):
+            found.sort(key=lambda item: (item[1], by_name(item)))
+        else:
+            found.sort(key=by_name)
+        files = [f for f, _ in found]
+        if "labels" not in kwargs:
+            sessions = {entity(f, "ses") for f in files}
+            labels = []
+            for k, f in enumerate(files):
+                ses, run = entity(f, "ses"), _run_label(f, k)
+                labels.append(f"ses-{ses} {run}" if ses and len(sessions) > 1 else run)
+            if len(set(labels)) == len(labels):
+                kwargs["labels"] = labels
+        transfer = kwargs.get("transfer")
+        if transfer is not None:
+            given = [transfer] if isinstance(transfer, (str, int, Path)) else list(transfer)
+            where = {f.resolve(): k for k, f in enumerate(files)}
+            # A file is its position; a label stays a label.
+            kwargs["transfer"] = [
+                where.get(Path(t).resolve(), str(t)) if isinstance(t, (str, Path)) else t
+                for t in given
+            ]
+        return cls(files, **kwargs)
 
     # What is compared
 
@@ -300,7 +433,10 @@ class RunComparison(QMainWindow):
             box.blockSignals(True)
             box.setCurrentIndex(self._box_conds.index(c))
             box.blockSignals(False)
-        self._draw_effect()
+        if self._layout == "overlay":  # its block average is the task's
+            self._draw()
+        else:
+            self._draw_effect()
 
     @property
     def transfer(self) -> list[str]:
@@ -322,23 +458,73 @@ class RunComparison(QMainWindow):
         self._ref_box.blockSignals(False)
         self._draw()
 
+    @property
+    def layout(self) -> str:
+        """``"stacked"`` (a row per run) or ``"overlay"`` (the runs on one plot)."""
+        return self._layout
+
+    def set_layout(self, layout: str) -> None:
+        """Draw a row per run (``"stacked"``) or every run on one plot (``"overlay"``)."""
+        if layout not in _LAYOUTS:
+            raise ValueError(f"layout must be one of {list(_LAYOUTS)}, got {layout!r}.")
+        self._layout = layout
+        self._layout_box.blockSignals(True)
+        self._layout_box.setCurrentIndex(list(_LAYOUTS).index(layout))
+        self._layout_box.blockSignals(False)
+        self._draw()
+
+    @property
+    def align(self) -> Optional[str]:
+        """The condition whose first block each run's time counts from, or ``None``."""
+        return self._align
+
+    def set_align(self, condition: Optional[str]) -> None:
+        """Count each run's time from its first block of ``condition`` (``None``: its start)."""
+        if condition is not None and condition not in self._cond_colors:
+            raise ValueError(
+                f"No run has the condition {condition!r}; they have {list(self._cond_colors)}."
+            )
+        self._align = condition
+        self._align_box.blockSignals(True)
+        self._align_box.setCurrentIndex(self._box_conds.index(condition))
+        self._align_box.blockSignals(False)
+        self._draw()
+
+    def offsets(self) -> dict[str, Optional[float]]:
+        """Each run's time origin, in seconds from its start: its first block of
+        the aligned condition, ``0.0`` unaligned, ``None`` for a run without it."""
+        return {r.label: self._offset(r) for r in self._runs}
+
+    def _offset(self, run) -> Optional[float]:
+        if self._align is None:
+            return 0.0
+        k = next((i for i, c in enumerate(run._conditions) if c == self._align), None)
+        return None if k is None else float(run._slot_t0[k])
+
     def baseline_notes(self, modality: Optional[str] = None) -> dict[str, str]:
         """Why a run has no baseline reference for the feature (empty: it has one)."""
         m = self._modality if modality is None else modality
         return {r.label: _baseline_of(r, m)[1] for r in self._runs}
 
     def _view_of(self, run, m: str):
-        """The run with its values (and thresholds) in the reference's units."""
-        if self._reference == "recorded":
+        """The run with its values (and thresholds) in the reference's units,
+        and its times from its aligned block."""
+        off = self._offset(run) or 0.0
+        if self._reference == "recorded" and off == 0.0:
             return run
-        ref, _ = _baseline_of(run, m)
         view = SimpleNamespace(**vars(run))
-        mu, sd = ref if ref is not None else (np.nan, np.nan)
-        view._values = {**run._values}
-        view._thresholds = {**run._thresholds}
-        for d in (view._values, view._thresholds):
-            if m in d:
-                d[m] = (np.asarray(d[m], dtype=float) - mu) / sd
+        if self._reference == "baseline":
+            ref, _ = _baseline_of(run, m)
+            mu, sd = ref if ref is not None else (np.nan, np.nan)
+            view._values = {**run._values}
+            view._thresholds = {**run._thresholds}
+            for d in (view._values, view._thresholds):
+                if m in d:
+                    d[m] = (np.asarray(d[m], dtype=float) - mu) / sd
+        if off:
+            for name in ("_win_t0", "_win_t1", "_slot_t0"):
+                setattr(view, name, getattr(run, name) - off)
+            view._t_min, view._t_max = run._t_min - off, run._t_max - off
         return view
 
     def _index(self, run) -> int:
@@ -526,10 +712,97 @@ class RunComparison(QMainWindow):
         if run._path is None:
             raise ValueError(f"{run.label} was given as a dict: open it with SessionReplay.")
         replay = SessionReplay(run._path)
-        replay.seek(self._t)
+        replay.seek(self._t + (self._offset(run) or 0.0))  # the run's own time
         replay.show()
         self._replays.append(replay)  # kept: a window nobody holds is collected
         return replay
+
+    # Export
+
+    def table(self, modality: Optional[str] = None) -> list[dict]:
+        """One row per run: what the side panels show, for a spreadsheet.
+
+        Parameters
+        ----------
+        modality : str | None
+            The feature; ``None`` for the one shown.
+
+        Returns
+        -------
+        rows : list of dict
+            Each run's label, whether it is a transfer run, its time origin
+            when aligned, its reward rate (%) over all judged windows and in
+            each condition, the task and rest conditions with their means (in
+            the reference's units), Cohen's d and the windows each had.
+        """
+        m = self._modality if modality is None else modality
+        rates, effects, offsets = self.reward_rates(m), self.effects(m), self.offsets()
+        rows = []
+        for run in self._runs:
+            e = effects[run.label]
+            row = {"run": run.label, "transfer": e["transfer"], "feature": m}
+            if self._align is not None:
+                row[f"start_of_first_{self._align}_s"] = offsets[run.label]
+            row["reward_rate_%"] = 100.0 * rates[run.label][_ALL]
+            for cond in self._cond_colors:
+                row[f"reward_rate_{cond}_%"] = 100.0 * rates[run.label][cond]
+            row.update(
+                {
+                    "task": self._task,
+                    "rest": self._rest,
+                    "task_mean": e["task"],
+                    "rest_mean": e["rest"],
+                    "cohen_d": e["d"],
+                    "n_task": e["n_task"],
+                    "n_rest": e["n_rest"],
+                    "values": _REFERENCES[self._reference],
+                }
+            )
+            rows.append(row)
+        return rows
+
+    def save_table(self, fname, modality: Optional[str] = None) -> Path:
+        """Save :meth:`table` as ``.csv`` or ``.tsv``; empty cells where a run has no value."""
+        fname = Path(fname)
+        if fname.suffix.lower() not in _TABLE_SEP:
+            raise ValueError(f"Save the table as .csv or .tsv, not {fname.name!r}.")
+        rows = self.table(modality)
+        with open(fname, "w", newline="") as fh:
+            writer = csv.DictWriter(
+                fh, fieldnames=list(rows[0]), delimiter=_TABLE_SEP[fname.suffix.lower()]
+            )
+            writer.writeheader()
+            for row in rows:
+                writer.writerow(
+                    {
+                        k: "" if isinstance(v, float) and not np.isfinite(v) else v
+                        for k, v in row.items()
+                    }
+                )
+        return fname
+
+    def save_figure(self, fname) -> Path:
+        """Save the window as it is drawn, as an image (``.png``, ``.jpg``)."""
+        fname = Path(fname)
+        if not self.centralWidget().grab().save(str(fname)):
+            raise ValueError(f"Could not save the figure as {fname.name!r}.")
+        return fname
+
+    def _export(self) -> None:
+        """The Export button: a figure and its table, side by side on disk."""
+        fname, _ = QFileDialog.getSaveFileName(
+            self, "Export the comparison", "run_comparison.png", "PNG image (*.png)"
+        )
+        if not fname:
+            return
+        png = Path(fname).with_suffix(".png")
+        try:
+            self.save_figure(png)
+            table = self.save_table(png.with_suffix(".csv"))
+        except (OSError, ValueError) as err:
+            self.statusBar().showMessage(f"Could not export: {err}", 10000)
+            return
+        self.statusBar().showMessage(f"Saved {png.name} and {table.name}", 10000)
 
     # Drawing
 
@@ -567,6 +840,21 @@ class RunComparison(QMainWindow):
             box.setEnabled(bool(self._cond_colors))
             controls.addWidget(box)
             setattr(self, f"_{name.lower()}_box", box)
+        controls.addWidget(_panel.key_label("Align", bar))
+        self._align_box = QComboBox(bar)
+        self._align_box.addItems(
+            ["Run start", *(f"First {c} block" for c in map(str, self._cond_colors))]
+        )
+        self._align_box.setEnabled(bool(self._cond_colors))
+        self._align_box.setCurrentIndex(self._box_conds.index(self._align))
+        self._align_box.currentIndexChanged.connect(lambda i: self.set_align(self._box_conds[i]))
+        controls.addWidget(self._align_box)
+        controls.addWidget(_panel.key_label("Layout", bar))
+        self._layout_box = QComboBox(bar)
+        self._layout_box.addItems(list(_LAYOUTS.values()))
+        self._layout_box.setCurrentIndex(list(_LAYOUTS).index(self._layout))
+        self._layout_box.currentIndexChanged.connect(lambda i: self.set_layout(list(_LAYOUTS)[i]))
+        controls.addWidget(self._layout_box)
         self._task_box.setCurrentIndex(self._box_conds.index(self._task))
         self._rest_box.setCurrentIndex(self._box_conds.index(self._rest))
         self._task_box.currentIndexChanged.connect(
@@ -578,6 +866,10 @@ class RunComparison(QMainWindow):
         whole = QPushButton("Whole runs", bar)
         whole.clicked.connect(self.show_all)
         controls.addWidget(whole)
+        export = QPushButton("Export…", bar)
+        export.setToolTip("Save the figure (PNG) and its table (CSV)")
+        export.clicked.connect(self._export)
+        controls.addWidget(export)
         controls.addStretch(1)
         lay.addWidget(bar)
 
@@ -609,14 +901,33 @@ class RunComparison(QMainWindow):
         self._rows: list = []
         self._cursors: list = []
 
+    def _time_label(self) -> str:
+        return "Time in the run" if self._align is None else f"Time from the first {self._align}"
+
+    def _missing(self, run, m: str) -> Optional[str]:
+        if m not in run._values:
+            return f"no {_label_for(m)} in this run"
+        if self._reference == "baseline" and _baseline_of(run, m)[0] is None:
+            return f"no baseline reference: {_baseline_of(run, m)[1]}"
+        return None
+
     def _draw(self) -> None:
         self._view.clear()
+        self._view.ci.layout.setColumnFixedWidth(1, 0)
         self._rows, self._cursors, self._run_of = [], [], {}
         px = _theme.pixel_ratio(self)
         m = self._modality
         color = _COLORS[self._mods.index(m) % len(_COLORS)]
         self._views = [self._view_of(r, m) for r in self._runs]
+        self._t_min = min(v._t_min for v in self._views)
+        self._t_max = max(v._t_max for v in self._views)
         lo, hi = self._value_range(m)
+        if self._layout == "overlay":
+            self._draw_overlay(m, (lo, hi), px)
+            self._draw_rates()
+            self._draw_effect()
+            self.seek(self._t)
+            return
         blocks = bool(self._cond_colors)
         if blocks:
             self._view.ci.layout.setColumnFixedWidth(1, _BLOCK_PX * px)
@@ -633,23 +944,21 @@ class RunComparison(QMainWindow):
                 left.setPen(pg.mkPen(None))
                 strip.setYRange(0, 1, padding=0)
                 self._view.ci.layout.setRowFixedHeight(row, _STRIP_PX * px)
-                _condition_bars(strip, run, self._cond_colors)
+                _condition_bars(strip, view, self._cond_colors)
                 self._axis(strip, k)
                 row += 1
             pi = self._view.addPlot(row=row, col=0)
             _theme.style_axes(pi, px, values=last)
             name = f"{run.label} (transfer)" if self._transfer[k] else run.label
+            if self._offset(run) is None:
+                name += f" (no {self._align})"
             _theme.axis_label(pi, "left", name, color=_theme.LABEL_TEXT)
             pi.getAxis("left").setWidth(90)
             if last:
-                _theme.axis_label(pi, "bottom", "Time in the run", units="s")
+                _theme.axis_label(pi, "bottom", self._time_label(), units="s")
             else:
                 pi.getAxis("bottom").setHeight(0)
-            missing = None
-            if m not in run._values:
-                missing = f"no {_label_for(m)} in this run"
-            elif self._reference == "baseline" and _baseline_of(run, m)[0] is None:
-                missing = f"no baseline reference: {_baseline_of(run, m)[1]}"
+            missing = self._missing(run, m)
             if missing is None:
                 _reward_spans(pi, view, m)
                 _paused_spans(pi, view)
@@ -673,6 +982,55 @@ class RunComparison(QMainWindow):
         self._draw_rates()
         self._draw_effect()
         self.seek(self._t)
+
+    def _draw_overlay(self, m: str, yrange, px: float) -> None:
+        """Every run on one plot, later runs brighter, transfer runs dashed;
+        beside it each run's block average of the task condition."""
+        pi = self._view.addPlot(row=0, col=0)
+        _theme.style_axes(pi, px)
+        _theme.axis_label(pi, "left", _label_for(m), color=_theme.LABEL_TEXT)
+        pi.getAxis("left").setWidth(90)
+        _theme.axis_label(pi, "bottom", self._time_label(), units="s")
+        _theme.add_legend(pi)
+        cond = self._task if self._task is not None else next(iter(self._cond_colors), None)
+        bp = None
+        if cond is not None:
+            self._view.ci.layout.setColumnFixedWidth(1, _BLOCK_PX * px)
+            bp = self._view.addPlot(row=0, col=1)
+            _theme.style_axes(bp, px)
+            bp.getAxis("left").setStyle(showValues=False)
+            bp.getAxis("left").setWidth(8)
+            bp.setTitle(
+                f"Block average: {cond}", color=_theme.LABEL_TEXT, size=f"{_theme.LABEL_PT}pt"
+            )
+            _theme.axis_label(bp, "bottom", "Time in the block", units="s")
+            bp.setMouseEnabled(x=False, y=False)
+            bp.hideButtons()
+            bp.getViewBox().setMenuEnabled(False)
+        t_max = 1.0
+        for k, (run, view) in enumerate(zip(self._runs, self._views)):
+            name = f"{run.label} (transfer)" if self._transfer[k] else run.label
+            if self._offset(run) is None:
+                name += f" (no {self._align})"
+            missing = self._missing(run, m)
+            if missing is not None:
+                name += f": {missing}"
+            style = Qt.PenStyle.DashLine if self._transfer[k] else Qt.PenStyle.SolidLine
+            pen = pg.mkPen(self._run_colors[k], width=2 * px, style=style)
+            if missing is not None:  # named in the legend, with why it has no line
+                pi.plot([], [], pen=pen, name=name)
+                continue
+            pi.plot(view._win_t1, view._values[m], pen=pen, connect="finite", name=name)
+            if bp is not None:
+                t, mean, _, _ = self.block_average(k, cond, m)
+                if np.isfinite(mean).any():
+                    t_max = max(t_max, float(np.nanmax(t)))
+                    bp.plot(t, mean, pen=pen, connect="finite")
+        pi.setYRange(*yrange, padding=0)
+        self._axis(pi, None)
+        if bp is not None:
+            bp.setXRange(0, t_max, padding=0.02)
+            bp.setYRange(*yrange, padding=0)
 
     def _draw_blocks(self, row, k, m, yrange, px, *, first, last) -> None:
         """Beside run ``k``'s row: each condition's block average, with its SD."""
@@ -857,6 +1215,17 @@ class RunComparison(QMainWindow):
             parts.append(text)
         self.statusBar().showMessage("  |  ".join(parts))
 
+    def _nearest_run(self, t: float, y: float) -> Optional[int]:
+        m, best, best_d = self._modality, None, np.inf
+        for k, view in enumerate(self._views):
+            w = _window_at(view, t) if t <= view._t_max else None
+            if w is None or m not in w["values"] or not np.isfinite(w["values"][m]):
+                continue
+            d = abs(w["values"][m] - y)
+            if d < best_d:
+                best, best_d = k, d
+        return best
+
     def _clicked(self, event) -> None:
         """A click moves the cursor; a double click opens that run."""
         if event.button() != Qt.MouseButton.LeftButton:
@@ -866,9 +1235,14 @@ class RunComparison(QMainWindow):
             vb = plot.getViewBox()
             if not vb.sceneBoundingRect().contains(pos):
                 continue
-            self.seek(vb.mapSceneToView(pos).x())
+            where = vb.mapSceneToView(pos)
+            self.seek(where.x())
             if event.double():
                 k = self._run_of[plot]
+                if k is None:  # the overlay: the run whose value is nearest
+                    k = self._nearest_run(where.x(), where.y())
+                    if k is None:
+                        return
                 try:
                     self.open_run(k)
                 except (OSError, ValueError) as err:
