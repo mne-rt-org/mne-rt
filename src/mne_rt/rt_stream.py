@@ -132,6 +132,8 @@ def _edge_snapshot(value: EdgeValues, t: float) -> dict:
 # How long record_main waits, past the end of a run, for the acquisition thread
 # to stop before it saves the session without it.
 _ACQ_STOP_TIMEOUT = 10.0
+# The windows a SessionMonitor serves for each feature's trace.
+_MONITOR_RECENT = 120
 # How long a baseline waits for a stream that has stopped sending samples.
 _BASELINE_GRACE = 10.0
 # At most this many baseline windows, and this many seconds in all, give the
@@ -4100,6 +4102,7 @@ class RTStream(ModalityMixin):
                             nf_data[combined_name].append(float("nan"))
                             if combined_name in _proto_map:
                                 reward_data[combined_name].append(0.0)
+                        _win_crossed.append({})  # judged by none
                     else:
                         if track_snr:
                             from mne_rt.tools import compute_bandpower
@@ -4352,6 +4355,20 @@ class RTStream(ModalityMixin):
                             for m in _display_mods
                         },
                         "reward_rate": rates,
+                        "rewarded": {
+                            m: bool(verdicts[-1][m]) if verdicts and m in verdicts[-1] else None
+                            for m in _display_mods
+                        },
+                        # The last windows, for a page's trace: right-aligned, as
+                        # one list can be a window ahead of another mid-update.
+                        "recent": {
+                            m: {
+                                "values": list(nf_data[m][-_MONITOR_RECENT:]),
+                                "thresholds": list(threshold_data.get(m, [])[-_MONITOR_RECENT:]),
+                                "rewarded": [bool(v.get(m)) for v in verdicts[-_MONITOR_RECENT:]],
+                            }
+                            for m in _display_mods
+                        },
                     },
                     "quality": {
                         "flat": flat,

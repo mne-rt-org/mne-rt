@@ -188,6 +188,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "mne_rt" = [
     "config_methods.yml",   # bundled default NF modality config
+    "monitor_page.html",    # SessionMonitor's browser page
 ]
 
 # Ruff (linter / formatter)

@@ -15,13 +15,18 @@ from mne_rt.monitor import _is_loopback
 from mne_rt.tests._helpers import _make_array_data, _make_rt_stream
 
 
-def _get(url, method="GET", headers=None):
+def _get(url, method="GET", headers=None, raw=False):
+    """The status and the body, parsed as JSON; with ``raw``, the response too."""
     req = urllib.request.Request(url, method=method, headers=headers or {})
     try:
-        with urllib.request.urlopen(req, timeout=5) as r:
-            return r.status, json.loads(r.read() or b"null")
+        r = urllib.request.urlopen(req, timeout=5)
     except urllib.error.HTTPError as err:
-        return err.code, json.loads(err.read() or b"null")
+        r = err
+    with r:
+        body = r.read()
+        if raw:
+            return r.status if hasattr(r, "status") else r.code, body, r.headers
+        return getattr(r, "status", None) or r.code, json.loads(body or b"null")
 
 
 @pytest.fixture()
@@ -52,11 +57,51 @@ def test_a_run_not_yet_read_says_it_is_running(monitor):
         ("POST", "/state", 405),
         ("DELETE", "/state", 405),
         ("GET", "/nothing", 404),
-        ("GET", "/", 200),
     ],
 )
 def test_it_is_read_only(monitor, method, path, code):
     assert _get(f"http://127.0.0.1:{monitor.port}{path}", method)[0] == code
+
+
+def test_the_page_runs_its_own_code_and_nothing_else(monitor):
+    import base64
+    import hashlib
+    import re
+
+    code, body, headers = _get(monitor.page_url, raw=True)
+    page = body.decode()
+    assert code == 200 and headers["Content-Type"].startswith("text/html")
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Referrer-Policy"] == "no-referrer"
+    csp = headers["Content-Security-Policy"]
+    assert "default-src 'none'" in csp and "connect-src 'self'" in csp
+    for tag in ("style", "script"):  # the policy allows exactly the page's own
+        inline = re.search(rf"<{tag}>(.*?)</{tag}>", page, re.S).group(1)
+        digest = base64.b64encode(hashlib.sha256(inline.encode()).digest()).decode()
+        assert f"{tag}-src 'sha256-{digest}'" in csp
+    assert "{{" not in page  # every colour filled in
+    assert not re.search(r"(src|href)=\"?https?:", page)  # nothing fetched from elsewhere
+    assert "innerHTML" not in page  # the state's text never becomes markup
+
+
+def test_the_page_holds_nothing_of_the_session_so_it_loads_without_the_token():
+    # A reload drops ?token= from the address: the page must still load, and
+    # read the state with the token its tab kept.
+    with SessionMonitor(0, token="s3cret") as m:
+        m._attach(lambda: {"status": "running", "subject": "01"})
+        code, body, _ = _get(m.page_url, raw=True)
+        assert code == 200 and b"<html" in body and b'"01"' not in body
+        assert _get(m.url)[0] == 401
+
+
+def test_listening_on_every_network_gives_an_address_others_reach(monitor, monkeypatch):
+    from mne_rt import monitor as monitor_module
+
+    # Not bound to every network here: a test has no business on it.
+    monkeypatch.setattr(monitor_module, "_network_address", lambda: "192.0.2.7")
+    monkeypatch.setattr(monitor, "_host", "0.0.0.0")
+    assert monitor.page_url == f"http://192.0.2.7:{monitor.port}/"
+    assert monitor.url == f"http://192.0.2.7:{monitor.port}/state"
 
 
 def test_a_token_is_needed_when_given():
@@ -131,6 +176,7 @@ def test_a_session_publishes_its_state_while_it_runs(tmp_path, array_info, fast_
     assert s["run"] == 2 and s["modalities"] == ["sensor_power"]
     assert s["feedback"]["values"]["sensor_power"] is not None
     assert s["feedback"]["reward_rate"]["sensor_power"] == 1.0  # every value over 0
+    assert s["feedback"]["rewarded"]["sensor_power"] is True  # the last window's
     assert set(s["quality"]) == {"flat", "noisy", "artifact_rate"}
     assert final["status"] == "ended"
     assert final["n_windows"] == len(nf.nf_data["sensor_power"])

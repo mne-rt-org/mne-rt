@@ -8,9 +8,9 @@ Each viewer is a window of its own. In a neurofeedback session,
 (the signal, feedback, source and operator windows) and feeds them; the
 epochs and evoked viewers are made and fed by hand, and
 :class:`~mne_rt.viz.SessionReplay` and :class:`~mne_rt.viz.RunComparison`
-read saved sessions. The live ones refresh from a timer and read from a
-queue, so none of them can hold up acquisition. Pick one by what you need
-to see.
+read saved sessions; :class:`~mne_rt.SessionMonitor` shows the session in a
+web browser. The live ones refresh from a timer and read from a queue, so
+none of them can hold up acquisition. Pick one by what you need to see.
 
 Live signal
 -----------
@@ -172,6 +172,14 @@ For the experimenter during a session, and for everyone after it.
          <span class="viz-card-when">Keep it open during every session.</span>
        </span>
      </a>
+     <a class="viz-card" href="viz/sessionmonitor.html">
+       <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/SessionMonitor-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+       <span class="viz-card-body">
+         <span class="viz-card-title">SessionMonitor</span>
+         <span class="viz-card-what">The session in a web browser, read-only: progress, each feature with its threshold, channels and notes.</span>
+         <span class="viz-card-when">For an operator outside the shielded room, on any computer or tablet.</span>
+       </span>
+     </a>
      <a class="viz-card" href="viz/sessionreplay.html">
        <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/SessionReplay-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
        <span class="viz-card-body">
@@ -223,5 +231,6 @@ For the experimenter during a session, and for everyone after it.
    viz/topoplot
    viz/tfrplot
    viz/operatorpanel
+   viz/sessionmonitor
    viz/sessionreplay
    viz/runcomparison
