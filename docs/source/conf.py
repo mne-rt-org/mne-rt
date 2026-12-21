@@ -101,7 +101,6 @@ extensions = [
     "numpydoc",
     "sphinx_gallery.gen_gallery",
     "sphinxcontrib.bibtex",
-    "sphinx_tabs.tabs",
 ]
 
 templates_path = ['_templates']
