@@ -29,6 +29,7 @@ import logging
 import os
 import sys
 import textwrap
+from pathlib import Path
 
 
 class _ConsoleHandler(logging.Handler):
@@ -485,7 +486,8 @@ def _add_replay_parser(sub):
             Scrub or play through a session saved by 'mne-rt run': its features,
             rewards, markers and operator events, and its raw signal when saved
             (--save raw). Given several, compare them: the runs stacked on one
-            time axis, with each run's reward rate in each condition.
+            time axis, each with its block averages, and the reward rate and
+            regulation effect (task minus rest) over the runs.
         """),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -529,6 +531,29 @@ def _add_replay_parser(sub):
     )
     p.add_argument(
         "--width", type=int, default=None, help="With --export: the clip's width in pixels."
+    )
+    p.add_argument(
+        "--task",
+        default=None,
+        help="With several runs: the condition regulated in (default: guessed).",
+    )
+    p.add_argument(
+        "--rest",
+        default=None,
+        help="With several runs: the condition compared with (default: 'rest').",
+    )
+    p.add_argument(
+        "--transfer",
+        nargs="+",
+        default=None,
+        metavar="RUN",
+        help="With several runs: the transfer runs (no feedback), by label (run 3) or file.",
+    )
+    p.add_argument(
+        "--reference",
+        choices=["recorded", "baseline"],
+        default="recorded",
+        help="With several runs: values as recorded, or as the change from each run's baseline.",
     )
     return p
 
@@ -1529,13 +1554,27 @@ def _cmd_replay(args) -> None:
 
         if args.export or args.raw or args.baseline:
             raise SystemExit("mne-rt replay: --export, --raw and --baseline take one session.")
+        # A transfer run named by its file is its position.
+        files = [str(Path(f).resolve()) for f in args.session]
+        transfer = [
+            files.index(str(Path(t).resolve())) if str(Path(t).resolve()) in files else t
+            for t in args.transfer or []
+        ]
         try:
-            win = RunComparison(args.session)
+            win = RunComparison(
+                args.session,
+                task=args.task,
+                rest=args.rest,
+                transfer=transfer or None,
+                reference=args.reference,
+            )
         except (OSError, ValueError) as err:
             raise SystemExit(f"mne-rt replay: {err}") from None
         win.show()
         app.exec()
         return
+    if args.task or args.rest or args.transfer or args.reference != "recorded":
+        raise SystemExit("mne-rt replay: --task, --rest, --transfer and --reference compare runs.")
     win = SessionReplay(args.session[0], raw=args.raw, baseline=args.baseline, speed=args.speed)
     win.show()
     if args.export:

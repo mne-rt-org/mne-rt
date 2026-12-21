@@ -521,6 +521,7 @@ compares them in :class:`~mne_rt.viz.RunComparison`.
     $ mne-rt replay session_beh.json --raw moved/session_eeg.fif --speed 2
     $ mne-rt replay session_beh.json --export clip.mp4 --start 60 --stop 90 --speed 2
     $ mne-rt replay beh/*_run-*_beh.json
+    $ mne-rt replay beh/*_run-*_beh.json --task up --rest rest --transfer "run 4" --reference baseline
 
 .. list-table::
    :header-rows: 1
@@ -550,6 +551,15 @@ compares them in :class:`~mne_rt.viz.RunComparison`.
    * - ``--width``
      - the window's (GIF 800)
      - With ``--export``: the clip's width in pixels
+   * - ``--task``, ``--rest``
+     - guessed
+     - With several runs: the conditions the regulation effect compares (by default a condition named like ``rest``, and the first other one)
+   * - ``--transfer``
+     - none
+     - With several runs: the transfer runs (no feedback), by label (``"run 4"``) or file; marked, and left out of the learning curve's slope
+   * - ``--reference``
+     - recorded
+     - With several runs: ``baseline`` shows each run as its change from its baseline, in the baseline's SDs
 
 Available feature modalities
 -----------------------------

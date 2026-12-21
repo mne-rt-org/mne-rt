@@ -134,6 +134,10 @@ def _edge_snapshot(value: EdgeValues, t: float) -> dict:
 _ACQ_STOP_TIMEOUT = 10.0
 # How long a baseline waits for a stream that has stopped sending samples.
 _BASELINE_GRACE = 10.0
+# At most this many baseline windows, and this many seconds in all, give the
+# features' reference: enough for a mean and spread, and a bounded wait at the end.
+_BASELINE_REF_WINDOWS = 60
+_BASELINE_REF_SECONDS = 5.0
 
 # How many times faster than real time the in-memory streams, and sessions on
 # them, run. Always 1 in use; the test suite raises it (the `fast_clock` fixture).
@@ -3069,6 +3073,8 @@ class RTStream(ModalityMixin):
         # Leaving this pointing at the last instance's params would quietly hand
         # them to anything that read it at window time.
         self.params = None
+        # Computed after the session, which it must neither delay nor change.
+        self._baseline_ref, self._baseline_ref_note = None, "the session did not finish"
 
         # Visualization setup (main thread)
 
@@ -4733,6 +4739,10 @@ class RTStream(ModalityMixin):
         stop_event.set()
         acq_thread.join(timeout=_ACQ_STOP_TIMEOUT)
         abandoned = acq_thread.is_alive()
+        if not abandoned:  # else the thread may still be using the features
+            self._baseline_ref, self._baseline_ref_note = self._baseline_reference(
+                mods, nf_fns, precomps, signal_smoothing, normalized=zscore_normalize
+            )
         if abandoned:
             with _commit_lock:
                 _abandoned.set()
@@ -5488,6 +5498,67 @@ class RTStream(ModalityMixin):
         if self.notch_freq is None:
             return []
         return [float(f) for f in np.atleast_1d(self.notch_freq)]
+
+    def _baseline_reference(self, mods, fns, precomps, smoothing, *, normalized):
+        """Each feature over the baseline's windows, computed as the session
+        computes it, smoothing included: the reference a run is compared with.
+        Called after the session, so its feature calls change nothing it used.
+
+        Returns ``({modality: {"mean", "sd", "n_windows"} | None}, None)``, or
+        ``(None, why)`` when the baseline's values would not be the session's.
+        """
+        if getattr(self, "raw_baseline", None) is None:
+            return None, "no baseline was recorded"
+        if normalized:
+            return None, "the session's values are z-scores, the baseline's would not be"
+        if self.artifact_correction:
+            return None, (
+                f"the session's windows are corrected ({self.artifact_correction}), "
+                "the baseline is not"
+            )
+        try:
+            data = self._filtered_baseline()
+        except Exception as err:  # e.g. a channel analysed now that the baseline lacks
+            logger.debug("No baseline reference.", exc_info=True)
+            return None, f"the baseline could not be read as the session's windows ({err})"
+        n, hop = self.window_size_s, max(1, self.window_size_s // 2)
+        starts = list(range(0, data.shape[1] - n + 1, hop))[-_BASELINE_REF_WINDOWS:]
+        if not starts:
+            return None, "the baseline is shorter than one window"
+        ref: dict = {}
+        budget = _BASELINE_REF_SECONDS / max(1, len(mods))
+        for m, fn, pre in zip(mods, fns, precomps):
+            deadline = time.perf_counter() + budget
+            # A feature's state cells (lists) are copied: the session starts from its own.
+            pre = {k: list(v) if isinstance(v, list) else v for k, v in pre.items()}
+            values, ema = [], None
+            try:
+                for s in starts:
+                    v = float(fn(data[:, s : s + n], **pre)[0])
+                    ema = (
+                        v
+                        if ema is None or not np.isfinite(ema)
+                        else smoothing * v + (1 - smoothing) * ema
+                    )
+                    values.append(ema)
+                    if time.perf_counter() > deadline:
+                        break  # a slow feature: what it computed so far
+            except Exception:
+                logger.debug("No baseline reference for %s.", m, exc_info=True)
+                ref[m] = None
+                continue
+            v = np.asarray(values)
+            v = v[np.isfinite(v)]
+            ref[m] = (
+                {
+                    "mean": float(v.mean()),
+                    "sd": float(v.std(ddof=1)) if v.size > 1 else None,
+                    "n_windows": int(v.size),
+                }
+                if v.size
+                else None
+            )
+        return ref, None
 
     def _filtered_baseline(self) -> np.ndarray:
         """The baseline on the analysed channels, filtered as the session's stream
@@ -6394,6 +6465,9 @@ class RTStream(ModalityMixin):
                 and getattr(self, "_prefiltered_baseline", None) is self.raw_baseline
             ),
             "zscore_normalize": bool(getattr(self, "_zscore_normalize", False)),
+            # Each feature on the baseline, for RunComparison; or why there is none.
+            "baseline_reference": getattr(self, "_baseline_ref", None),
+            "baseline_reference_note": getattr(self, "_baseline_ref_note", None),
             # Unconditional: when every window is dropped this is the
             # only durable record of why the session came out empty.
             "n_short_windows": int(getattr(self, "n_short_windows", 0)),
