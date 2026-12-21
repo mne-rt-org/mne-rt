@@ -513,8 +513,8 @@ Options (inherits all ``baseline`` flags above, plus):
 
 Scrub or play through a saved session in :class:`~mne_rt.viz.SessionReplay`:
 its features, rewards, markers and operator events, and its raw
-signal when the session saved it (``--save raw``). Given several sessions, it
-compares them in :class:`~mne_rt.viz.RunComparison`.
+signal when the session saved it (``--save raw``). Given several sessions, or a
+subject's folder, it compares them in :class:`~mne_rt.viz.RunComparison`.
 
 .. code-block:: console
 
@@ -523,6 +523,7 @@ compares them in :class:`~mne_rt.viz.RunComparison`.
     $ mne-rt replay session_beh.json --export clip.mp4 --start 60 --stop 90 --speed 2
     $ mne-rt replay beh/*_run-*_beh.json
     $ mne-rt replay beh/*_run-*_beh.json --task up --rest rest --transfer "run 4" --reference baseline
+    $ mne-rt replay /data/sub-sub01 --bids-task neurofeedback --layout overlay --align up
 
 .. list-table::
    :header-rows: 1
@@ -561,6 +562,15 @@ compares them in :class:`~mne_rt.viz.RunComparison`.
    * - ``--reference``
      - recorded
      - With several runs: ``baseline`` shows each run as its change from its baseline, in the baseline's SDs
+   * - ``--layout``
+     - stacked
+     - With several runs: ``overlay`` draws every run on one plot, later runs brighter
+   * - ``--align``
+     - run start
+     - With several runs: count each run's time from its first block of this condition, so the blocks line up
+   * - ``--bids-task``
+     - the one there
+     - With a subject's folder: the BIDS task whose runs to compare, if it has several
 
 Available feature modalities
 -----------------------------

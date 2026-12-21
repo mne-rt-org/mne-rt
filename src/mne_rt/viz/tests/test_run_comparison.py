@@ -326,3 +326,183 @@ def test_refuses_an_unknown_measure(qt_app):
         w.learning_curve("auc")
     with pytest.raises(ValueError, match="reference"):
         w.set_reference("z")
+
+
+def test_runs_align_on_their_first_block_of_a_condition(qt_app):
+    from mne_rt.viz import RunComparison
+
+    early = _blocked(lambda k, c: 0.0)  # task from window 4
+    late = _blocked(lambda k, c: 0.0)
+    late["windows"]["condition"] = ["rest"] * 10 + late["windows"]["condition"][:-10]
+    never = _blocked(lambda k, c: 0.0)
+    never["windows"]["condition"] = ["rest"] * 40
+    w = RunComparison([early, late, never], align="task")
+    offsets = w.offsets()
+    assert offsets["#2"] > offsets["#1"] > 0 and offsets["#3"] is None
+    for k, label in enumerate(["#1", "#2"]):
+        view = w._views[k]
+        first = view._conditions.index("task")
+        assert view._slot_t0[first] == pytest.approx(0.0)  # its task block starts at 0
+    assert w._views[2]._slot_t0[0] == w._runs[2]._slot_t0[0]  # kept at its start
+    assert w._t_min < 0  # the rest before each first block, left of 0
+    rows = w.table()
+    assert rows[1]["start_of_first_task_s"] == pytest.approx(offsets["#2"])
+    w.set_align(None)
+    assert w.offsets() == {"#1": 0.0, "#2": 0.0, "#3": 0.0}
+    assert w._views[1] is w._runs[1]
+    with pytest.raises(ValueError, match="condition 'nap'"):
+        w.set_align("nap")
+
+
+def test_the_overlay_draws_every_run_on_one_plot(qt_app):
+    from mne_rt.viz import RunComparison
+
+    runs = [_blocked(lambda k, c, v=v: v + (c == "task")) for v in (0.0, 5.0, 10.0)]
+    w = RunComparison(runs, layout="overlay", transfer=[2])
+    assert len(w._rows) == 1 and len(w._cursors) == 1  # one plot, one cursor
+    plot = w._rows[0]
+    names = [label.text for _, label in plot.legend.items]
+    assert names == ["#1", "#2", "#3 (transfer)"]
+    curves = plot.listDataItems()
+    styles = [c.opts["pen"].style() for c in curves]
+    assert styles[2] != styles[0]  # the transfer run dashed
+    # Later runs brighter: their order is what the shades tell.
+    lightness = [c.opts["pen"].color().lightness() for c in curves]
+    assert lightness == sorted(lightness) and len(set(lightness)) == 3
+    # The block average beside it: the task condition's, one curve per run.
+    blocks = w._view.getItem(0, 1)
+    assert len(blocks.listDataItems()) == 3
+    # A double click opens the run whose value is nearest it.
+    assert w._nearest_run(10.0, 9.0) == 2 and w._nearest_run(10.0, 0.4) == 0
+    w.set_layout("stacked")
+    assert len(w._rows) == 6  # each run's row and its conditions
+    with pytest.raises(ValueError, match="layout must be"):
+        w.set_layout("grid")
+
+
+def test_the_overlay_names_a_run_it_cannot_draw(qt_app):
+    from mne_rt.viz import RunComparison
+
+    other = _run(set(), mods=("band_ratio",))
+    w = RunComparison([_run(set()), other], modality="sensor_power", layout="overlay")
+    names = [label.text for _, label in w._rows[0].legend.items]
+    assert names[1] == "#2: no Sensor Power in this run"
+
+
+def _save(root, name, payload):
+    beh = root / "beh"
+    beh.mkdir(parents=True, exist_ok=True)
+    (beh / name).write_text(json.dumps(payload))
+    return beh / name
+
+
+def _at(start_time):
+    p = _run(set())
+    p["meta"]["start_time"] = start_time
+    return p
+
+
+def test_a_subjects_runs_in_the_order_they_were_recorded(qt_app, tmp_path):
+    from mne_rt.viz import RunComparison
+
+    sub = tmp_path / "sub-01"
+    # By the saved start times: "post" was recorded after "pre", whatever their names.
+    _save(sub / "ses-post", "sub-01_ses-post_task-nf_run-01_beh.json", _at("2026-02-01T10:00"))
+    _save(sub / "ses-pre", "sub-01_ses-pre_task-nf_run-02_beh.json", _at("2026-01-01T11:00"))
+    _save(sub / "ses-pre", "sub-01_ses-pre_task-nf_run-01_beh.json", _at("2026-01-01T10:00"))
+    w = RunComparison.from_subject(sub)
+    assert w.labels == ["ses-pre run 1", "ses-pre run 2", "ses-post run 1"]
+    # Without start times: by session and run, numbers in numerical order.
+    old = tmp_path / "old" / "sub-02"
+    for ses in ("10", "2"):
+        _save(old / f"ses-{ses}", f"sub-02_ses-{ses}_task-nf_run-01_beh.json", _run(set()))
+    assert RunComparison.from_subject(old).labels == ["ses-2 run 1", "ses-10 run 1"]
+
+
+def test_one_sessions_runs_are_labelled_by_run(qt_app, tmp_path):
+    from mne_rt.viz import RunComparison
+
+    ses = tmp_path / "sub-01" / "ses-01"
+    files = [
+        _save(ses, f"sub-01_ses-01_task-nf_run-0{k}_beh.json", _at(f"2026-01-01T1{k}:00"))
+        for k in (1, 2, 3)
+    ]
+    # A BIDS export's column sidecar and a derivative copy are not runs.
+    _save(ses, "sub-01_ses-01_task-nf_run-04_beh.json", {"onset": {"Description": "s"}})
+    _save(tmp_path / "sub-01" / "derivatives", "sub-01_ses-01_task-nf_run-05_beh.json", _run(set()))
+    w = RunComparison.from_subject(tmp_path / "sub-01", transfer=["run 3"])
+    assert w.labels == ["run 1", "run 2", "run 3"] and w.transfer == ["run 3"]
+    # A transfer run given by its file, as the CLI passes it.
+    w = RunComparison.from_subject(tmp_path / "sub-01", transfer=[str(files[1])])
+    assert w.transfer == ["run 2"]
+
+
+@pytest.mark.parametrize(
+    "layout, kw, match",
+    [
+        ("two subjects", {}, r"several subjects, \['01', '02'\]"),
+        ("two tasks", {}, r"several tasks, \['nf', 'rest'\]"),
+        ("two tasks", {"bids_task": "rest"}, "found 1"),
+        ("a file", {}, "not a folder"),
+    ],
+)
+def test_a_subject_folder_it_cannot_compare(qt_app, tmp_path, layout, kw, match):
+    from mne_rt.viz import RunComparison
+
+    root = tmp_path / "bids"
+    for name in ("sub-01_task-nf_run-01", "sub-01_task-nf_run-02"):
+        f = _save(root / "sub-01", f"{name}_beh.json", _run(set()))
+    if layout == "two subjects":
+        _save(root / "sub-02", "sub-02_task-nf_run-01_beh.json", _run(set()))
+    elif layout == "two tasks":
+        _save(root / "sub-01", "sub-01_task-rest_run-01_beh.json", _run(set()))
+    with pytest.raises(ValueError, match=match):
+        RunComparison.from_subject(f if layout == "a file" else root, **kw)
+    if layout == "two tasks":
+        assert len(RunComparison.from_subject(root, bids_task="nf").labels) == 2
+
+
+def test_aligned_a_run_opens_at_its_own_time(qt_app, tmp_path):
+    from mne_rt.viz import RunComparison
+
+    fnames = _files(tmp_path, _blocked(lambda k, c: 0.0), _blocked(lambda k, c: 0.0))
+    w = RunComparison(fnames, align="task")
+    w.seek(1.0)
+    replay = w.open_run(0)
+    assert replay.time == pytest.approx(1.0 + w.offsets()["run 1"])
+    replay.close()
+
+
+def test_the_overlays_block_average_follows_the_task(qt_app):
+    from mne_rt.viz import RunComparison
+
+    w = RunComparison([_blocked(lambda k, c: 0.0), _blocked(lambda k, c: 1.0)], layout="overlay")
+    assert "task" in w._view.getItem(0, 1).titleLabel.text
+    w.set_conditions("rest", None)
+    assert "rest" in w._view.getItem(0, 1).titleLabel.text
+
+
+def test_the_figure_and_its_table_are_saved(qt_app, tmp_path):
+    import csv
+
+    from mne_rt.viz import RunComparison
+
+    no_task = _blocked(lambda k, c: 1.0)
+    no_task["windows"]["condition"] = ["rest"] * 40
+    w = RunComparison([_blocked(lambda k, c: float(c == "task") + 0.1 * (k % 3)), no_task])
+    rows = w.table()
+    assert [r["run"] for r in rows] == ["#1", "#2"]
+    assert rows[0]["task"] == "task" and rows[0]["rest"] == "rest"
+    assert np.isnan(rows[1]["task_mean"])  # no task windows
+    fname = w.save_table(tmp_path / "runs.csv")
+    with open(fname, newline="") as fh:
+        saved = list(csv.DictReader(fh))
+    assert saved[0]["cohen_d"] != "" and saved[1]["task_mean"] == ""  # empty, not "nan"
+    assert float(saved[0]["task_mean"]) == pytest.approx(rows[0]["task_mean"])
+    tsv = w.save_table(tmp_path / "runs.tsv")
+    assert tsv.read_text().splitlines()[0].startswith("run\ttransfer\t")
+    with pytest.raises(ValueError, match=r"\.csv or \.tsv"):
+        w.save_table(tmp_path / "runs.xlsx")
+    w.resize(900, 600)
+    png = w.save_figure(tmp_path / "runs.png")
+    assert png.stat().st_size > 1000
