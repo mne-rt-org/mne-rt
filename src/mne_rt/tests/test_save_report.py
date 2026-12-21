@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import pathlib
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -571,7 +572,6 @@ def test_the_saved_raw_is_the_recording_once_not_the_overlapping_windows(tmp_pat
 
 
 def test_samples_the_session_did_not_read_are_marked_in_the_saved_raw(tmp_path):
-    import time
 
     import mne
 
@@ -871,13 +871,16 @@ def test_a_slow_feature_gets_a_bounded_reference(tmp_path, monkeypatch):
     nf.window_size_s = 256
     nf._filtered_baseline = lambda: nf.raw_baseline.get_data()
     monkeypatch.setattr(rt_stream, "_BASELINE_REF_SECONDS", 0.05)
+    # A clock of its own: each window takes 0.02 s, however busy the machine.
+    clock = [0.0]
+    monkeypatch.setattr(rt_stream, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
 
     def slow(data):
-        time.sleep(0.02)
+        clock[0] += 0.02
         return float(np.var(data)), 0.0
 
     ref, _ = nf._baseline_reference(["f"], [slow], [{}], 1.0, normalized=False)
-    assert 2 <= ref["f"]["n_windows"] <= 4  # of the 60 it could have used
+    assert ref["f"]["n_windows"] == 3  # past 0.05 s after the third, of the 60 it could use
 
 
 def test_the_baseline_reference_leaves_a_features_state_alone(tmp_path):
