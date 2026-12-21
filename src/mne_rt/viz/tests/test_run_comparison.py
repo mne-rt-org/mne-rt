@@ -212,3 +212,117 @@ def test_a_run_that_cannot_be_opened_says_so(qt_app, tmp_path, monkeypatch):
     qt_app.processEvents()
     w._clicked(_Click())
     assert "Could not open run 1: truncated raw" in w.statusBar().currentMessage()
+
+
+def _blocked(values, n=40, block=4, ref=None, paused=()):
+    """``n`` windows in blocks of ``block``, rest then task; ``values(k, cond)``."""
+    p = _run(rewarded=(), n=n)
+    cond = [("rest", "task")[(k // block) % 2] for k in range(n)]
+    p["windows"]["condition"] = cond
+    p["windows"]["paused"] = [int(k in paused) for k in range(n)]
+    p["data"]["sensor_power"] = [float(values(k, c)) for k, c in enumerate(cond)]
+    if ref is not None:
+        p["meta"]["baseline_reference"] = ref
+    return p
+
+
+def test_blocks_are_runs_of_one_condition():
+    from mne_rt.viz.run_comparison import _blocks
+
+    assert _blocks(["a", "a", None, "b", "b", "a"]) == [("a", 0, 2), ("b", 3, 5), ("a", 5, 6)]
+
+
+def test_block_average_aligns_each_block_to_its_start(qt_app):
+    from mne_rt.viz import RunComparison
+
+    # Each window: its place in the block, plus 10 in task; a paused one is left out.
+    p = _blocked(lambda k, c: k % 4 + 10 * (c == "task"), paused=(1,))
+    w = RunComparison([p, _blocked(lambda k, c: 0.0)])
+    t, mean, sd, n = w.block_average(0, "task")
+    np.testing.assert_allclose(t, [1.0, 1.5, 2.0, 2.5])  # window ends from the block's start
+    np.testing.assert_allclose(mean, [10, 11, 12, 13])
+    np.testing.assert_allclose(sd, 0.0, atol=1e-12)
+    assert n.tolist() == [5, 5, 5, 5]
+    assert w.block_average("#1", "rest")[3].tolist() == [5, 4, 5, 5]  # window 1 paused
+    assert w.block_average(0, "nothing")[0].size == 0
+
+
+def test_the_regulation_effect_compares_task_with_rest(qt_app):
+    from mne_rt.viz import RunComparison
+
+    rng = np.random.default_rng(0)
+    noise = rng.normal(size=40)
+    runs = [_blocked(lambda k, c, g=g: g * (c == "task") + noise[k]) for g in (0.0, 1.0, 3.0)]
+    w = RunComparison(runs)
+    assert (w.task, w.rest) == ("task", "rest")
+    eff = w.effects()
+    d = [eff[label]["d"] for label in w.labels]
+    assert d[0] < d[1] < d[2] and d[2] > 2
+    assert eff["#1"]["n_task"] == eff["#1"]["n_rest"] == 20
+    w.set_conditions("rest", "task")  # the other way round
+    assert w.effects()["#3"]["d"] == pytest.approx(-d[2])
+    assert w._task_box.currentText() == "rest"
+    w.set_conditions("task", None)
+    assert np.isnan(w.effects()["#1"]["d"])
+
+
+def test_the_learning_curve_leaves_transfer_runs_out_of_its_slope(qt_app):
+    from mne_rt.viz import RunComparison
+
+    rng = np.random.default_rng(1)
+    noise = rng.normal(size=40)
+    runs = [_blocked(lambda k, c, g=g: g * (c == "task") + noise[k]) for g in (0.5, 1.0, 1.5, 9.0)]
+    w = RunComparison(runs, transfer=[3])
+    y, slope = w.learning_curve()
+    assert w.transfer == ["#4"]
+    assert np.all(np.diff(y[:3]) > 0) and y[3] > y[2]
+    assert slope == pytest.approx(np.polyfit([0, 1, 2], y[:3], 1)[0])
+    assert w.learning_curve("reward")[0].shape == (4,)
+    assert w.learning_curve("task")[0] == pytest.approx([0.5, 1.0, 1.5, 9.0], abs=0.5)
+    assert RunComparison(runs, transfer=["#2", "#4"]).transfer == ["#2", "#4"]
+
+
+def test_values_from_each_runs_baseline(qt_app):
+    from mne_rt.viz import RunComparison
+
+    ref = {"sensor_power": {"mean": 10.0, "sd": 2.0, "n_windows": 60}}
+    day1 = _blocked(lambda k, c: 10.0 + 2.0 * (c == "task"), ref=ref)
+    day2 = _blocked(lambda k, c: 20.0 + 4.0 * (c == "task"))  # saved before 1.4
+    w = RunComparison([day1, day2], reference="baseline")
+    eff = w.effects()
+    assert eff["#1"]["task"] == pytest.approx(1.0) and eff["#1"]["rest"] == pytest.approx(0.0)
+    assert np.isnan(eff["#2"]["task"])
+    assert w.baseline_notes() == {"#1": "", "#2": "saved before MNE-RT 1.4"}
+    w.set_reference("recorded")
+    assert w.effects()["#2"]["task"] == pytest.approx(24.0)
+    assert w._ref_box.currentIndex() == 0
+    none = _blocked(lambda k, c: 1.0, ref=None)
+    none["meta"]["baseline_reference"] = None
+    none["meta"]["baseline_reference_note"] = "the session's values are z-scores"
+    assert "z-scores" in RunComparison([none, day1]).baseline_notes()["#1"]
+
+
+@pytest.mark.parametrize(
+    "kw, match",
+    [
+        ({"transfer": ["run 9"]}, "No run 'run 9'"),
+        ({"transfer": [5]}, "No run 5"),
+        ({"reference": "z"}, "reference must be"),
+        ({"task": "nap"}, "condition 'nap'"),
+    ],
+)
+def test_refuses_what_it_cannot_compare_by(qt_app, kw, match):
+    from mne_rt.viz import RunComparison
+
+    with pytest.raises(ValueError, match=match):
+        RunComparison([_blocked(lambda k, c: 0.0), _blocked(lambda k, c: 1.0)], **kw)
+
+
+def test_refuses_an_unknown_measure(qt_app):
+    from mne_rt.viz import RunComparison
+
+    w = RunComparison([_blocked(lambda k, c: 0.0), _blocked(lambda k, c: 1.0)])
+    with pytest.raises(ValueError, match="metric"):
+        w.learning_curve("auc")
+    with pytest.raises(ValueError, match="reference"):
+        w.set_reference("z")

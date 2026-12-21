@@ -669,8 +669,8 @@ def test_replay_of_several_sessions_compares_them(parser, monkeypatch):
     made = {}
 
     class _Runs:
-        def __init__(self, fnames):
-            made["fnames"] = fnames
+        def __init__(self, fnames, **kw):
+            made.update(fnames=fnames, **kw)
 
         def show(self):
             pass
@@ -678,6 +678,19 @@ def test_replay_of_several_sessions_compares_them(parser, monkeypatch):
     monkeypatch.setattr(viz, "RunComparison", _Runs)
     monkeypatch.setattr(QApplication, "exec", lambda self: 0)
     cli._cmd_replay(parser.parse_args(["replay", "run-01_beh.json", "run-02_beh.json"]))
-    assert made == {"fnames": ["run-01_beh.json", "run-02_beh.json"]}
+    assert made == {
+        "fnames": ["run-01_beh.json", "run-02_beh.json"],
+        "task": None,
+        "rest": None,
+        "transfer": None,
+        "reference": "recorded",
+    }
+    files = ["run-01_beh.json", "run-02_beh.json", "run-03_beh.json"]
+    extra = ["--task", "up", "--rest", "rest", "--reference", "baseline"]
+    cli._cmd_replay(parser.parse_args(["replay", *files, *extra, "--transfer", files[2], "run 2"]))
+    assert made["transfer"] == [2, "run 2"]  # a file is its position
+    assert (made["task"], made["rest"], made["reference"]) == ("up", "rest", "baseline")
     with pytest.raises(SystemExit, match="take one session"):
         cli._cmd_replay(parser.parse_args(["replay", "a.json", "b.json", "--export", "c.mp4"]))
+    with pytest.raises(SystemExit, match="compare runs"):
+        cli._cmd_replay(parser.parse_args(["replay", "a.json", "--task", "up"]))
