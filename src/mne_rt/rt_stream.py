@@ -2668,7 +2668,9 @@ class RTStream(ModalityMixin):
             Where each window's NF values are sent: any number of
             :class:`~mne_rt.osc.OSCSender` (broadcast over OSC) and
             :class:`~mne_rt.lsl_output.LSLSender` (an LSL outlet; faster and
-            more reliable than OSC for same-machine feedback) objects.
+            more reliable than OSC for same-machine feedback) objects; and
+            :class:`~mne_rt.monitor.SessionMonitor`, which serves the session's
+            state read-only over HTTP, for an operator outside the room.
 
             .. versionadded:: 1.4.0
                Replaces ``osc_sender`` and ``lsl_sender``.
@@ -2811,6 +2813,7 @@ class RTStream(ModalityMixin):
         track_snr = "snr" in o.track
         snr_frange = o.track.get("snr")
         osc_senders, lsl_senders = o.osc, o.lsl
+        monitors = o.monitors
         self.feedback_outputs = ["osc"] * bool(osc_senders) + ["lsl"] * bool(lsl_senders)
         save_raw, save_tsv = "raw" in o.save, "tsv" in o.save
         bad_channel_params = o.track.get("bad_channels")
@@ -3950,7 +3953,7 @@ class RTStream(ModalityMixin):
                         _win_gated.append(0 if _in_gate else 1)
 
                     _n_total_windows[0] += 1
-                    if op_panel is not None:
+                    if op_panel is not None or monitors:
                         # 0 good, 1 flat (under a thousandth of the artifact limit),
                         # 2 noisy (over it); channels without a limit count as good.
                         _ptp = np.ptp(data, axis=1)
@@ -4243,6 +4246,68 @@ class RTStream(ModalityMixin):
                 logger.debug("Acquisition failure traceback", exc_info=True)
             finally:
                 done_event.set()
+                # Here, so a session that ends any way at all, an error or an
+                # interrupt included, leaves its final state.
+                for _m in monitors:
+                    _m._detach()
+
+        if monitors:
+            _mon_names = list(self._acquired_ch_names())
+
+            def _monitor_state() -> dict:
+                # Read from the monitor's thread: each list is copied once, and
+                # the last items read, never changed.
+                t0 = _op_t_start[0]
+                verdicts = list(_win_crossed)
+                rates = {}
+                for m in _display_mods:
+                    seen = [bool(v[m]) for v in verdicts if m in v]
+                    rates[m] = float(np.mean(seen)) if seen else None
+                quality = _op_quality[0]
+                flat = noisy = []
+                if quality is not None and len(quality) == len(_mon_names):
+                    flat = [c for c, q in zip(_mon_names, quality) if q == 1]
+                    noisy = [c for c, q in zip(_mon_names, quality) if q == 2]
+                n_tot = _n_total_windows[0]
+                return {
+                    "status": "ended" if done_event.is_set() else "running",
+                    "subject": self.subject_id,
+                    "session": self.session,
+                    "run": run,
+                    "modalities": list(_display_mods),
+                    "duration_s": duration,
+                    "elapsed_s": 0.0 if t0 is None else min(_now() - t0, duration),
+                    "n_windows": n_tot,
+                    "feedback": {
+                        "paused": _op_paused.is_set(),
+                        "condition": _op_condition[0],
+                        "values": {
+                            m: nf_data[m][-1] if nf_data[m] else None for m in _display_mods
+                        },
+                        "thresholds": {
+                            m: getattr(_proto_map.get(m), "current_threshold", None)
+                            for m in _display_mods
+                        },
+                        "reward_rate": rates,
+                    },
+                    "quality": {
+                        "flat": flat,
+                        "noisy": noisy,
+                        "artifact_rate": (
+                            _n_artifact_windows[0] / n_tot
+                            if track_artifact_rate and n_tot
+                            else None
+                        ),
+                    },
+                    "n_markers": len(_markers),
+                    "operator": [
+                        {"t_s": t - t0 if t0 is not None else None, "kind": k, "text": x}
+                        for t, k, x in list(_op_events)
+                    ],
+                }
+
+            for _m in monitors:
+                _m._attach(_monitor_state)
 
         # Start acquisition thread
 

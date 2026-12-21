@@ -317,6 +317,11 @@ and live visualisation.
     mne-rt run --subject sub01 --subjects-dir /data --duration 600 \
                  --modality sensor_power --lsl-output
 
+    # The session's state for an operator at another computer
+    mne-rt run --subject sub01 --subjects-dir /data --duration 600 \
+                 --modality sensor_power --monitor 8765 --monitor-host 0.0.0.0 \
+                 --monitor-token "$TOKEN"
+
     # From a mock file with artifact correction
     mne-rt run --subject sub01 --subjects-dir /data --duration 300 \
                  --mock --fname /data/sub01/session.fif \
@@ -486,6 +491,17 @@ Options (inherits all ``baseline`` flags above, plus):
    * - ``--lsl-stream-name``
      - MNE_RT
      - LSL stream name (only with ``--lsl-output``)
+   * - ``--monitor``
+     - —
+     - Serve the session's state read-only at ``http://HOST:PORT/state``
+       (:class:`~mne_rt.SessionMonitor`), for an operator outside the room
+   * - ``--monitor-host``
+     - 127.0.0.1
+     - With ``--monitor``: the address to listen on; ``0.0.0.0`` for every
+       network the machine is on
+   * - ``--monitor-token``
+     - —
+     - With ``--monitor``: a token each request must carry (``?token=...``)
    * - ``--smoothing``
      - 0.25
      - EMA smoothing factor applied to each feature value (``1.0`` = no smoothing,
