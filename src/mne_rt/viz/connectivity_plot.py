@@ -616,10 +616,8 @@ class ConnectivityPlot(QMainWindow):
         signed = lo < 0
         cmap = colormaps["RdBu_r" if signed else "viridis"]
         norm = Normalize(lo, hi)
-        # The head or circle is drawn when what it shows changes; every window
-        # only recolours and resizes the edges.
-        # Each key is set once its drawing succeeded: one that failed is tried
-        # again at the next window.
+        # The head or circle is redrawn only when it changes; each window recolours
+        # the edges. A key is set once its drawing succeeded, so a failure is retried.
         key = (self._current, tuple(series.visible), self._show_names)
         if series.space == "source":
             if key != self._circle_for:

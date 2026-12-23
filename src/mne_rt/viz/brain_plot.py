@@ -270,7 +270,6 @@ class BrainPlot:
         self._lh_ema: np.ndarray | None = None
         self._rh_ema: np.ndarray | None = None
 
-        # Custom band overlay state
         self._custom_band_hz: tuple[float, float] | None = None
 
         # Parcels: the atlas drawn, the ones followed, and every parcel's values
@@ -519,9 +518,8 @@ class BrainPlot:
         self._add_cortex_actor(p)
         self._add_scalar_bar(p)
 
-        # FXAA only: SSAO (a 256-sample kernel), SSAA (the frame rendered several
-        # times over) and eye-dome lighting (made for point clouds) cost a weak
-        # GPU far more than they add, and made offscreen VTK report errors.
+        # FXAA only: SSAO, SSAA and eye-dome lighting cost a weak GPU far more than
+        # they add, and make offscreen VTK report errors.
         p.enable_anti_aliasing("fxaa")
         p.add_camera_orientation_widget()
         p.camera_position = "yz"
@@ -622,7 +620,6 @@ class BrainPlot:
 
         self._add_panel_groups(root, panel)
 
-        # View
         lay = _panel.group(root, "View")
         self._surf_combo = QComboBox(panel)
         self._surf_combo.addItems(self._surfaces())
@@ -672,7 +669,6 @@ class BrainPlot:
         bg_combo.currentTextChanged.connect(_on_bg)
         labelled(lay, "Background", bg_combo)
 
-        # Activity
         lay = _panel.group(root, "Activity")
         # What the live display computes: a band, or activation. In a box of its
         # own, which a view of other data (EvokedBrainPlot) leaves out.
@@ -762,7 +758,6 @@ class BrainPlot:
             rl.addWidget(cb)
         lay.addWidget(r)
 
-        # Parcels
         lay = _panel.group(root, "Parcels")
         self._parc_combo = QComboBox(panel)
         self._parc_combo.addItems(["None", *_brain_parcels.PARCELLATIONS.values()])
@@ -795,7 +790,6 @@ class BrainPlot:
         rl.addWidget(clear_parcels)
         lay.addWidget(r)
 
-        # Actions
         lay = _panel.group(root, "Actions")
         reset_btn = self._reset_btn = QPushButton("Reset activity  (r)", panel)
         reset_btn.clicked.connect(self.reset_activity)
@@ -829,9 +823,8 @@ class BrainPlot:
         )
         p.app_window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
         self._add_trace_dock(p)
-        # The window around the view and the docks' titles in the panel's colour:
-        # left to the system's, they framed the dark view and panel in light grey.
-        # Not the whole QSS: the render view is a QWidget too.
+        # The window frame and dock titles in the panel's colour, not the system's
+        # light grey. Not the whole QSS: the render view is a QWidget too.
         p.app_window.setStyleSheet(
             f"QMainWindow {{ background: {_panel.BG}; }}"
             f"QDockWidget {{ color: {_panel.TEXT}; font-weight: bold; }}"
@@ -1148,9 +1141,8 @@ class BrainPlot:
         self._draw_outlines(geometry)
 
     def _draw_outlines(self, geometry) -> None:
-        # As tubes, which shading rims in dark, so that the atlas colour reads
-        # over any colour map: precentral's violet vanished on viridis as a flat
-        # line, and a dark casing under it, flat too, cut it into dashes.
+        # As tubes, whose shaded rims keep the atlas colour readable over any colour
+        # map.
         for k, i in enumerate(self._selected):
             actor, _ = self._add_lines(
                 self._outline_points([i], 0.6 + 0.05 * k, geometry),

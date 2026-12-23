@@ -391,7 +391,6 @@ class OperatorPanel(QMainWindow):
         grid.setColumnStretch(0, 1)
         box.addLayout(grid)
 
-        # Controls
         box = _panel.group(left, "Controls")
         self._pause_btn = QPushButton("Pause feedback  (P)", central)
         self._pause_btn.setMinimumHeight(30)

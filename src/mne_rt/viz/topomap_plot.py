@@ -227,7 +227,6 @@ class TopomapPlot(QMainWindow):
         self._display_alpha = check_smoothing(display_smoothing)
         self._bp_ema: dict[str, np.ndarray] = {}
 
-        # Detect channel type for plot_topomap
         self._ch_type = self._detect_ch_type()
         self._topo_picks = self._get_topo_picks()
         self._interp_picks = np.array([], dtype=int)
@@ -558,7 +557,6 @@ class TopomapPlot(QMainWindow):
         for band_name in self._bands:
             self._add_band_checkbox(band_name)
 
-        # Custom frequency range
         self._bands_layout.addSpacing(6)
         lbl = QLabel("Custom band (Hz):")
         lbl.setStyleSheet("color:#8888aa; font-size:10px; font-weight:600;")
@@ -741,7 +739,7 @@ class TopomapPlot(QMainWindow):
                 if band not in self._bp_ema:
                     self._bp_ema[band] = pw.copy()
                 else:
-                    # NaN-safe: one bad window used to blank a channel for good.
+                    # NaN-safe: one bad window must not blank a channel for good.
                     self._bp_ema[band] = ema_step(self._bp_ema[band], pw, self._display_alpha)
                 band_powers[band] = np.where(np.isfinite(pw), self._bp_ema[band], np.nan)
 
@@ -780,11 +778,8 @@ class TopomapPlot(QMainWindow):
             # fallback of _sensor_positions).
             own_sensors = isinstance(self._topo_pos, np.ndarray)
             try:
-                # The head, nose and ears in a light colour: black disappeared on
-                # the dark background (plot_topomap draws them in axes.edgecolor).
-                # In units of the peak: plot_topomap's cubic interpolation stops
-                # on an absolute tolerance, and at powers of 1e-10 V² its image
-                # was a few percent off.
+                # Head, nose and ears light: plot_topomap draws them in axes.edgecolor. In
+                # units of the peak: its interpolation stops on an absolute tolerance.
                 finite = np.abs(powers[np.isfinite(powers)])
                 scale = float(finite.max()) if finite.size and finite.max() > 0 else 1.0
                 with matplotlib.rc_context({"axes.edgecolor": _theme.TICK_TEXT}):

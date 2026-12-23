@@ -73,9 +73,7 @@ _COND_COLORS = [
     "#06b6d4",  # cyan
 ]
 
-# Region colour gradient stops: (normalised_y, R, G, B)
-# y=0 is frontal (top of scalp in standard orientation → small y),
-# y=1 is occipital (bottom).
+# Region colour stops (normalised_y, R, G, B): y=0 frontal, y=1 occipital.
 _REGION_STOPS = [
     (0.0, 0x3B, 0x82, 0xF6),  # #3b82f6 blue       – frontal
     (0.3, 0x06, 0xB6, 0xD4),  # #06b6d4 cyan       – fronto-central
@@ -117,7 +115,6 @@ def _region_color(xn: float, yn: float) -> tuple[int, int, int]:
                 int(g0 + alpha * (g1 - g0)),
                 int(b0 + alpha * (b1 - b0)),
             )
-    # Clamp to last stop
     return (_REGION_STOPS[-1][1], _REGION_STOPS[-1][2], _REGION_STOPS[-1][3])
 
 
@@ -211,7 +208,6 @@ class ButterflyPlot(QMainWindow):
         self._epoch_buf: dict[str, list[np.ndarray]] = {c: [] for c in self._conditions}
         self._n_per: dict[str, int] = {c: 0 for c in self._conditions}
 
-        # Display state
         self._yscale = 1.0
         self._linewidth = 0.8
         self._show_bl = True
@@ -250,7 +246,6 @@ class ButterflyPlot(QMainWindow):
         root.setSpacing(0)
         root.setContentsMargins(0, 0, 0, 0)
 
-        # Canvas
         pg.setConfigOptions(antialias=True, background=_BG, foreground=_DIM)
 
         self._glw = pg.GraphicsLayoutWidget()
@@ -258,7 +253,6 @@ class ButterflyPlot(QMainWindow):
         self._glw.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         root.addWidget(self._glw, stretch=1)
 
-        # Sidebar
         root.addWidget(self._build_sidebar())
 
         # Condition plots
@@ -275,7 +269,6 @@ class ButterflyPlot(QMainWindow):
             self._style_plot(plot)
             self._cond_plots[cond] = plot
 
-            # t = 0 dashed line
             t0_line = pg.InfiniteLine(
                 pos=self.tmin + (self.tmax - self.tmin) * 0,  # actual pos=0s
                 angle=90,
@@ -294,7 +287,6 @@ class ButterflyPlot(QMainWindow):
             plot.getViewBox().addItem(grid)
             self._grid_items.append(grid)
 
-            # One curve per channel
             curves: list[pg.PlotCurveItem] = []
             for ch_i in range(self._n_ch):
                 xn, yn = self._norm_pos[ch_i]
@@ -307,7 +299,6 @@ class ButterflyPlot(QMainWindow):
                 curves.append(curve)
             self._curves[cond] = curves
 
-            # Condition title (top-left TextItem)
             title = pg.TextItem(
                 f"{cond}  (n = 0)",
                 color=_TEXT,
@@ -318,16 +309,14 @@ class ButterflyPlot(QMainWindow):
             title.setPos(self.tmin, 0)
             self._cond_titles[cond] = title
 
-        # A time axis (latencies were unreadable with none) in a row of its own
-        # under the plots, so they keep one height; in ms, as the time window
-        # controls and the other ERP viewers.
+        # A time axis in a row of its own under the plots, so they keep one height;
+        # in ms, as in the other ERP viewers.
         last_view = self._cond_plots[self._conditions[-1]].getViewBox()
         self._time_axis = _theme.linked_axis("bottom", last_view, _theme.pixel_ratio(self))
         self._time_axis.setScale(1000.0)
         self._time_axis.setLabel("Time", units="ms", **_theme.axis_title())
         self._glw.addItem(self._time_axis, row=n_conds, col=0)
 
-        # Ensure equal row stretches
         for row_idx in range(n_conds):
             self._glw.ci.layout.setRowStretchFactor(row_idx, 1)
         self._glw.ci.layout.setRowStretchFactor(n_conds, 0)
