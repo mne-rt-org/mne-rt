@@ -272,6 +272,7 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- The complete neurofeedback session example starts its first simulated alpha burst at 20 s instead of 2 s, after the 10 s baseline, so the baseline that ERD/ERS is measured against no longer holds a burst.
 - Two study-design examples: a sham-controlled study over two sessions with transfer runs, saved in BIDS and analysed offline, and a crossover comparing a fixed and an adaptive threshold.
 - The :ref:`visualization` page is a gallery of the viewers in five groups, each card saying what the viewer shows and when to use it, and each viewer has a page of its own.
 - New tutorial :ref:`tut-measure-latency`: a session's loop latency and each modality's time per
