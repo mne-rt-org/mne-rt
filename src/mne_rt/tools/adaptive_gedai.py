@@ -51,9 +51,8 @@ try:
         compute_wavelet_level,
     )
 except ImportError as exc:
-    # Raising here would make `import mne_rt` fail without gedai, since this
-    # module is imported by mne_rt/__init__.py and rt_stream.py. Defer the error
-    # to the point of use instead.
+    # Raised where it is used: `import mne_rt` loads this module and must work
+    # without gedai.
     _GEDAI_IMPORT_ERROR: ImportError | None = exc
 else:
     _GEDAI_IMPORT_ERROR = None

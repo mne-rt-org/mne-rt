@@ -180,7 +180,6 @@ class RLProtocol:
         are counted in :attr:`n_explored` but are not recorded in the hit
         history used for the threshold-update rule.
         """
-        # EMA smoothing
         if self.smoothing > 0.0:
             if self._smoothed is None:
                 self._smoothed = float(value)
@@ -194,9 +193,8 @@ class RLProtocol:
         self._judged = None
         self._value_history.append(smoothed)
 
-        # Running std from the rolling window. No floor: a degenerate spread
-        # gives 0.0, which freezes the adaptive threshold below instead of
-        # teleporting it by an arbitrary constant.
+        # No floor: a zero spread freezes the threshold instead of moving it by
+        # an arbitrary constant.
         running_std: float = 0.0
         if len(self._value_history) > 1:
             vals = list(self._value_history)
@@ -206,7 +204,6 @@ class RLProtocol:
         if self._n_evaluated <= self.warmup_windows:
             return False, 0.0
 
-        # Threshold crossing check
         self._judged = float(self._threshold)  # before the update moves it
         if self.direction == "up":
             real_crossed = smoothed > self._threshold
@@ -218,14 +215,10 @@ class RLProtocol:
 
         if is_explore:
             self._n_explored += 1
-            crossed = True
-            # Exploration does NOT count toward hit rate for threshold update
+            crossed = True  # not counted in the hit rate the threshold follows
         else:
             crossed = real_crossed
-            # Record in hit history only for non-exploration windows
             self._hit_history.append(real_crossed)
-
-            # RL threshold update
             if self._hit_history:
                 current_hit_rate = sum(self._hit_history) / len(self._hit_history)
                 update = self.lr * (current_hit_rate - self.target_hit_rate) * running_std
@@ -236,8 +229,8 @@ class RLProtocol:
                 else:
                     self._threshold -= update
 
-        # Magnitude. The std was already vetted against the data's mean; vetting it
-        # against the threshold too would zero it when their scales differ.
+        # The std is vetted against the data's mean, not the threshold, whose
+        # scale can differ.
         magnitude = (
             abs(smoothed - self._threshold) / running_std if crossed and running_std > 0.0 else 0.0
         )

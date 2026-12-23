@@ -38,7 +38,7 @@ from mne.simulation import (
 )
 
 _MEG_AMPLITUDE_SCALE = 1e-12  # 1 pT — typical MEG dipole projection amplitude
-_EEG_AMPLITUDE_SCALE = 10e-9  # 10 nV scaling factor (matches original code)
+_EEG_AMPLITUDE_SCALE = 10e-9  # 10 nV
 
 
 def simulate_raw(
@@ -167,7 +167,6 @@ def simulate_raw(
     if data_type not in ("eeg", "meg"):
         raise ValueError(f"data_type must be 'eeg' or 'meg', got {data_type!r}")
 
-    # Build sensor info
     raw_info = _make_sensor_info(data_type, sfreq, n_eeg_channels)
 
     # fsaverage source space + forward solution
@@ -189,7 +188,6 @@ def simulate_raw(
     )
     src = fwd["src"]
 
-    # Source time series
     tstep = 1.0 / raw_info["sfreq"]
     n_samples = int(duration * raw_info["sfreq"])
     t = np.arange(n_samples) * tstep
@@ -370,7 +368,6 @@ def simulate_nf_session(
             scale = np.where(freqs == 0, 0.0, 1.0 / np.sqrt(freqs))
         fft_vals *= scale
         pink = np.fft.irfft(fft_vals, n=n)
-        # Normalise to unit RMS
         rms = np.sqrt(np.mean(pink**2))
         return pink / (rms + 1e-30)
 
@@ -432,7 +429,6 @@ def simulate_nf_session(
         )
         for c in range(n_channels):
             burst[c] = sosfiltfilt(sos, burst[c])
-        # Normalise burst to unit RMS then scale
         rms_burst = np.sqrt(np.mean(burst**2, axis=1, keepdims=True))
         burst /= rms_burst + 1e-30
         data[:, ws:we] += muscle_amplitude * burst

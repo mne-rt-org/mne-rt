@@ -163,9 +163,8 @@ def _save_with_mne_bids(
         root=output_dir,
         datatype="eeg",
     )
-    # A recording made live is in memory, not in a file mne-bids could copy, so
-    # it is converted; BIDS-EEG does not take FIF, and BrainVision is its usual
-    # format.
+    # A live recording is in memory, not a file mne-bids could copy; BIDS-EEG
+    # takes BrainVision, not FIF.
     mne_bids.write_raw_bids(
         raw,
         bids_path=bids_path,
@@ -284,14 +283,12 @@ def _write_nf_beh_tsv(
     logger.info("NF behavioural data saved to %s", tsv_path)
 
 
-#: Columns that carry a time in seconds. These need fixed-point formatting: at a
-#: session-relative onset of ~1234 s, ``%.6g`` rounds to 10 ms, which is far too
-#: coarse to align a window against a stimulus log.
+#: Columns in seconds, written in fixed point: at ~1234 s, ``%.6g`` rounds to
+#: 10 ms, too coarse to align a window with a stimulus log.
 _TIME_COLUMNS = ("onset", "duration")
 
-#: Trial-level columns, written next to the timing they describe and ahead of
-#: the features. Each appears only when the session recorded it, so a run with
-#: no marker stream produces the same table as before.
+#: Trial-level columns, after the timing and before the features; each only
+#: when the session recorded it.
 _MARKER_COLUMNS = ("condition", "n_markers", "gated", "paused", "rejected")
 
 
@@ -477,9 +474,7 @@ def _column_descriptions(columns: list, meta: dict) -> dict:
             }
             _levels = {k: k for k in sorted(meta.get("marker_id", {}) or {})}
             if _levels:
-                # Omitted rather than written as null: a reader doing
-                # ``Levels.items()`` would get an AttributeError, and codes with
-                # no label are recorded as the code itself and never appear here.
+                # Omitted, not null: a reader doing ``Levels.items()`` would fail.
                 descriptions[col]["Levels"] = _levels
         elif col == "n_markers":
             descriptions[col] = {
