@@ -17,6 +17,8 @@ Enhancements
   Cohen's d) over the runs with its slope, marks transfer runs, and can show each run as its change from its baseline.
 - :class:`~mne_rt.viz.RunComparison` can overlay the runs on one plot, align them on their first block of a condition,
   open every run of a subject (:meth:`~mne_rt.viz.RunComparison.from_subject`), and save its figure and table.
+- :meth:`~mne_rt.RTStream.create_report` adds the subject's neurofeedback runs so far, each run's reward rate and
+  regulation effect with their slope over the runs, when there are earlier runs (``include_runs=False`` leaves it out).
 - A session saves each feature's mean and SD on the baseline, the reference
   :class:`~mne_rt.viz.RunComparison` compares runs on different days with.
 - :class:`~mne_rt.SessionMonitor` (``outputs=[SessionMonitor(8765)]``, ``mne-rt run --monitor 8765``) serves a

@@ -6904,6 +6904,143 @@ class RTStream(ModalityMixin):
 
     # report helpers
 
+    def _report_runs(self, report, modalities: list) -> None:
+        """The subject's neurofeedback runs up to this one, compared, if there
+        are at least two."""
+        from mne_rt import _runs
+
+        try:
+            files, labels, starts = _runs.subject_runs(
+                self.subject_dir.parent, bids_task="neurofeedback"
+            )
+        except ValueError as err:  # several subjects in one folder, say
+            logger.info("The report has no run comparison: %s", err)
+            return
+        stem = getattr(self, "_session_stem", None)
+        this = self.subject_dir / "beh" / f"{stem}_beh.json" if stem else None
+        started = self._session_meta().get("start_time")
+        # Its file, unless an earlier recording under the same name (no run=)
+        # is still there: then this one is not saved yet.
+        k = files.index(this) if this is not None and this in files else None
+        if k is not None and started and starts[k] and starts[k] != started:
+            k = None
+        if k is not None:
+            keep = list(range(k + 1))
+        else:  # not saved yet: the runs recorded before it (a file with no time, before 1.4)
+            this = None
+            keep = [i for i, t in enumerate(starts) if not started or not t or t < started]
+        files, labels = [files[i] for i in keep], [labels[i] for i in keep]
+        if len(files) < 2:
+            return
+        try:
+            runs = _runs.load_runs(files, labels)
+        except (OSError, ValueError) as err:
+            logger.warning("The report has no run comparison: %s", err)
+            return
+        shared = [m for m in modalities if all(m in r._mods for r in runs)]
+        if not shared:
+            return
+        m = shared[-1] if getattr(self, "_combined_name", None) in shared else shared[0]
+        conds = _runs.conditions(runs)
+        task, rest = _runs.task_and_rest(conds, None, None)
+        # A run with no rewards for the feature had no feedback: a transfer run.
+        transfer = np.array([m not in r._rewarded for r in runs])
+        n = len(runs)
+        rows = _runs.table_rows(
+            runs,
+            runs,
+            m,
+            conds=conds,
+            task=task,
+            rest=rest,
+            transfer=transfer,
+            offsets=[0.0] * n,
+            align=None,
+            values="As recorded",
+        )
+
+        def fmt(v, spec):
+            return "—" if v is None or (isinstance(v, float) and not np.isfinite(v)) else spec % v
+
+        header = ("Run", "Reward rate", *(f"in {c}" for c in conds), "Task − rest (d)")
+        table = [
+            (
+                r["run"]
+                + (" (no feedback)" if r["transfer"] else "")
+                + (" ← this run" if this is not None and k == n - 1 else ""),
+                fmt(r["reward_rate_%"], "%.0f%%"),
+                *(fmt(r[f"reward_rate_{c}_%"], "%.0f%%") for c in conds),
+                fmt(r["cohen_d"], "%+.2f"),
+            )
+            for k, r in enumerate(rows)
+        ]
+        d = np.array([r["cohen_d"] for r in rows], dtype=float)
+        rate = np.array([r["reward_rate_%"] for r in rows], dtype=float)
+        x = np.arange(n)
+        fig, (ax_d, ax_r) = plt.subplots(1, 2, figsize=(10, 3.6), layout="constrained")
+        fb = ~transfer & np.isfinite(d)
+        ax_d.axhline(0.0, color="0.7", lw=1)
+        ax_d.plot(x[fb], d[fb], "o", color="0.15", ms=7)
+        ax_d.plot(
+            x[transfer & np.isfinite(d)],
+            d[transfer & np.isfinite(d)],
+            "o",
+            mfc="white",
+            mec="0.15",
+            ms=7,
+        )
+        s_d, b_d = _runs.slope(d, ~transfer)
+        if np.isfinite(s_d):
+            fx = np.array([x[fb].min(), x[fb].max()])
+            ax_d.plot(fx, b_d + s_d * fx, "--", color="0.4", lw=1)
+        ax_d.set_title(
+            f"Regulation effect, {task} − {rest} (Cohen's d)"
+            + (f"\nslope {round(s_d, 2) + 0.0:+.2f} per run" if np.isfinite(s_d) else ""),
+            fontsize=10,
+        )
+        ax_r.bar(x[np.isfinite(rate)], rate[np.isfinite(rate)], color="0.55", width=0.6)
+        s_r, _ = _runs.slope(rate, ~transfer)
+        ax_r.set_ylim(0, 100)
+        for k in np.flatnonzero(transfer):
+            ax_r.text(k, 2, "no\nfeedback", ha="center", va="bottom", fontsize=8, color="0.4")
+        names = [r.label for r in runs]
+        if this is not None:  # the run this report is about
+            names[-1] += "\n(this run)"
+        ax_r.set_title(
+            "Reward rate (%)"
+            + (f"\nslope {round(s_r, 1) + 0.0:+.1f} points per run" if np.isfinite(s_r) else ""),
+            fontsize=10,
+        )
+        for ax in (ax_d, ax_r):
+            ax.set_xticks(
+                x,
+                names,
+                rotation=30 if n > 6 else 0,
+                ha="right" if n > 6 else "center",
+            )
+            ax.spines[["top", "right"]].set_visible(False)
+            ax.set_xlim(-0.6, n - 0.4)
+        caption = (
+            f"{_label_for(m)} in each neurofeedback run of sub-{self.subject_id} saved so far, "
+            "in the order recorded. The regulation effect compares the windows of "
+            f"{task} with those of {rest} within each run; hollow points are runs without "
+            "feedback, left out of the slope. Windows overlap and follow one another, so d "
+            "describes a run and is no test."
+            if task is not None and rest is not None
+            else f"{_label_for(m)} in each neurofeedback run of sub-{self.subject_id} saved "
+            "so far; the runs have no task and rest conditions to compare."
+        )
+        report.add_figure(
+            fig=fig, title="Runs so far", caption=caption, section="Runs", tags=("runs",)
+        )
+        plt.close(fig)
+        report.add_html(
+            self._html_table(table, header=header),
+            title="Runs so far (table)",
+            section="Runs",
+            tags=("runs",),
+        )
+
     @staticmethod
     def _html_table(rows: list, *, header: Optional[tuple] = None) -> str:
         """Render ``[(label, value), ...]`` as a plain, readable HTML table."""
@@ -7195,6 +7332,7 @@ class RTStream(ModalityMixin):
         include_quality: bool = True,
         include_source: bool = True,
         include_columns: bool = True,
+        include_runs: bool = True,
     ) -> Path:
         """Generate a self-contained HTML report for the session.
 
@@ -7234,6 +7372,14 @@ class RTStream(ModalityMixin):
             modality.
         include_columns : bool, default True
             Add the data dictionary describing every saved column.
+        include_runs : bool, default True
+            When the subject has earlier neurofeedback runs saved, add the runs
+            so far: each run's reward rate and regulation effect (task minus
+            rest, as Cohen's d), with its slope over the runs, as
+            :class:`~mne_rt.viz.RunComparison` computes them. Runs without
+            rewards (transfer runs) are marked and left out of the slope.
+
+            .. versionadded:: 1.4.0
 
         Returns
         -------
@@ -7330,6 +7476,9 @@ class RTStream(ModalityMixin):
                 tags=("neurofeedback",),
             )
             plt.close(fig_nf)
+
+        if include_runs:
+            self._report_runs(report, modalities)
 
         # Markers and gating
         if include_markers and (getattr(self, "markers", None) or meta["gate_conditions"]):

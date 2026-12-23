@@ -127,6 +127,9 @@ for path in sorted(nf.subject_dir.rglob("*_beh.*")):
 #    * - Neurofeedback
 #      - The traces on the real time axis, with rewarded windows and gated
 #        conditions marked: did the signal move?
+#    * - Runs
+#      - With earlier runs of the subject saved, each run's reward rate and
+#        regulation effect: is the participant learning?
 #    * - Markers
 #      - Every marker received, and the windows of each condition
 #    * - Quality
