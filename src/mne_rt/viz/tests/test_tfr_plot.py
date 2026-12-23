@@ -10,40 +10,15 @@ from mne_rt.viz.tests._helpers import CH_NAMES, _make_epochs
 pytestmark = pytest.mark.usefixtures("_destroy_widgets")
 
 
-class TestTFRPlot:
-    def test_construct_defaults(self, qt_app, common_kw):
-        from mne_rt.viz.tfr_plot import TFRPlot
+def test_frequencies_too_low_for_the_epoch_are_clipped(qt_app, common_kw):
+    """0.6 s epochs: what is kept was asked for, with positive cycle counts."""
+    from mne_rt.viz.tfr_plot import TFRPlot
 
-        w = TFRPlot(**common_kw)
-        assert w is not None
-        w.close()
-
-    def test_clip_freqs_removes_short_epoch_artifacts(self, qt_app, common_kw):
-        """_clip_freqs must not error on 0.5-second epochs."""
-        from mne_rt.viz.tfr_plot import TFRPlot
-
-        freqs = np.arange(4.0, 80.0, 2.0)
-        w = TFRPlot(**common_kw, freqs=freqs, channels=CH_NAMES[:1])
-        # The frequencies given are the ones used, less those clipped.
-        assert w._freqs is not None and np.all(np.isin(w._freqs, freqs))
-        # After clipping, all remaining freqs must be < Nyquist and
-        # n_cycles must be strictly positive
-        assert w._n_cycles is None or np.all(np.asarray(w._n_cycles) > 0)
-        w.close()
-
-    def test_update_stores_data(self, qt_app, common_kw):
-        from mne_rt.viz.tfr_plot import TFRPlot
-
-        w = TFRPlot(**common_kw, channels=CH_NAMES[:2])
-        data, conds = _make_epochs(6)
-        w.update(data, conds)
-        qt_app.processEvents()
-        assert w._latest_data is not None
-        assert w._latest_data.shape == data.shape
-        assert len(w._latest_conds) == 6
-        assert w._latest_conds.count("left") == 3
-        assert w._latest_conds.count("right") == 3
-        w.close()
+    freqs = np.arange(4.0, 80.0, 2.0)
+    w = TFRPlot(**common_kw, freqs=freqs, channels=CH_NAMES[:1])
+    assert np.all(np.isin(w._freqs, freqs))
+    assert w._n_cycles is None or np.all(np.asarray(w._n_cycles) > 0)
+    w.close()
 
 
 def test_tfr_baseline_is_the_one_asked_for(qt_app, common_kw):

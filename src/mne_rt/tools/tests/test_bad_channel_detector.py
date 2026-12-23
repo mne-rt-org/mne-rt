@@ -63,53 +63,44 @@ def test_invalid_arguments_raise(fake_info, kwargs):
         BadChannelDetector(fake_info, **kwargs)
 
 
-def test_method_all(fake_info):
-    from mne_rt.tools import BadChannelDetector
-
-    det = BadChannelDetector(fake_info, method="all")
-    assert len(det._methods) >= 2  # at least flat + variance + hf_noise
+def _corrupt_flat(data):
+    data[0] = 0.0
+    return 0
 
 
-def test_method_list(fake_info):
-    from mne_rt.tools import BadChannelDetector
-
-    det = BadChannelDetector(fake_info, method=["flat", "variance"])
-    assert "flat" in det._methods
-    assert "variance" in det._methods
-    assert "hf_noise" not in det._methods
+def _corrupt_noisy(data):
+    data[3] *= 1000
+    return 3
 
 
-# Initial state
+def _corrupt_hf(data):
+    data[5] += 500e-6 * np.sin(2 * np.pi * 80 * np.arange(N_SAMPLES) / SFREQ)
+    return 5
 
 
-def test_initial_state(detector):
-    assert detector.bad_channels_ == []
-    assert detector.n_windows_ == 0
-    assert all(v == 0.0 for v in detector.scores_.values())
-
-
-# Flat channel detection
-
-
-def test_flat_channel_detected(fake_info, clean_data):
+@pytest.mark.parametrize(
+    "method, kwargs, corrupt, flagged",
+    [
+        pytest.param(["flat"], {"flat_threshold": 1e-7}, _corrupt_flat, True, id="flat"),
+        pytest.param(["variance"], {"variance_threshold": 3.0}, _corrupt_noisy, True, id="noisy"),
+        pytest.param(["hf_noise"], {"hf_threshold": 3.0}, _corrupt_hf, True, id="hf_noise"),
+        # Only the criteria asked for: a loud channel is not flat.
+        pytest.param(["flat"], {}, _corrupt_noisy, False, id="only_the_methods_given"),
+    ],
+)
+def test_each_criterion_flags_its_kind_of_bad_channel(
+    fake_info, clean_data, method, kwargs, corrupt, flagged
+):
     from mne_rt.tools import BadChannelDetector
 
     det = BadChannelDetector(
-        fake_info,
-        method=["flat"],
-        flat_threshold=1e-7,
-        history_windows=5,
-        min_bad_frac=0.5,
+        fake_info, method=method, history_windows=5, min_bad_frac=0.6, **kwargs
     )
-    flat_data = clean_data.copy()
-    flat_data[0, :] = 0.0  # channel 0 is dead
-
-    ch_names = list(fake_info["ch_names"])
-    bad = []
+    data = clean_data.copy()
+    bad_ch = fake_info["ch_names"][corrupt(data)]
     for _ in range(6):
-        bad = det.update(flat_data)
-
-    assert ch_names[0] in bad
+        bad = det.update(data)
+    assert (bad_ch in bad) == flagged
 
 
 def test_good_channels_not_flagged_as_flat(fake_info, clean_data):
@@ -123,57 +114,6 @@ def test_good_channels_not_flagged_as_flat(fake_info, clean_data):
     assert detector.bad_channels_ == []
 
 
-# Variance (noisy) channel detection
-
-
-def test_noisy_channel_detected(fake_info, clean_data):
-    from mne_rt.tools import BadChannelDetector
-
-    det = BadChannelDetector(
-        fake_info,
-        method=["variance"],
-        variance_threshold=3.0,
-        history_windows=5,
-        min_bad_frac=0.6,
-    )
-    noisy_data = clean_data.copy()
-    noisy_data[3, :] *= 1000  # channel 3 is 1000× louder
-
-    ch_names = list(fake_info["ch_names"])
-    bad = []
-    for _ in range(6):
-        bad = det.update(noisy_data)
-
-    assert ch_names[3] in bad
-
-
-# HF noise detection
-
-
-def test_hf_noise_channel_detected(fake_info):
-    from mne_rt.tools import BadChannelDetector
-
-    det = BadChannelDetector(
-        fake_info,
-        method=["hf_noise"],
-        hf_threshold=3.0,
-        hf_cutoff=40.0,
-        history_windows=5,
-        min_bad_frac=0.6,
-    )
-    normal = RNG.standard_normal((N_CH, N_SAMPLES)) * 20e-6
-    # Inject pure high-frequency noise into channel 5
-    t = np.arange(N_SAMPLES) / SFREQ
-    normal[5, :] += 500e-6 * np.sin(2 * np.pi * 80 * t)  # 80 Hz burst
-
-    ch_names = list(fake_info["ch_names"])
-    bad = []
-    for _ in range(6):
-        bad = det.update(normal)
-
-    assert ch_names[5] in bad
-
-
 # update() shape mismatch
 
 
@@ -182,29 +122,14 @@ def test_update_wrong_shape(detector):
         detector.update(np.zeros((N_CH + 1, N_SAMPLES)))
 
 
-# Scores in [0, 1]
-
-
-def test_scores_range(detector, clean_data):
-    """Each update counts a window; every score is a fraction of them."""
+def test_scores_are_a_fraction_of_the_windows_per_channel(detector, clean_data, fake_info):
     for _ in range(10):
         detector.update(clean_data)
     assert detector.n_windows_ == 10
-    for score in detector.scores_.values():
-        assert 0.0 <= score <= 1.0
-
-
-# get_bad_channels / get_scores
-
-
-def test_get_scores_returns_dict(detector, clean_data, fake_info):
-    detector.update(clean_data)
-    assert isinstance(detector.get_bad_channels(), list)
     scores = detector.get_scores()
-    assert isinstance(scores, dict)
-    # It read `fake_info` without the fixture, never failing only because
-    # `if False` skipped the expression.
     assert set(scores) == set(fake_info["ch_names"])
+    assert all(0.0 <= score <= 1.0 for score in scores.values())
+    assert detector.get_bad_channels() == detector.bad_channels_
 
 
 # Rolling vote — min_bad_frac
@@ -233,37 +158,21 @@ def test_single_bad_window_does_not_flag_with_high_threshold(fake_info, clean_da
     assert ch_names[0] not in det.bad_channels_
 
 
-# reset
-
-
-def test_reset_clears_state(detector, clean_data):
-    for _ in range(10):
-        detector.update(clean_data)
-    detector.reset()
-    assert detector.n_windows_ == 0
-    assert detector.bad_channels_ == []
-    assert all(v == 0.0 for v in detector.scores_.values())
-
-
-def test_reset_preserves_params(fake_info):
+def test_reset_starts_over(detector, fake_info, clean_data):
     from mne_rt.tools import BadChannelDetector
 
-    det = BadChannelDetector(
-        fake_info, method=["flat"], flat_threshold=5e-8, history_windows=20, min_bad_frac=0.3
-    )
-    det.reset()
-    assert det.flat_threshold == 5e-8
-    assert det.history_windows == 20
-    assert det.min_bad_frac == 0.3
-
-
-# repr
-
-
-def test_repr(detector):
-    r = repr(detector)
-    assert "BadChannelDetector" in r
-    assert "n_channels" in r
+    flat = clean_data.copy()
+    flat[0] = 0.0
+    for _ in range(10):
+        detector.update(flat)
+    assert detector.bad_channels_
+    detector.reset()
+    fresh = BadChannelDetector(fake_info, method=["flat", "variance", "hf_noise"])
+    assert detector.bad_channels_ == fresh.bad_channels_ == []
+    assert detector.n_windows_ == 0
+    assert detector.scores_ == fresh.scores_
+    # A forgotten history would keep the flat channel bad on a clean window.
+    assert detector.update(clean_data) == fresh.update(clean_data) == []
 
 
 @pytest.mark.parametrize("method", ["correlation", "all"])

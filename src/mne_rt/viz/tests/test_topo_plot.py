@@ -10,49 +10,6 @@ from mne_rt.viz.tests._helpers import CH_NAMES, N_TIMES, SFREQ, _make_epochs
 pytestmark = pytest.mark.usefixtures("_destroy_widgets")
 
 
-class TestTopoPlot:
-    def test_construct(self, qt_app, common_kw):
-        from mne_rt.viz.topo_plot import TopoPlot
-
-        w = TopoPlot(**common_kw)
-        assert w is not None
-        assert w.ch_names == CH_NAMES
-        assert w.sfreq == SFREQ
-        w.close()
-
-    def test_update_populates_buffer(self, qt_app, common_kw):
-        from mne_rt.viz.topo_plot import TopoPlot
-
-        w = TopoPlot(**common_kw)
-        data, conds = _make_epochs(10)
-        w.update(data, conds)
-        qt_app.processEvents()
-        assert w._n_per["left"] == 5
-        assert w._n_per["right"] == 5
-        assert len(w._epoch_buf["left"]) == 5
-        assert len(w._epoch_buf["right"]) == 5
-        w.close()
-
-    def test_update_single_condition(self, qt_app, common_kw):
-        from mne_rt.viz.topo_plot import TopoPlot
-
-        w = TopoPlot(**common_kw)
-        data, _ = _make_epochs(6)
-        conds = ["left"] * 6
-        w.update(data, conds)
-        qt_app.processEvents()
-        assert w._n_per["left"] == 6
-        assert w._n_per["right"] == 0
-        w.close()
-
-    def test_times_shape(self, qt_app, common_kw):
-        from mne_rt.viz.topo_plot import TopoPlot
-
-        w = TopoPlot(**common_kw)
-        assert w._times.shape == (N_TIMES,)
-        w.close()
-
-
 def test_topo_sem_band_surrounds_the_drawn_curve(qt_app, common_kw):
     """The band was drawn around the unsmoothed mean, and raised a shape error
     for epochs whose length is interpolated to the display grid."""

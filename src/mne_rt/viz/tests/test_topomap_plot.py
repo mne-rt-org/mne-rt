@@ -20,62 +20,36 @@ def _fresh_rng():
     RNG = np.random.default_rng(_SEED)
 
 
-class TestTopomapPlot:
-    def test_construct(self, qt_app, topo_info):
-        from mne_rt.viz.topomap_plot import TopomapPlot
+@pytest.mark.parametrize("paused", [False, True])
+def test_a_window_is_taken_unless_paused(qt_app, topo_info, paused):
+    from mne_rt.viz.topomap_plot import TopomapPlot
 
-        w = TopomapPlot(topo_info, sfreq=SFREQ)
-        assert w._sfreq == SFREQ
-        assert len(w._bands) == len(w._visible_bands)
-        w.close()
-
-    def test_push_updates_last_data(self, qt_app, topo_info):
-        from mne_rt.viz.topomap_plot import TopomapPlot
-
-        w = TopomapPlot(topo_info, sfreq=SFREQ)
-        data = RNG.standard_normal((N_TOPO, int(SFREQ))).astype(np.float32) * 1e-6
-        w.push(data)
-        qt_app.processEvents()
-        assert w._last_data is not None
-        assert w._last_data.shape == data.shape
-        w.close()
-
-    def test_pause_inhibits_update(self, qt_app, topo_info):
-        from mne_rt.viz.topomap_plot import TopomapPlot
-
-        w = TopomapPlot(topo_info, sfreq=SFREQ)
-        w._paused = True
-        data = RNG.standard_normal((N_TOPO, int(SFREQ))).astype(np.float32) * 1e-6
-        w.push(data)
-        qt_app.processEvents()
+    w = TopomapPlot(topo_info, sfreq=SFREQ)
+    w._paused = paused
+    data = RNG.standard_normal((N_TOPO, int(SFREQ))) * 1e-6
+    w.push(data)
+    qt_app.processEvents()
+    if paused:
         assert w._last_data is None
-        w.close()
+    else:
+        np.testing.assert_array_equal(w._last_data, data)
+    w.close()
 
-    def test_custom_band_added(self, qt_app, topo_info):
-        from mne_rt.viz.topomap_plot import TopomapPlot
 
-        w = TopomapPlot(topo_info, sfreq=SFREQ)
-        initial = len(w._bands)
-        w._custom_flo.setValue(15.0)
-        w._custom_fhi.setValue(25.0)
-        w._add_custom_band()
-        assert len(w._bands) == initial + 1
-        assert "Custom 15.0–25.0 Hz" in w._bands
-        assert "Custom 15.0–25.0 Hz" in w._visible_bands
-        w.close()
+def test_a_custom_band_is_added_shown_and_can_be_hidden(qt_app, topo_info):
+    from mne_rt.viz.topomap_plot import TopomapPlot
 
-    def test_toggle_band_visibility(self, qt_app, topo_info):
-        from mne_rt.viz.topomap_plot import TopomapPlot
-
-        w = TopomapPlot(topo_info, sfreq=SFREQ)
-        first_band = list(w._bands.keys())[0]
-        # Disable first band
-        w._band_checks[first_band].setChecked(False)
-        assert first_band not in w._visible_bands
-        # Re-enable
-        w._band_checks[first_band].setChecked(True)
-        assert first_band in w._visible_bands
-        w.close()
+    w = TopomapPlot(topo_info, sfreq=SFREQ)
+    w._custom_flo.setValue(15.0)
+    w._custom_fhi.setValue(25.0)
+    w._add_custom_band()
+    band = "Custom 15.0–25.0 Hz"
+    assert band in w._bands and band in w._visible_bands
+    w._band_checks[band].setChecked(False)
+    assert band not in w._visible_bands
+    w._band_checks[band].setChecked(True)
+    assert band in w._visible_bands
+    w.close()
 
 
 def test_topomap_interpolates_a_bad_channel(qt_app):

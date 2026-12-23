@@ -112,22 +112,25 @@ def _call_modality(nf_obj, mod_name, data):
     return result, delay
 
 
-def test_sensor_power(nf_obj):
-    val, delay = _call_modality(nf_obj, "sensor_power", DATA)
-    assert isinstance(val, float)
-    assert val >= 0
-    assert delay >= 0
-
-
-def test_band_ratio(nf_obj):
-    val, delay = _call_modality(nf_obj, "band_ratio", DATA)
-    assert isinstance(val, float)
-    assert delay >= 0
-
-
-def test_entropy(nf_obj):
-    val, delay = _call_modality(nf_obj, "entropy", DATA)
-    assert isinstance(val, float)
+@pytest.mark.parametrize(
+    "modality, low, high",
+    [
+        ("sensor_power", 0.0, np.inf),
+        ("band_ratio", -np.inf, np.inf),
+        ("entropy", -np.inf, np.inf),
+        ("hjorth", -np.inf, np.inf),
+        ("spectral_centroid", 0.0, SFREQ / 2),
+        # Regression: shipped in config_methods.yml, but had no _instantaneous_phase.
+        ("instantaneous_phase", -np.pi, np.pi),
+        # Generic channel names: no left/right pair is found, which may read 0.
+        ("laterality", -np.inf, np.inf),
+    ],
+)
+def test_each_modality_gives_one_value_from_its_config(nf_obj, modality, low, high):
+    """Through the real config, prep and compute path, as record_main calls it."""
+    val, delay = _call_modality(nf_obj, modality, DATA)
+    assert isinstance(val, float) and np.isfinite(val)
+    assert low <= val <= high
     assert delay >= 0
 
 
@@ -160,12 +163,6 @@ def test_spectral_entropy_leaves_out_a_flat_channel(nf_obj):
     assert np.isfinite(val)
 
 
-def test_hjorth(nf_obj):
-    val, delay = _call_modality(nf_obj, "hjorth", DATA)
-    assert isinstance(val, float)
-    assert delay >= 0
-
-
 def test_hjorth_reports_mobility_in_hz_or_complexity():
     """Regression: hjorth averaged mobility (rad/sample) and complexity
     (unitless). A 10 Hz sine has mobility 10 Hz and complexity 1."""
@@ -179,24 +176,6 @@ def test_hjorth_reports_mobility_in_hz_or_complexity():
     obj.params = {"frange": [8, 13], "measure": "activity"}
     with pytest.raises(ValueError, match="mobility"):
         obj._hjorth_prep()
-
-
-def test_spectral_centroid(nf_obj):
-    val, delay = _call_modality(nf_obj, "spectral_centroid", DATA)
-    assert isinstance(val, float)
-    assert val > 0  # centroid should be positive frequency
-
-
-def test_instantaneous_phase(nf_obj):
-    """Regression: shipped in ``config_methods.yml`` and documented as a
-    modality, but ``ModalityMixin`` had no ``_instantaneous_phase``, so
-    ``record_main(modality=["instantaneous_phase"])`` raised
-    ``NotImplementedError``. This goes through the real config -> prep ->
-    compute path, which is where the gap was."""
-    val, delay = _call_modality(nf_obj, "instantaneous_phase", DATA)
-    assert isinstance(val, float)
-    assert -np.pi <= val <= np.pi
-    assert delay >= 0
 
 
 def test_instantaneous_phase_tracks_a_known_oscillation(nf_obj):
@@ -306,13 +285,6 @@ def test_erd_ers_needs_baseline(nf_obj):
         _call_modality(nf_obj, "erd_ers", DATA)
 
 
-def test_laterality_needs_channels(nf_obj):
-    """laterality_prep auto-detects L/R channels from 10-20 names.
-    With generic EEG channel names it may return 0 — that is acceptable."""
-    val, delay = _call_modality(nf_obj, "laterality", DATA)
-    assert isinstance(val, float)
-
-
 # decode — RTDecode-backed "decode" modality
 
 
@@ -386,37 +358,17 @@ class TestSCPModality:
         obj.params = {"highpass": highpass, "lowpass": lowpass, "reference": reference}
         return obj
 
-    def test_prep_returns_dict(self):
-        obj = self._obj()
-        prep = obj._scp_prep()
-        assert "sos_lp" in prep
-        assert "sos_hp" in prep
-        assert "reference" in prep
+    @pytest.mark.parametrize("highpass", [0.0, 0.1])
+    def test_a_highpass_is_built_only_when_asked_for(self, highpass):
+        prep = self._obj(highpass=highpass)._scp_prep()
+        assert prep["sos_lp"] is not None
+        assert (prep["sos_hp"] is None) == (highpass == 0.0)
 
-    def test_prep_no_highpass(self):
-        obj = self._obj(highpass=0.0)
-        prep = obj._scp_prep()
-        assert prep["sos_hp"] is None
-
-    def test_prep_with_highpass(self):
-        obj = self._obj(highpass=0.1, lowpass=1.0)
-        prep = obj._scp_prep()
-        assert prep["sos_hp"] is not None
-
-    def test_compute_returns_float(self):
-        obj = self._obj()
-        data = _make_alpha_eeg()
-        prep = obj._scp_prep()
-        val, dt = obj._scp(data, **prep)
-        assert isinstance(val, float)
-        assert np.isfinite(val)
-
-    def test_compute_with_median_reference(self):
-        obj = self._obj(reference="median")
-        data = _make_alpha_eeg()
-        prep = obj._scp_prep()
-        val, dt = obj._scp(data, **prep)
-        assert isinstance(val, float)
+    @pytest.mark.parametrize("reference", ["mean", "median"])
+    def test_compute_returns_float(self, reference):
+        obj = self._obj(reference=reference)
+        val, _ = obj._scp(_make_alpha_eeg(), **obj._scp_prep())
+        assert isinstance(val, float) and np.isfinite(val)
 
     def test_scp_suppresses_alpha(self):
         """SCP (LP at 1 Hz) should have near-zero mean for a 10 Hz signal."""
@@ -445,29 +397,13 @@ class TestPAFModality:
         obj.params = {"frange": frange, "method": method, "smoothing": smoothing}
         return obj
 
-    def test_prep_returns_dict(self):
-        obj = self._obj()
-        prep = obj._peak_alpha_freq_prep()
-        assert "sfreq" in prep
-        assert "frange" in prep
-        assert "_paf_state" in prep
-        assert isinstance(prep["_paf_state"], list)
-        assert len(prep["_paf_state"]) == 1
-
-    def test_initial_paf_in_frange(self):
+    def test_the_estimate_starts_and_stays_in_the_band(self):
         obj = self._obj(frange=(8.0, 12.0))
         prep = obj._peak_alpha_freq_prep()
-        paf0 = prep["_paf_state"][0]
-        assert 8.0 <= paf0 <= 12.0
-
-    def test_compute_returns_float(self):
-        obj = self._obj()
-        data = _make_alpha_eeg(freq=10.0)
-        prep = obj._peak_alpha_freq_prep()
-        val, dt = obj._peak_alpha_freq(data, **prep)
-        assert isinstance(val, float)
-        assert np.isfinite(val)
-        assert isinstance(prep["_paf_state"][0], float)  # the state it keeps
+        assert 8.0 <= prep["_paf_state"][0] <= 12.0
+        val, _ = obj._peak_alpha_freq(_make_alpha_eeg(freq=10.0), **prep)
+        assert isinstance(val, float) and 8.0 <= val <= 12.0
+        assert prep["_paf_state"][0] == val  # the state it keeps
 
     def test_resolution_follows_the_window(self):
         """Regression: Welch segments were capped at 256 samples, 1 Hz at
@@ -478,14 +414,6 @@ class TestPAFModality:
         data = np.tile(np.sin(2 * np.pi * 10.25 * t), (len(obj.rec_info["ch_names"]), 1))
         val, _ = obj._peak_alpha_freq(data, **obj._peak_alpha_freq_prep())
         assert val == pytest.approx(10.25, abs=0.01)
-
-    def test_paf_within_frange(self):
-        obj = self._obj(frange=(8.0, 13.0))
-        data = _make_alpha_eeg(freq=10.0)
-        prep = obj._peak_alpha_freq_prep()
-        val, _ = obj._peak_alpha_freq(data, **prep)
-        # With EMA smoothing the estimate may not be exactly at 10 Hz but should be in range
-        assert 7.0 <= val <= 14.0
 
     def test_paf_ema_smoothing(self):
         """High smoothing should make PAF change slowly between windows."""
@@ -520,15 +448,6 @@ class TestConnectivityRatioModality:
             "mode": "cwt_morlet",
         }
         return obj
-
-    def test_prep_returns_dict(self):
-        obj = self._obj()
-        prep = obj._connectivity_ratio_prep()
-        assert "indices_num" in prep
-        assert "indices_den" in prep
-        assert "freqs" in prep
-        assert "fmin" in prep
-        assert "fmax" in prep
 
     def test_compute_returns_float(self):
         obj = self._obj()

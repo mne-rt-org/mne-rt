@@ -5,54 +5,31 @@ import pytest
 
 from mne_rt.tools.simulation import simulate_nf_session, simulate_raw
 
-# Basic output shape and types
-
 
 def test_output_types():
-    """A Raw of the duration and channels asked for, plausible EEG (finite,
-    under 1 mV peak), and a boolean NF state per sample."""
+    """A Raw of the duration, rate and channels asked for, plausible EEG
+    (finite, under 1 mV peak), and a boolean NF state per sample."""
     import mne
 
-    raw, nf_state = simulate_nf_session(duration=4.0, sfreq=256.0, n_channels=64, rng_seed=0)
+    raw, nf_state = simulate_nf_session(duration=4.0, sfreq=512.0, n_channels=64, rng_seed=0)
     assert isinstance(raw, mne.io.BaseRaw)
-    assert isinstance(nf_state, np.ndarray)
-    expected_samples = int(4.0 * 256.0)
-    assert raw.n_times == expected_samples
-    assert nf_state.shape[0] == expected_samples
+    assert raw.info["sfreq"] == 512.0
+    assert raw.n_times == nf_state.shape[0] == 4 * 512
     assert len(raw.ch_names) == 64
     assert nf_state.dtype == bool
     data = raw.get_data()
     assert np.all(np.isfinite(data))
-    assert np.max(np.abs(data)) < 1e-3  # < 1 mV
+    assert np.max(np.abs(data)) < 1e-3
 
 
-def test_sfreq_preserved():
-    raw, _ = simulate_nf_session(duration=2.0, sfreq=512.0, n_channels=64, rng_seed=0)
-    assert raw.info["sfreq"] == pytest.approx(512.0)
-
-
-# nf_state properties
-
-
-def test_nf_state_fraction():
-    """nf_state True fraction should be close to nf_epoch_fraction."""
-    frac = 0.4
+@pytest.mark.parametrize("fraction", [0.0, 0.4, 1.0])
+def test_nf_state_covers_the_fraction_asked_for(fraction):
     _, nf_state = simulate_nf_session(
-        duration=10.0, sfreq=256.0, n_channels=64, nf_epoch_fraction=frac, rng_seed=0
+        duration=10.0, sfreq=256.0, n_channels=64, nf_epoch_fraction=fraction, rng_seed=0
     )
-    observed = nf_state.sum() / len(nf_state)
-    assert abs(observed - frac) < 0.05
-
-
-@pytest.mark.parametrize("fraction", [0.0, 1.0])
-def test_nf_state_extreme_fractions(fraction):
-    _, nf_state = simulate_nf_session(
-        duration=4.0, sfreq=256.0, n_channels=64, nf_epoch_fraction=fraction, rng_seed=0
-    )
-    if fraction:
-        assert nf_state.all()
-    else:
-        assert not nf_state.any()
+    assert nf_state.mean() == pytest.approx(fraction, abs=0.05)
+    if fraction in (0.0, 1.0):
+        assert nf_state.mean() == fraction
 
 
 # Alpha reactivity
@@ -86,22 +63,14 @@ def test_alpha_reactivity_reduces_power():
     assert var_react_on < var_no_on
 
 
-# Reproducibility
-
-
-def test_rng_seed_reproducibility():
-    kwargs = dict(duration=4.0, sfreq=256.0, n_channels=64, rng_seed=7)
-    raw1, ns1 = simulate_nf_session(**kwargs)
-    raw2, ns2 = simulate_nf_session(**kwargs)
+def test_the_seed_decides_the_data():
+    kwargs = dict(duration=4.0, sfreq=256.0, n_channels=64)
+    raw1, ns1 = simulate_nf_session(**kwargs, rng_seed=7)
+    raw2, ns2 = simulate_nf_session(**kwargs, rng_seed=7)
+    raw3, _ = simulate_nf_session(**kwargs, rng_seed=8)
     np.testing.assert_array_equal(raw1.get_data(), raw2.get_data())
     np.testing.assert_array_equal(ns1, ns2)
-
-
-def test_different_seeds_give_different_data():
-    kwargs = dict(duration=4.0, sfreq=256.0, n_channels=64)
-    raw1, _ = simulate_nf_session(**kwargs, rng_seed=1)
-    raw2, _ = simulate_nf_session(**kwargs, rng_seed=2)
-    assert not np.allclose(raw1.get_data(), raw2.get_data())
+    assert not np.allclose(raw1.get_data(), raw3.get_data())
 
 
 # simulate_raw

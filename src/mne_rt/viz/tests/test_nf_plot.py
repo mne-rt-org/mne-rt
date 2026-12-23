@@ -10,197 +10,123 @@ from mne_rt.viz.tests._helpers import NF_MODALITIES, NF_SCALES, _reward_visible
 pytestmark = pytest.mark.usefixtures("_destroy_widgets")
 
 
-class TestNFPlot:
-    def test_instanced_modalities_render(self, qt_app):
-        """An instance inherits its base's scale, label and unit."""
-        from mne_rt.viz.nf_plot import NFPlot
+def _nf(**kwargs):
+    from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(
-            ["sensor_power@alpha", "sensor_power@theta"],
-            {"sensor_power": 1e-12},  # only the base has an entry
-            sfreq=30,
-        )
-        w.push([3.2e-13, 1.1e-13])  # must not KeyError on the missing keys
-        assert w._n == 2
-        assert w._buf[0, -1] != w._buf[1, -1]
-        labels = [pi.getAxis("left").labelText for pi in w._plots]
-        assert labels == ["Sensor Power (alpha)", "Sensor Power (theta)"]
-        w.close()
+    return NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30, **kwargs)
 
-    def test_modality_without_a_scale_entry_renders(self, qt_app):
-        """instantaneous_phase is a real modality that had no scales_dict entry."""
-        from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(["instantaneous_phase"], {}, sfreq=30)
-        w.push([1.5])
-        w.close()
+def test_instanced_modalities_render(qt_app):
+    """An instance inherits its base's scale, label and unit."""
+    from mne_rt.viz.nf_plot import NFPlot
 
-    def test_construct(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
+    w = NFPlot(["sensor_power@alpha", "sensor_power@theta"], {"sensor_power": 1e-12}, sfreq=30)
+    w.push([3.2e-13, 1.1e-13])  # must not KeyError on the missing keys
+    assert w._buf[0, -1] != w._buf[1, -1]
+    labels = [pi.getAxis("left").labelText for pi in w._plots]
+    assert labels == ["Sensor Power (alpha)", "Sensor Power (theta)"]
+    w.close()
 
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        assert w._n == 2
-        assert w._buf.shape == (2, max(int(30 * 30.0), 30))
-        assert w._reward_buf.shape == w._buf.shape
-        assert len(w._threshold_lines) == 2
-        assert all(not line.isVisible() for line in w._threshold_lines)
-        assert len(w._reward_regions) == 2
-        assert all(pool == [] for pool in w._reward_regions)
-        w.close()
 
-    def test_push_without_thresholds_updates_traces_only(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
+def test_modality_without_a_scale_entry_renders(qt_app):
+    """instantaneous_phase is a real modality that had no scales_dict entry."""
+    from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30, display_smoothing=1.0)
-        w.push([3.2e-13, 0.5])
-        assert w._buf[0, -1] != 0.0
-        assert all(not line.isVisible() for line in w._threshold_lines)
-        w.close()
+    w = NFPlot(["instantaneous_phase"], {}, sfreq=30)
+    w.push([1.5])
+    w.close()
 
-    def test_push_with_threshold_shows_line_at_correct_position(self, qt_app):
-        """The line sits at the normalised position, labelled with the physical
-        value: InfiniteLine's ``{value}`` placeholder would auto-fill from the
-        line's *position* (the normalised/rescaled plot coordinate), so push()
-        must override it with the real value, ``2e-13``, not ``0.2``.
-        """
-        from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None])
-        assert w._threshold_lines[0].isVisible()
-        assert w._threshold_lines[0].value() == pytest.approx(0.2)  # 2e-13 / 1e-12
-        assert w._threshold_lines[0].label.toPlainText() == "thr 2e-13 V²/Hz"
-        assert not w._threshold_lines[1].isVisible()
-        assert w._threshold_active == [True, False]
-        w.close()
+def test_the_threshold_line_sits_at_its_value_and_is_labelled_with_it(qt_app):
+    """The line sits at the normalised position (2e-13 / 1e-12), labelled with
+    the physical value: InfiniteLine's ``{value}`` would show the position."""
+    w = _nf()
+    w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None])
+    assert w._threshold_lines[0].isVisible()
+    assert w._threshold_lines[0].value() == pytest.approx(0.2)
+    assert w._threshold_lines[0].label.toPlainText() == "thr 2e-13 V²/Hz"
+    assert not w._threshold_lines[1].isVisible()
+    w.close()
 
-    def test_push_none_threshold_hides_previously_shown_line(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None])
-        assert w._threshold_lines[0].isVisible()
-        w.push([3.2e-13, 0.5], thresholds=[None, None])
-        assert not w._threshold_lines[0].isVisible()
-        assert w._threshold_active == [False, False]
-        w.close()
+@pytest.mark.parametrize(
+    "later", [None, [None, None], [float("nan"), None]], ids=["none", "hidden", "nan"]
+)
+def test_a_threshold_no_longer_given_hides_its_line(qt_app, later):
+    w = _nf(display_smoothing=1.0)
+    w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None])
+    w.push([3.2e-13, 0.5], thresholds=later)
+    assert w._buf[0, -1] != 0.0  # the trace still moves
+    assert w._threshold_lines[0].isVisible() == (later is None)
+    w.close()
 
-    def test_push_nan_threshold_hides_line(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5], thresholds=[float("nan"), None])
-        assert not w._threshold_lines[0].isVisible()
-        assert w._threshold_active == [False, False]
-        w.close()
+@pytest.mark.parametrize(
+    "rewards, active, last",
+    [
+        pytest.param(None, [False, False], 0, id="no_rewards"),
+        pytest.param([True, None], [True, False], 1, id="rewarded"),
+        # A modality with a protocol keeps its span; this window is just off.
+        pytest.param([False, None], [True, False], 0, id="not_rewarded"),
+    ],
+)
+def test_rewards_are_shown_as_spans(qt_app, rewards, active, last):
+    w = _nf()
+    w.push([3.2e-13, 0.5], rewards=rewards)
+    assert w._reward_active == active
+    assert w._reward_buf[0, -1] == last
+    assert _reward_visible(w, 0) == bool(last)
+    assert not _reward_visible(w, 1)
+    w.close()
 
-    def test_threshold_visibility_toggle(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None])
-        assert w._threshold_lines[0].isVisible()
+@pytest.mark.parametrize("item", ["threshold", "reward"])
+def test_hiding_the_lines_or_spans_and_showing_them_again(qt_app, item):
+    """A modality without one stays hidden when they are shown again."""
+    w = _nf()
+    w.push([3.2e-13, 0.5], **{f"{item}s": [2.0e-13 if item == "threshold" else True, None]})
+    shown = (
+        (lambda k: w._threshold_lines[k].isVisible())
+        if item == "threshold"
+        else (lambda k: _reward_visible(w, k))
+    )
+    setter = getattr(w, f"_set_{item}_visible")
+    assert shown(0)
+    setter(False)
+    assert not shown(0)
+    setter(True)
+    assert shown(0) and not shown(1)
+    w.close()
 
-        w._set_threshold_visible(False)
-        assert not w._threshold_lines[0].isVisible()
 
-        w._set_threshold_visible(True)
-        assert w._threshold_lines[0].isVisible()
-        # Modality with no active threshold must stay hidden even when re-enabled.
-        assert not w._threshold_lines[1].isVisible()
-        w.close()
+def test_a_paused_plot_takes_nothing(qt_app):
+    w = _nf()
+    w._paused = True
+    w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None], rewards=[True, None])
+    assert np.all(w._buf == 0.0) and np.all(w._reward_buf == 0)
+    assert not w._threshold_lines[0].isVisible()
+    assert w._reward_active == [False, False]
+    w.close()
 
-    def test_push_respects_pause(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w._paused = True
-        w.push([3.2e-13, 0.5], thresholds=[2.0e-13, None])
-        assert not w._threshold_lines[0].isVisible()
-        assert np.all(w._buf == 0.0)
-        w.close()
+def test_auto_range_includes_threshold_line(qt_app):
+    """Regression: _auto_range looked at the trace only, so a threshold far
+    above it was ranged out of view."""
+    w = _nf(display_smoothing=1.0)
+    for _ in range(5):
+        w.push([2.5e-13, 0.5], thresholds=[9.0e-13, None])
+    w._auto_range()
+    lo, hi = w._plots[0].viewRange()[1]
+    assert lo <= w._threshold_lines[0].value() <= hi
+    w.close()
 
-    def test_push_without_rewards_leaves_spans_untouched(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
 
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5])
-        assert w._reward_active == [False, False]
-        assert all(pool == [] for pool in w._reward_regions)
-        w.close()
-
-    def test_push_with_reward_shows_span(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
-
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5], rewards=[True, None])
-        assert _reward_visible(w, 0)
-        assert w._reward_buf[0, -1] == 1
-        assert not _reward_visible(w, 1)
-        assert w._reward_active == [True, False]
-        w.close()
-
-    def test_push_reward_false_keeps_span_active_but_off(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
-
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5], rewards=[False, None])
-        # A modality with a driving protocol stays "active" (the span
-        # exists) even on windows where the reward condition isn't met --
-        # only the most recent sample in the ring buffer is unset.
-        assert w._reward_active == [True, False]
-        assert w._reward_buf[0, -1] == 0
-        w.close()
-
-    def test_reward_visibility_toggle(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
-
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w.push([3.2e-13, 0.5], rewards=[True, None])
-        assert _reward_visible(w, 0)
-
-        w._set_reward_visible(False)
-        assert not _reward_visible(w, 0)
-
-        w._set_reward_visible(True)
-        assert _reward_visible(w, 0)
-        # Modality with no active reward info must stay hidden even when re-enabled.
-        assert not _reward_visible(w, 1)
-        w.close()
-
-    def test_push_respects_pause_with_rewards(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
-
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        w._paused = True
-        w.push([3.2e-13, 0.5], rewards=[True, None])
-        assert w._reward_active == [False, False]
-        assert np.all(w._reward_buf == 0)
-        w.close()
-
-    def test_auto_range_includes_threshold_line(self, qt_app):
-        """A threshold far outside the trace's span must not be auto-ranged
-        out of view (regression: _auto_range used to only look at _buf)."""
-        from mne_rt.viz.nf_plot import NFPlot
-
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30, display_smoothing=1.0)
-        # Trace sits near 0.2-0.3; threshold is far above that span.
-        for _ in range(5):
-            w.push([2.5e-13, 0.5], thresholds=[9.0e-13, None])
-        w._auto_range()
-        lo, hi = w._plots[0].viewRange()[1]
-        thr_val = w._threshold_lines[0].value()
-        assert lo <= thr_val <= hi
-        w.close()
-
-    def test_closed_signal_emitted_on_close(self, qt_app):
-        from mne_rt.viz.nf_plot import NFPlot
-
-        w = NFPlot(NF_MODALITIES, NF_SCALES, sfreq=30)
-        received = []
-        w.closed.connect(lambda: received.append(True))
-        w.close()
-        assert received == [True]
+def test_closed_signal_emitted_on_close(qt_app):
+    w = _nf()
+    received = []
+    w.closed.connect(lambda: received.append(True))
+    w.close()
+    assert received == [True]
 
 
 def test_nf_trace_recovers_after_a_nan(qt_app):

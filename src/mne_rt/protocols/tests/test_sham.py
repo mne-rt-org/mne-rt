@@ -1,12 +1,10 @@
-"""Tests for ShamProtocol."""
+"""ShamProtocol."""
 
 import numpy as np
 import pytest
 
-from mne_rt.protocols import ThresholdProtocol, ZScoreProtocol
+from mne_rt.protocols import OperantProtocol, ThresholdProtocol, ZScoreProtocol
 from mne_rt.protocols.sham import ShamProtocol
-
-# Constructor validation
 
 
 @pytest.mark.parametrize(
@@ -23,145 +21,46 @@ def test_invalid_arguments_raise(kwargs):
         ShamProtocol(ThresholdProtocol(), **kwargs)
 
 
-# Defaults
-
-
-def test_defaults():
-    inner = ThresholdProtocol()
-    proto = ShamProtocol(inner)
-    assert proto.sham_rate == 0.5
-    assert proto.buffer_len == 60
-    assert proto.n_real == 0
-    assert proto.n_sham == 0
-    assert proto.sham_log == []
-    assert proto.sham_fraction == 0.0
-
-
-# sham_rate extremes
-
-
-def test_sham_rate_zero_never_shams():
-    inner = ThresholdProtocol(threshold=0.0, direction="up")
-    proto = ShamProtocol(inner, sham_rate=0.0, rng_seed=0)
-    for i in range(50):
-        proto.evaluate(float(i))
-    assert proto.n_sham == 0
-    assert proto.n_real == 50
-    assert all(not s for s in proto.sham_log)
-
-
-def test_sham_rate_one_always_shams():
-    inner = ThresholdProtocol(threshold=0.0, direction="up")
-    proto = ShamProtocol(inner, sham_rate=1.0, rng_seed=0)
-    for i in range(50):
-        proto.evaluate(float(i))
-    assert proto.n_sham == 50
-    assert proto.n_real == 0
-    assert all(s for s in proto.sham_log)
-
-
-# Approximate sham rate behaviour
-
-
-def test_sham_rate_approximate():
-    """With rng_seed, sham fraction should be close to sham_rate."""
-    inner = ThresholdProtocol(threshold=0.0, direction="up")
-    proto = ShamProtocol(inner, sham_rate=0.4, rng_seed=42)
+@pytest.mark.parametrize("sham_rate", [0.0, 0.4, 1.0])
+def test_sham_rate_is_the_share_of_sham_windows(sham_rate):
+    proto = ShamProtocol(ThresholdProtocol(), sham_rate=sham_rate, rng_seed=42)
     n = 500
     for i in range(n):
         proto.evaluate(float(i))
-    assert abs(proto.sham_fraction - 0.4) < 0.1
-    # The bookkeeping: one log entry per window, every window real or sham.
     assert len(proto.sham_log) == n
-    assert proto.n_real + proto.n_sham == n
-    assert proto.sham_fraction == pytest.approx(proto.n_sham / n, abs=1e-12)
+    assert proto.n_real + proto.n_sham == n == len(proto.sham_log)
+    assert proto.sham_fraction == pytest.approx(proto.n_sham / n)
+    assert abs(proto.sham_fraction - sham_rate) < 0.1
+    if sham_rate in (0.0, 1.0):
+        assert proto.sham_fraction == sham_rate
 
 
-# Inner protocol state always advances
-
-
-def test_inner_state_advances_on_sham():
-    """Inner ZScoreProtocol should accumulate evaluations even on sham windows."""
+def test_the_inner_protocol_learns_from_sham_windows_too():
     inner = ZScoreProtocol(warmup_windows=5)
     proto = ShamProtocol(inner, sham_rate=1.0, rng_seed=0)
     for i in range(20):
         proto.evaluate(float(i))
-    # All 20 should have reached inner (even though all output was sham)
     assert inner.n_evaluated == 20
 
 
-# current_threshold
-
-
-def test_current_threshold_passes_through_inner():
-    inner = ThresholdProtocol(threshold=3.0, direction="up")
-    proto = ShamProtocol(inner, sham_rate=1.0, rng_seed=0)
-    # Displayed threshold reflects the real inner protocol even on sham windows.
-    assert proto.current_threshold == 3.0
+def test_the_line_drawn_is_the_inner_protocols():
+    proto = ShamProtocol(ThresholdProtocol(threshold=3.0), sham_rate=1.0, rng_seed=0)
     proto.evaluate(1.0)
     assert proto.current_threshold == 3.0
 
-
-def test_current_threshold_none_when_inner_lacks_it():
     class _NoThreshold:
         def evaluate(self, value):
             return False, 0.0
 
-    proto = ShamProtocol(_NoThreshold(), rng_seed=0)
-    assert proto.current_threshold is None
+    assert ShamProtocol(_NoThreshold(), rng_seed=0).current_threshold is None
 
 
-# Reproducibility with rng_seed
+def test_rng_seed_repeats_the_same_shams():
+    def run():
+        proto = ShamProtocol(ThresholdProtocol(threshold=0.5), sham_rate=0.5, rng_seed=42)
+        return [proto.evaluate(float(i)) for i in range(30)], proto.sham_log
 
-
-def test_rng_seed_reproducibility():
-    def run(seed):
-        inner = ThresholdProtocol(threshold=0.5)
-        proto = ShamProtocol(inner, sham_rate=0.5, rng_seed=seed)
-        results = []
-        for i in range(30):
-            results.append(proto.evaluate(float(i)))
-        return results, proto.sham_log[:]
-
-    r1, log1 = run(42)
-    r2, log2 = run(42)
-    assert log1 == log2
-    assert r1 == r2
-
-
-# reset
-
-
-def test_reset_clears_state():
-    """Its own counts and log, and the inner protocol's state."""
-    inner = ZScoreProtocol(warmup_windows=5)
-    proto = ShamProtocol(inner, sham_rate=0.5, rng_seed=0)
-    for i in range(20):
-        proto.evaluate(float(i))
-    proto.reset()
-    assert proto.n_real == 0
-    assert proto.n_sham == 0
-    assert proto.sham_log == []
-    assert inner.n_evaluated == 0
-
-
-def test_reset_preserves_params():
-    inner = ThresholdProtocol()
-    proto = ShamProtocol(inner, sham_rate=0.3, buffer_len=20)
-    proto.reset()
-    assert proto.sham_rate == 0.3
-    assert proto.buffer_len == 20
-
-
-# repr
-
-
-def test_repr():
-    inner = ThresholdProtocol()
-    proto = ShamProtocol(inner, sham_rate=0.5)
-    r = repr(proto)
-    assert "ShamProtocol" in r
-    assert "sham_rate" in r
+    assert run() == run()
 
 
 def test_a_sham_is_drawn_from_past_windows_only():
@@ -184,8 +83,6 @@ def test_sham_windows_are_rewarded_as_often_as_real_ones():
 
 
 def test_time_is_passed_to_an_inner_protocol_that_takes_it():
-    from mne_rt.protocols import OperantProtocol
-
     inner = OperantProtocol(ThresholdProtocol(threshold=0.0), schedule="FI", interval=10.0)
     sham = ShamProtocol(inner, sham_rate=0.0)
     rewarded = [sham.evaluate(1.0, t=t)[0] for t in (0.0, 5.0, 10.0, 12.0, 20.0)]

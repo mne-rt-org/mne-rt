@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 
-def test_brain_display_smoothing_survives_a_nan():
+def test_display_smoothing_survives_a_nan():
     from mne_rt.viz._smoothing import ema_step
 
     ema = np.array([1.0, np.nan, 1.0])
