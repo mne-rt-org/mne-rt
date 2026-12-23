@@ -39,18 +39,23 @@ The three interactive windows — :class:`~mne_rt.viz.SignalPlot` (NF signal),
 # lateral-occipital cortex.
 #
 # Here we create a **10 Hz alpha rhythm** that turns ON for 10 seconds, then
-# OFF for 10 seconds, repeating 6 times — a total of ~112 seconds.  Using
+# OFF for 10 seconds, repeating 6 times — a total of ~130 seconds.  Using
 # ``amplitude=50.0`` (50× physiological baseline) ensures the alpha clearly
 # dominates the noise so that every NF modality shows visible modulation in
 # the final plots.
 #
+# The first burst starts at 20 s, after the 10 s baseline: the baseline is
+# recorded from the start of the stream, and with the time the connection
+# takes it ends about 13 s into the file. A burst inside the baseline would
+# raise the reference power that ERD/ERS is measured against.
+#
 # Timeline of the simulated **file** (the player loops back to the start
-# after ~112 s):
+# after ~130 s):
 #
 # .. code-block:: text
 #
-#     File t (s):  2──12   22──32   42──52   62──72   82──92   102──112
-#                  ██████   ██████   ██████   ██████   ██████   ███████
+#     File t (s):  20──30   40──50   60──70   80──90   100──110   120──130
+#                  ██████   ██████   ██████   ██████   ███████    ███████
 #                  ↑ alpha-ON bursts
 #
 # Where these bursts fall in the *main session* is not fixed: the mock player
@@ -72,9 +77,9 @@ from mne_rt.tools import save_as_bids, simulate_raw
 tmp = Path.home() / "mne_rt_session_results"
 tmp.mkdir(parents=True, exist_ok=True)
 
-# Simulate: 10 Hz alpha, 10 s ON / 10 s OFF, 6 repetitions → ~112 s recording.
+# Simulate: 10 Hz alpha, 10 s ON / 10 s OFF, 6 repetitions → ~130 s recording.
 # The burst timing is defined once here and reused below to label windows.
-burst_start = 2.0      # first burst onset, file time (s)
+burst_start = 20.0     # first burst onset, file time (s): after the baseline
 burst_duration = 10.0  # each alpha burst lasts 10 s
 burst_period = 20.0    # 20 s between burst onsets (= 10 s ON + 10 s OFF)
 n_bursts = 6
