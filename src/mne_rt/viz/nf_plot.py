@@ -361,7 +361,6 @@ class NFPlot(QMainWindow):
             # Fine time-axis ticks so minor grid lines appear
             self._apply_x_tick_spacing(pi, self._time_window)
 
-            # Zero reference line
             pi.addItem(pg.InfiniteLine(pos=0, angle=0, pen=pg.mkPen("#252545", width=1)))
 
             # Threshold line, hidden until push() gives a value. push() sets the label:
@@ -388,7 +387,6 @@ class NFPlot(QMainWindow):
             if i == self._combined_idx:
                 self._build_part_bands(pi)
 
-            # Signal curve
             curve = pi.plot(
                 self._time_axis,
                 self._buf[i],
@@ -400,7 +398,6 @@ class NFPlot(QMainWindow):
             pi.setXRange(0.0, self._time_window, padding=0.01)
             pi.setYRange(-0.1, 0.1, padding=0)  # followed by _follow_y from the first push
 
-            # Link all X axes to the first plot
             if i > 0:
                 pi.setXLink(self._plots[0])
 
@@ -711,26 +708,22 @@ class NFPlot(QMainWindow):
         grp = QGroupBox("Display")
         lay = QVBoxLayout(grp)
 
-        # Time-window selector
         row = QHBoxLayout()
         row.addWidget(QLabel("Time window:"))
         self._cmb_tw = QComboBox()
         for secs in _TIME_WINDOW_OPTIONS:
             self._cmb_tw.addItem(f"{secs} s", secs)
-        # Select closest match
         best = min(_TIME_WINDOW_OPTIONS, key=lambda s: abs(s - self._time_window))
         self._cmb_tw.setCurrentIndex(_TIME_WINDOW_OPTIONS.index(best))
         self._cmb_tw.currentIndexChanged.connect(self._change_time_window)
         row.addWidget(self._cmb_tw)
         lay.addLayout(row)
 
-        # Grid toggle
         chk = QCheckBox("Show grid")
         chk.setChecked(True)
         chk.toggled.connect(self._set_grid)
         lay.addWidget(chk)
 
-        # Threshold-line toggle
         chk_thr = QCheckBox("Show threshold")
         chk_thr.setChecked(True)
         chk_thr.setToolTip(
@@ -770,7 +763,6 @@ class NFPlot(QMainWindow):
             chk_parts.toggled.connect(self._set_parts_visible)
             lay.addWidget(chk_parts)
 
-        # The session's history under the traces
         self._chk_hist = QCheckBox("Show history")
         self._chk_hist.setChecked(True)
         self._chk_hist.setToolTip(
@@ -790,7 +782,6 @@ class NFPlot(QMainWindow):
         row.addWidget(self._cmb_hist)
         lay.addLayout(row)
 
-        # Auto-range button
         btn_ar = QPushButton("⤢  Auto-range")
         btn_ar.clicked.connect(self._auto_range)
         lay.addWidget(btn_ar)

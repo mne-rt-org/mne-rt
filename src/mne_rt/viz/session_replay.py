@@ -307,9 +307,8 @@ class SessionReplay(QMainWindow):
             logger.warning("The raw file has no M/EEG channel; replaying without it.")
             return
         offset = float(raw_t0) - float(ns._t0_lsl)  # its first sample's time
-        # The rate its samples came at, from its first and last sample's stream
-        # times: an amplifier a little off its nominal rate drifts a second an
-        # hour or more from it.
+        # The rate its samples came at, from its first and last stream times: an
+        # amplifier off its nominal rate drifts a second an hour or more.
         sfreq = raw.info["sfreq"]
         raw_t1 = ns._meta.get("raw_t1_lsl")
         if raw_t1 is not None and raw.n_times > 1 and float(raw_t1) > float(raw_t0):

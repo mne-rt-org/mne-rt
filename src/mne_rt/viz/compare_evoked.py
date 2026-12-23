@@ -224,14 +224,12 @@ class CompareEvoked(QMainWindow):
         # Index in ch_names for each displayed channel
         self._disp_idx: list[int] = [self.ch_names.index(ch) for ch in self._disp_channels]
 
-        # Unit / scale
         self._unit_label, self._unit_scale = _detect_unit(info, self.ch_names)
 
         # Epoch buffer (always over all conditions)
         self._epoch_buf: dict[str, list[np.ndarray]] = {c: [] for c in self._conditions}
         self._n_per: dict[str, int] = {c: 0 for c in self._conditions}
 
-        # Display state
         self._yscale = 1.0
         self._show_sem = True
         self._show_peak = True
@@ -474,10 +472,8 @@ class CompareEvoked(QMainWindow):
         ly.setContentsMargins(6, 6, 6, 6)
         outer = ly
 
-        # CHANNEL SELECTOR (topomap)
         ly = _panel.group(outer, "Channels")
 
-        # Hint: how many selected / max
         self._sel_lbl = QLabel(", ".join(self._disp_channels))
         self._sel_lbl.setStyleSheet(f"color:{_ACCENT}; font-size:10px; font-weight:600;")
         self._sel_lbl.setWordWrap(True)

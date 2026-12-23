@@ -184,7 +184,6 @@ class TopoPlot(QMainWindow):
         self._epoch_buf: dict[str, list[np.ndarray]] = {c: [] for c in self._conditions}
         self._n_per: dict[str, int] = {c: 0 for c in self._conditions}
 
-        # Display state
         self._yscale = 1.0
         # 1 px: any wider pen leaves Qt's fast path and drew the 64-channel grid
         # 8x slower (a quarter of a second per trial); the slider goes to 4 px.
@@ -201,7 +200,6 @@ class TopoPlot(QMainWindow):
         self._x_start = tmin
         self._x_end = tmax
 
-        # Unit / re-reference
         self._unit, self._unit_scale = self._detect_unit(info)
         self._reref_mode = "none"
         self._mastoid_idx = self._find_mastoids()
@@ -716,7 +714,6 @@ class TopoPlot(QMainWindow):
                 avg = np.zeros((self._n_ch, self._n_t))
                 sem = np.zeros_like(avg)
 
-            # Apply re-reference then unit scaling
             avg = self._apply_reref(avg) * self._unit_scale
             sem = sem * self._unit_scale
 

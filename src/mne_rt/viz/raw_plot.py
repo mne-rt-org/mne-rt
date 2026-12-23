@@ -274,7 +274,6 @@ class RawPlot(QMainWindow):
         self._bad_seg_start_line = None  # pg.InfiniteLine shown while waiting for end
         self._bad_seg_start_line_on_plot: bool = False
 
-        # Per-channel colours and types
         self._ch_types: list[str] = []
         self._ch_colors: list[str] = []
         self._resolve_colors()
@@ -368,9 +367,8 @@ class RawPlot(QMainWindow):
         self._pi.setXRange(0.0, self._time_window, padding=0.01)
         self._pi.setYRange(-0.5, self._n_shown - 0.5, padding=0)
 
-        # Not antialiased by default, as in mne-qt-browser: 40% of a frame, for
-        # 1 px traces already drawn at two points per pixel. "Smooth lines" in
-        # the Display group turns it on.
+        # Not antialiased by default, as in mne-qt-browser: it took 40% of a frame.
+        # "Smooth lines" in the Display group turns it on.
         self._curve_colors: list = [None] * self._n_shown
         self._curves: list[pg.PlotCurveItem] = [
             pg.PlotCurveItem(pen=pg.mkPen(color=_TRACE_COLORS[0], width=1), antialias=False)
@@ -448,9 +446,8 @@ class RawPlot(QMainWindow):
         lay = QVBoxLayout(grp)
         self._selector = SensorSelector(
             self._ch_names,
-            # The standard montage when `info` has no positions, as in
-            # CompareEvoked and TFRPlot: 10-20 names then sit where they belong
-            # instead of on a circle.
+            # The standard montage when `info` has no positions, as in CompareEvoked and
+            # TFRPlot, so 10-20 names sit where they belong.
             sensor_positions(self._ch_names, self._info),
             self._ch_names,
             min_selected=0,
@@ -820,7 +817,6 @@ class RawPlot(QMainWindow):
         lay = QVBoxLayout(grp)
         lay.setSpacing(5)
 
-        # Segment length
         seg_row = QHBoxLayout()
         seg_row.addWidget(QLabel("Seg:"))
         self._rp_seg_spin = QDoubleSpinBox()
@@ -836,7 +832,6 @@ class RawPlot(QMainWindow):
         seg_row.addWidget(self._rp_seg_spin)
         lay.addLayout(seg_row)
 
-        # Z-threshold
         thr_row = QHBoxLayout()
         thr_row.addWidget(QLabel("Z-thr:"))
         self._rp_thr_spin = QDoubleSpinBox()
@@ -851,7 +846,6 @@ class RawPlot(QMainWindow):
         thr_row.addWidget(self._rp_thr_spin)
         lay.addLayout(thr_row)
 
-        # Calibrate button
         btn_cal = QPushButton("Calibrate on buffer")
         btn_cal.setStyleSheet(
             "background:#132744; color:#80d8ff; border:1px solid #2a6090;"
@@ -864,14 +858,12 @@ class RawPlot(QMainWindow):
         btn_cal.clicked.connect(self._calibrate_potato)
         lay.addWidget(btn_cal)
 
-        # Active checkbox
         self._rp_chk = QCheckBox("Active (auto-detect)")
         self._rp_chk.setChecked(False)
         self._rp_chk.setEnabled(False)  # enabled after calibration
         self._rp_chk.toggled.connect(self._toggle_potato_active)
         lay.addWidget(self._rp_chk)
 
-        # Status label
         self._rp_status_lbl = QLabel("Not calibrated")
         self._rp_status_lbl.setWordWrap(True)
         self._rp_status_lbl.setStyleSheet("color:#505070; font-size:10px;")
@@ -950,7 +942,6 @@ class RawPlot(QMainWindow):
         axis = self._pi.getAxis("left")
         vb = self._pi.getViewBox()
 
-        # Y-axis clicks
         if axis.sceneBoundingRect().contains(pos):
             y_val = vb.mapSceneToView(pos).y()
             visible = self._visible()
@@ -1004,10 +995,8 @@ class RawPlot(QMainWindow):
         self._btn_pause.setText("▶  Resume" if checked else "⏸  Pause")
 
     def _alloc_buffer(self, n_pts: int) -> None:
-        # Twice the window, with ``_buf`` a view of its newest ``n_pts`` columns:
-        # new samples are written past the view, which then moves, and the data
-        # is moved back to the start only once the end is reached. Shifting a
-        # buffer in place copies all of it, 100 MB a frame at 306 channels, 4 kHz.
+        # Twice the window, `_buf` a view of its newest `n_pts` columns that moves as
+        # samples arrive: shifting in place copies 100 MB a frame at 306 channels, 4 kHz.
         self._store = np.zeros((self._n_ch, 2 * n_pts))
         self._start = n_pts
         self._buf = self._store[:, n_pts:]
@@ -1334,7 +1323,6 @@ class RawPlot(QMainWindow):
             )
             self._redraw()  # redraws start indicator via _update_bad_seg_overlays
         else:
-            # Second double-click — finalize segment
             abs_start = self._bad_seg_click1
             abs_end = abs_time
             self._bad_seg_click1 = None
@@ -1365,7 +1353,6 @@ class RawPlot(QMainWindow):
         buf_size = self._buf.shape[1]
         buf_start_s = (self._total_pushed - buf_size) / self._sfreq  # see _on_bad_seg_click
 
-        # pending start indicator
         def _remove_start_line() -> None:
             if self._bad_seg_start_line_on_plot and self._bad_seg_start_line is not None:
                 try:
@@ -1394,7 +1381,6 @@ class RawPlot(QMainWindow):
             _remove_start_line()
             self._bad_seg_start_line = None
 
-        # completed bad-segment regions
         for abs_start, abs_end in self._bad_segs:
             x_s = abs_start - buf_start_s
             x_e = abs_end - buf_start_s
@@ -1489,7 +1475,6 @@ class RawPlot(QMainWindow):
         while (self._total_pushed - self._rp_last_tested) >= n_seg:
             win_start_abs = self._rp_last_tested
             win_end_abs = win_start_abs + n_seg
-            # Locate in buffer
             s = win_start_abs - buf_start_abs
             e = win_end_abs - buf_start_abs
             self._rp_last_tested = win_end_abs
@@ -1521,10 +1506,8 @@ class RawPlot(QMainWindow):
         n_actual = len(visible)
         gain = 1.0 / (self._scale + 1e-300)
 
-        # Two points per device pixel, not every sample: a 10 s window at 500 Hz
-        # is 5,000 points per trace across ~1,000 px, and stroking them all was
-        # nearly all of a frame's cost. With many rows, fewer: Qt strokes about
-        # 20,000 points a millisecond, and a row a few pixels tall shows no more.
+        # Two points per device pixel, not every sample: stroking was nearly all of a
+        # frame. Fewer with many rows: Qt strokes about 20,000 points a millisecond.
         self._drawn_px = self._plot_px()
         bins = max(1, min(self._drawn_px, _POINT_BUDGET // (2 * max(n_actual, 1))))
         # A page of consecutive channels is a view; a list would copy the buffer.
@@ -1576,8 +1559,7 @@ class RawPlot(QMainWindow):
         if self._paused:
             return
         if data.shape[0] != self._n_ch:
-            # Dropped, but not silently: this is what left the viewer on
-            # "Waiting for data" when it was fed another channel set.
+            # Dropped, but said: else the viewer stays on "Waiting for data".
             if not self._shape_warned:
                 self._shape_warned = True
                 logger.warning(
