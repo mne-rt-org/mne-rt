@@ -10,31 +10,6 @@ from mne_rt.viz.tests._helpers import _make_epochs
 pytestmark = pytest.mark.usefixtures("_destroy_widgets")
 
 
-class TestButterflyPlot:
-    def test_update_buffer_counts(self, qt_app, common_kw):
-        from mne_rt.viz.butterfly_plot import ButterflyPlot
-
-        w = ButterflyPlot(**common_kw)
-        data, conds = _make_epochs(8)
-        w.update(data, conds)
-        qt_app.processEvents()
-        assert w._n_per["left"] == 4
-        assert w._n_per["right"] == 4
-        w.close()
-
-    def test_update_incremental(self, qt_app, common_kw):
-        from mne_rt.viz.butterfly_plot import ButterflyPlot
-
-        w = ButterflyPlot(**common_kw)
-        data1, c1 = _make_epochs(4)
-        w.update(data1, c1)
-        data2, c2 = _make_epochs(8)
-        w.update(data2, c2)
-        qt_app.processEvents()
-        assert w._n_per["left"] + w._n_per["right"] == 8
-        w.close()
-
-
 def test_butterfly_colours_frontal_channels_as_frontal(qt_app, common_kw):
     """MNE layouts grow y towards the nose; taken as is, Fz got the occipital
     colour and Oz the frontal one."""

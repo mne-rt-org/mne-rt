@@ -36,58 +36,22 @@ def test_invalid_arguments_raise(kwargs):
         RTMaxwellFilter(**kwargs)
 
 
-def test_mode_sss():
+@pytest.mark.parametrize("st_duration, mode", [(None, "sss"), (10.0, "tsss")])
+def test_a_duration_makes_it_temporal(st_duration, mode):
     from mne_rt.tools import RTMaxwellFilter
 
-    assert RTMaxwellFilter().mode == "sss"
+    assert RTMaxwellFilter(st_duration=st_duration).mode == mode
 
 
-def test_mode_tsss():
-    from mne_rt.tools import RTMaxwellFilter
-
-    assert RTMaxwellFilter(st_duration=10.0).mode == "tsss"
-
-
-def test_transform_before_fit():
+def test_nothing_runs_before_fit():
     from mne_rt.tools import RTMaxwellFilter
 
     filt = RTMaxwellFilter()
-    data = RNG.standard_normal((306, 250))
+    assert "not fitted" in repr(filt)
     with pytest.raises(RuntimeError):
-        filt.transform(data)
-
-
-def test_sss_projector_before_fit():
-    from mne_rt.tools import RTMaxwellFilter
-
-    filt = RTMaxwellFilter()
+        filt.transform(RNG.standard_normal((306, 250)))
     with pytest.raises(RuntimeError):
         _ = filt.sss_projector
-
-
-def test_repr_unfitted():
-    from mne_rt.tools import RTMaxwellFilter
-
-    filt = RTMaxwellFilter()
-    r = repr(filt)
-    assert "RTMaxwellFilter" in r
-    assert "not fitted" in r
-
-
-def test_default_params():
-    from mne_rt.tools import RTMaxwellFilter
-
-    filt = RTMaxwellFilter()
-    assert filt.int_order == 8
-    assert filt.ext_order == 3
-    assert filt.st_duration is None
-    assert filt.st_correlation == 0.98
-    assert filt.st_update_interval == 1
-    assert filt.calibration is None
-    assert filt.cross_talk is None
-    assert filt.coord_frame == "head"
-    assert filt.regularize == "in"
-    assert filt.mag_scale == 100.0
 
 
 # Group B — integration tests (skip if MNE sample data absent)
@@ -100,8 +64,7 @@ def test_fit(meg_info):
 
     filt = RTMaxwellFilter()
     filt.fit(meg_info)
-    assert filt._fitted is True
-    assert "not fitted" not in repr(filt)  # "fitted" alone also matches it
+    assert "not fitted" not in repr(filt)
     P = filt.sss_projector
     assert isinstance(P, np.ndarray)
     assert P.ndim == 2

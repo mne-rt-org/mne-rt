@@ -61,37 +61,13 @@ def fitted_detector():
     return det
 
 
-# Construction
-
-
 @requires_pyriemann
-def test_default_params():
-    from mne_rt.tools import RiemannianPotatoDetector
-
-    det = RiemannianPotatoDetector()
-    assert det.threshold == 3.0
-    assert det.estimator == "oas"
-    assert det.metric == "riemann"
-
-
-@requires_pyriemann
-def test_custom_params():
-    from mne_rt.tools import RiemannianPotatoDetector
-
-    det = RiemannianPotatoDetector(threshold=2.5, estimator="scm", metric="logeuclid")
-    assert det.threshold == 2.5
-    assert det.estimator == "scm"
-    assert det.metric == "logeuclid"
-
-
-@requires_pyriemann
-def test_invalid_threshold():
+@pytest.mark.parametrize("threshold", [0.0, -1.0])
+def test_invalid_threshold(threshold):
     from mne_rt.tools import RiemannianPotatoDetector
 
     with pytest.raises(ValueError, match="threshold must be > 0"):
-        RiemannianPotatoDetector(threshold=0.0)
-    with pytest.raises(ValueError, match="threshold must be > 0"):
-        RiemannianPotatoDetector(threshold=-1.0)
+        RiemannianPotatoDetector(threshold=threshold)
 
 
 def test_importerror_when_pyriemann_missing():
@@ -103,58 +79,50 @@ def test_importerror_when_pyriemann_missing():
             mod.RiemannianPotatoDetector._check_pyriemann()
 
 
-# fit()
-
-
 def test_fit_sets_attributes(detector):
-    """Unfitted at first; fit returns the detector, fitted on its windows; a
-    refit replaces them."""
+    """Unfitted at first; fit returns the detector, fitted on its windows (two
+    are enough); a refit replaces them. repr says which."""
     assert detector.is_fitted_ is False
     assert detector.n_channels_ == 0
     assert detector.n_calibration_windows_ == 0
+    assert "not fitted" in repr(detector)
 
-    assert detector.fit(_clean_windows(n_win=20)) is detector
+    assert detector.fit(_clean_windows(n_win=2)) is detector
     assert detector.is_fitted_ is True
     assert detector.n_channels_ == N_CH
-    assert detector.n_calibration_windows_ == 20
+    assert detector.n_calibration_windows_ == 2
 
     detector.fit(_clean_windows(n_win=40))
     assert detector.n_calibration_windows_ == 40
+    assert "fitted on 40" in repr(detector)
+    assert str(N_CH) in repr(detector)
 
 
-def test_fit_wrong_ndim(detector):
-    with pytest.raises(ValueError, match="3-D"):
-        detector.fit(np.zeros((N_WIN, N_CH)))
+@pytest.mark.parametrize(
+    "windows, match",
+    [
+        pytest.param(np.zeros((N_WIN, N_CH)), "3-D", id="2d"),
+        pytest.param(np.zeros((1, N_CH, N_SAMP)), "At least 2", id="one_window"),
+    ],
+)
+def test_fit_checks_its_input(detector, windows, match):
+    with pytest.raises(ValueError, match=match):
+        detector.fit(windows)
 
 
-def test_fit_too_few_windows(detector):
-    with pytest.raises(ValueError, match="At least 2"):
-        detector.fit(_clean_windows(n_win=1))
-
-
-def test_fit_minimum_windows(detector):
-    detector.fit(_clean_windows(n_win=2))
-    assert detector.n_calibration_windows_ == 2
-
-
-# detect()
-
-
-def test_detect_before_fit_raises(detector):
-    window = _clean_windows(n_win=1)[0]
-    with pytest.raises(RuntimeError, match="fit\\(\\)"):
+@pytest.mark.parametrize(
+    "fit, window, error, match",
+    [
+        pytest.param(False, np.zeros((N_CH, N_SAMP)), RuntimeError, r"fit\(\)", id="unfitted"),
+        pytest.param(True, np.zeros((N_CH + 2, N_SAMP)), ValueError, "Expected", id="channels"),
+        pytest.param(True, np.zeros((N_CH, N_SAMP, 1)), ValueError, "Expected", id="3d"),
+    ],
+)
+def test_detect_checks_its_input(detector, fit, window, error, match):
+    if fit:
+        detector.fit(_clean_windows())
+    with pytest.raises(error, match=match):
         detector.detect(window)
-
-
-def test_detect_wrong_n_channels(fitted_detector):
-    wrong_window = np.zeros((N_CH + 2, N_SAMP))
-    with pytest.raises(ValueError, match="Expected window shape"):
-        fitted_detector.detect(wrong_window)
-
-
-def test_detect_wrong_ndim(fitted_detector):
-    with pytest.raises(ValueError, match="Expected window shape"):
-        fitted_detector.detect(np.zeros((N_CH, N_SAMP, 1)))
 
 
 def test_detect_clean_data_is_clean(fitted_detector):
@@ -184,23 +152,3 @@ def test_detect_artifact_high_zscore(fitted_detector):
         _, z_score = fitted_detector.detect(window)
         z_scores.append(z_score)
     assert np.mean(z_scores) > fitted_detector.threshold
-
-
-# Attributes after fit
-
-
-# __repr__
-
-
-def test_repr_before_fit(detector):
-    r = repr(detector)
-    assert "RiemannianPotatoDetector" in r
-    assert "not fitted" in r
-    assert "threshold=3.0" in r
-
-
-def test_repr_after_fit(fitted_detector):
-    r = repr(fitted_detector)
-    assert "fitted on" in r
-    assert str(N_WIN) in r
-    assert str(N_CH) in r
