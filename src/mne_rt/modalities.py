@@ -153,7 +153,7 @@ class EdgeValues(float):
     """
 
     def __reduce__(self):
-        # float's would call __new__ with the value alone: copy and pickle failed.
+        # Else copy and pickle call float's __new__ with the value alone, and fail.
         return (
             _edge_values,
             (
@@ -261,15 +261,13 @@ class ModalityMixin:
         if picks is None:
             return names
         if isinstance(picks, str):
-            # A channel type ("eeg", "data", …), resolved as mne-lsl resolves it.
-            # Returning every good channel here, as before, described a window
-            # of all types while the stream returned only this one.
+            # A channel type ("eeg", "data", …), resolved as mne-lsl resolves it:
+            # the window holds that type only.
             from mne._fiff.pick import _picks_to_idx
 
             idx = _picks_to_idx(self.rec_info, picks, none="all", exclude="bads")
             return [self.rec_info["ch_names"][i] for i in idx]
-        # A name the stream does not have is an error, as it was when get_data
-        # resolved the picks: dropping it silently ran on the rest, or on none.
+        # An unknown name is an error: dropped, the feature would run on the rest.
         unknown = [ch for ch in picks if ch not in self.rec_info["ch_names"]]
         if unknown:
             raise ValueError(f"`picks` names channels the stream does not have: {unknown}.")
@@ -302,9 +300,8 @@ class ModalityMixin:
             cache = self._source_models = {}
         key = (str(method), str(atlas))
         if key not in cache:
-            # `from_stream` needs `src`/`fwd`/`data_cov`, which record_baseline no
-            # longer builds. Note compute_inv_operator() clears this cache, so it
-            # has to run before the entry is written, not after.
+            # from_stream needs src, fwd and data_cov, which record_baseline does not
+            # build; compute_inv_operator() clears this cache, so it runs first.
             self._ensure_head_model(f"Source modality {method!r}")
             cache = self._source_models
             cache[key] = SourceModel.from_stream(self, method=method, atlas=atlas)
@@ -356,9 +353,8 @@ class ModalityMixin:
         return legacy
 
     def _source_atlas(self) -> str:
-        # `atlas: null` in the config means "use the session's", which is what
-        # makes RTStream(source_space="volume") pick a volumetric atlas without
-        # every modality having to restate it.
+        # `atlas: null` is the session's, so a volume source space needs no
+        # atlas in each modality.
         return self.params.get("atlas") or getattr(self, "source_atlas", None) or "aparc"
 
     def _circle_nodes(self, rois) -> dict:
@@ -388,9 +384,8 @@ class ModalityMixin:
                 "model": model,
                 "rois": rois,
                 "kernel": self._get_roi_kernel(model, rois, mri_resolution),
-                # The operator's columns follow the forward model's channels, which
-                # exclude bads and any channel without a digitised position, so the
-                # data must be selected/reordered to match.
+                # The operator's columns: the forward model's channels, without bads
+                # or channels with no digitised position.
                 "ch_picks": model.channel_picks(self._acquired_ch_names()),
                 "label_operator": None,
             }
@@ -467,9 +462,8 @@ class ModalityMixin:
         if Path(fname).is_file():
             return read_inverse_operator(fname=fname)
 
-        # Nothing on disk either, so build it now -- raising here would be a
-        # failure the caller can do nothing about except run the very step this
-        # method exists to perform.
+        # Nothing on disk either: built here, as raising would only ask the
+        # caller to run this very step.
         self._ensure_head_model("A source-space modality", need_inverse=True)
         inv = getattr(self, "inv", None)
         if inv is None:
@@ -699,8 +693,7 @@ class ModalityMixin:
 
     def _sensor_graph_prep(self) -> dict:
         ch_names = self._acquired_ch_names()  # data excludes bads; rec_info does not
-        # A list of [ch_A, ch_B] pairs, as for sensor_connectivity: zip(chs[0],
-        # chs[1]) paired the first pair's channels with the second's.
+        # A list of [ch_A, ch_B] pairs, as for sensor_connectivity.
         pairs = [tuple(pair) for pair in self.params["channels"]]
         bad = [list(p) for p in pairs if len(p) != 2]
         if bad:
@@ -1030,8 +1023,7 @@ class ModalityMixin:
         """Graph-theoretic connectivity from sensor-space M/EEG."""
         data_filt = sosfiltfilt(sos, data)
         graph_matrix = learn_graph(data_filt, dist_type=dist_type, alpha=alpha, beta=beta)
-        # One learned weight per configured pair: graph_matrix[array([i, j])]
-        # selected two whole rows, so the value averaged 2 x n_channels weights.
+        # One weight per pair: graph_matrix[array([i, j])] would take two rows.
         edges = np.array([graph_matrix[i, j] for i, j in indices])
         return EdgeValues(edges.mean(), edges, labels, "graph", space="sensor")
 
@@ -1195,7 +1187,7 @@ class ModalityMixin:
         Mobility follows the dominant frequency; complexity is 1 for a pure
         sine and grows as the signal gets irregular. No FFT required.
         """
-        x = sosfiltfilt(sos, data)  # shape (n_ch, n_samples)
+        x = sosfiltfilt(sos, data)
         dx = np.diff(x, axis=1)
         ddx = np.diff(dx, axis=1)
 
@@ -1234,7 +1226,7 @@ class ModalityMixin:
         mask = (freqs >= frange[0]) & (freqs <= frange[1])
         freqs_band = freqs[mask]
 
-        psd = np.abs(np.fft.rfft(data, axis=1)) ** 2  # shape (n_ch, n_freqs)
+        psd = np.abs(np.fft.rfft(data, axis=1)) ** 2
         psd_band = psd[:, mask]
 
         total = psd_band.sum(axis=1, keepdims=True) + 1e-300
@@ -1365,7 +1357,6 @@ class ModalityMixin:
 
     def _laterality_erd_ers_prep(self) -> dict:
         """Prep: detect hemispheric channel indices + compute baseline powers."""
-        # requires raw_baseline
         if not hasattr(self, "raw_baseline") or self.raw_baseline is None:
             raise RuntimeError(
                 "laterality_erd_ers requires a completed baseline recording. "
@@ -1498,18 +1489,13 @@ class ModalityMixin:
         """
         sig = data.copy()
 
-        # Optional high-pass first (removes very slow drifts if DC not coupled)
-        if sos_hp is not None:
+        if sos_hp is not None:  # slow drifts, from an amplifier that is not DC-coupled
             sig = sosfiltfilt(sos_hp, sig)
-
-        # Low-pass to extract the slow cortical potential
         sig = sosfiltfilt(sos_lp, sig)
-
-        # Collapse channels
         if reference == "median":
-            channel_summary = np.median(sig, axis=0)  # shape: (n_samples,)
+            channel_summary = np.median(sig, axis=0)
         else:
-            channel_summary = np.mean(sig, axis=0)  # shape: (n_samples,)
+            channel_summary = np.mean(sig, axis=0)
 
         return float(channel_summary.mean())
 
@@ -1525,10 +1511,9 @@ class ModalityMixin:
         # the same for the baseline's estimate as for each window's.
         nperseg = max(int(round(self.winsize * sfreq)), 8)
 
-        # Compute initial PAF from baseline if available; else use band midpoint
         if hasattr(self, "raw_baseline") and self.raw_baseline is not None:
-            baseline_data = self._baseline_data()  # (n_ch, n_samples)
-            mean_sig = baseline_data.mean(axis=0)  # (n_samples,)
+            baseline_data = self._baseline_data()
+            mean_sig = baseline_data.mean(axis=0)
             if method == "welch":
                 freqs_bl, psd_bl = welch(
                     mean_sig, fs=sfreq, nperseg=min(nperseg, mean_sig.shape[-1])
@@ -1574,10 +1559,7 @@ class ModalityMixin:
 
         Returns the EMA-smoothed PAF in Hz.
         """
-        # Average across channels to get a single time series
-        mean_sig = data.mean(axis=0)  # shape: (n_samples,)
-
-        # Compute PSD
+        mean_sig = data.mean(axis=0)
         if method == "welch":
             freqs, psd = welch(mean_sig, fs=sfreq, nperseg=min(nperseg, mean_sig.shape[-1]))
         else:
@@ -1585,14 +1567,12 @@ class ModalityMixin:
             psd = np.abs(np.fft.rfft(mean_sig)) ** 2
             freqs = np.fft.rfftfreq(n, d=1.0 / sfreq)
 
-        # Find peak within frange
         mask = (freqs >= frange[0]) & (freqs <= frange[1])
         if mask.any():
             peak_freq = float(freqs[mask][np.argmax(psd[mask])])
         else:
-            peak_freq = float(_paf_state[0])  # fallback: keep current estimate
-
-        # EMA update — mutate the state cell so state persists across windows
+            peak_freq = float(_paf_state[0])  # no bin in the band: keep the estimate
+        # In place: the state outlives this call.
         new_paf = (1.0 - smoothing) * peak_freq + smoothing * _paf_state[0]
         _paf_state[0] = new_paf
 

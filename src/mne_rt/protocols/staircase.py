@@ -232,7 +232,6 @@ class UpDownStaircaseProtocol:
         if self._last_direction is not None and change_dir != self._last_direction:
             self.n_reversals += 1
             self.reversal_thresholds.append(self.threshold)
-            # Halve step size after n_reversals_before_halving reversals
             if (
                 self.n_reversals >= self.n_reversals_before_halving
                 and self._step_size * self.step_factor >= self.min_step

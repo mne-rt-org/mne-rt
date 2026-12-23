@@ -258,7 +258,6 @@ class BadChannelDetector:
         if "hf_noise" in self._methods:
             flagged |= self._criterion_hf_noise(data)
 
-        # Update rolling history
         for i, ch in enumerate(self._ch_names):
             self._history[ch].append(bool(flagged[i]))
 
@@ -386,7 +385,6 @@ class BadChannelDetector:
             positions.append(loc)
 
         positions = np.array(positions)
-        # Check for channels with no valid position
         valid = ~np.any(np.isnan(positions), axis=1) & ~(positions == 0).all(axis=1)
 
         if valid.sum() < 2:
@@ -403,7 +401,6 @@ class BadChannelDetector:
             if not valid[i]:
                 neighbor_idx[i] = []
                 continue
-            # Euclidean distances to all other valid channels
             diffs = positions - positions[i]
             dists = np.linalg.norm(diffs, axis=1)
             dists[i] = np.inf  # exclude self

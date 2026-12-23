@@ -187,7 +187,6 @@ class OperantProtocol:
         if not base_crossed:
             return False, 0.0
 
-        # Base protocol issued a hit — run schedule logic
         self._n_hits += 1
         reward = self._apply_schedule(now)
 

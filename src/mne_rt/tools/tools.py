@@ -218,7 +218,6 @@ def get_params(config_file, modality, modality_params, instance=None):
             else:
                 params[key] = value
 
-    # get params for this modality
     params = deepcopy(config["NF_modality"][base])
     if modality_params:
         # Nested {modality: {...}} or flat {param: ...}?  A key naming any known
@@ -237,9 +236,8 @@ def get_params(config_file, modality, modality_params, instance=None):
     return params
 
 
-# ``spectral_connectivity_time`` implements a smaller set of metrics than
-# ``spectral_connectivity_epochs``.  Map the ones we advertise onto what it
-# actually supports; the bool says whether to take the imaginary part after.
+# The metrics ``spectral_connectivity_time`` lacks, as ones it has; the bool
+# says whether to take the imaginary part after.
 _TIME_CON_ALIASES = {"imcoh": ("cohy", True)}
 
 
@@ -373,7 +371,6 @@ def compute_bandpower(
     else:
         raise ValueError(f"Unsupported method '{method}'.")
 
-    # Frequency band selection
     mask = (freqs >= band[0]) & (freqs <= band[1])
     freq_res = freqs[1] - freqs[0] if len(freqs) > 1 else 1.0
     bp = simpson(psd[:, mask], dx=freq_res, axis=1)
@@ -931,8 +928,7 @@ def log_degree_barrier(
 
     # General case
     z = pdist(signals, dist_type)
-    # By the mean distance, as MNE-Connectivity's learn_graph scales them: by the
-    # max, the same alpha and beta gave it a graph about three times as dense.
+    # By the mean distance, as MNE-Connectivity's learn_graph scales them.
     z_mean = np.mean(z)
     if z_mean > 0:
         z = z / z_mean
@@ -955,9 +951,8 @@ def log_degree_barrier(
     f1._prox = lambda w, gamma: np.maximum(0, w - 2 * gamma * z)
 
     f2 = functions.func()
-    # A function of the node degrees d = k(w), as its prox is: the solver
-    # evaluates it on k(w) already, and applying k again raised on any graph of
-    # more than two nodes, so sensor_graph could not run on a real recording.
+    # A function of the node degrees d = k(w), as its prox is: the solver passes
+    # k(w) already.
     f2._eval = lambda d: -alpha * np.sum(np.log(np.maximum(np.finfo(float).eps, d)))
     f2._prox = lambda d, gamma: np.maximum(0, 0.5 * (d + np.sqrt(d**2 + 4 * alpha * gamma)))
 
@@ -978,7 +973,6 @@ def log_degree_barrier(
     )
     sol = problem["sol"]
 
-    # Store warm-start for next call
     if cache_key is not None:
         _log_degree_barrier_cache[cache_key] = sol.copy()
 
@@ -1313,7 +1307,6 @@ def setup_surface(subjects_dir=None, hemi_distance=20.0, surf="inflated", grade=
     fs_dir = _fsaverage_dir(subjects_dir)
     set_3d_backend("pyvistaqt")
 
-    # Load sulcal depth
     lh_sulc = read_morph_data(fs_dir / "surf" / "lh.sulc")
     rh_sulc = read_morph_data(fs_dir / "surf" / "rh.sulc")
     sulc_all = np.hstack([lh_sulc, rh_sulc])
@@ -1344,7 +1337,6 @@ def setup_surface(subjects_dir=None, hemi_distance=20.0, surf="inflated", grade=
         hemi_offsets[hemi] = offset
         verts_all.append(verts_surf)
 
-        # Convert faces to PyVista format
         faces_pv = (
             np.hstack([np.full((faces_surf.shape[0], 1), 3), faces_surf + offset])
             .astype(np.int64)
@@ -1354,11 +1346,9 @@ def setup_surface(subjects_dir=None, hemi_distance=20.0, surf="inflated", grade=
 
         offset += verts_surf.shape[0]
 
-    # Combine hemispheres
     verts_all = np.vstack(verts_all)
     faces_all = np.hstack(faces_all)
 
-    # Create PyVista mesh
     mesh = pv.PolyData(verts_all, faces_all)
     if grade is not None:
         n = hemi_offsets["rh"]
@@ -1409,7 +1399,6 @@ def setup_plotter(mesh, clim=[0, 0.6], camera_position="yz", azimuth=45):
     )
     plotter.enable_eye_dome_lighting()
 
-    # Set camera
     plotter.camera_position = camera_position
     plotter.camera.azimuth = azimuth
     plotter.show(interactive_update=True, auto_close=False)
