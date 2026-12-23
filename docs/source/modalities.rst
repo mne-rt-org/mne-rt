@@ -253,6 +253,26 @@ filtering and channel averaging:
 Positive SCP values reflect cortical deactivation (slow positive shift);
 negative SCP values reflect activation (slow negative shift).
 
+SCP training rewards a shift from the level at each trial's start
+:footcite:p:`birbaumer1990slow`. With ``baseline="trial"`` (it needs a marker
+stream), each value is the shift from the level just before the latest marker:
+the value of the window that ends as it arrives (or of the session's first
+window). Give each condition its own protocol so that
+negativity and positivity trials reward opposite directions:
+
+.. code-block:: python
+
+   nf.record_main(
+       duration=300,
+       modality="scp",
+       modality_params={"scp": {"baseline": "trial"}},
+       protocol={"scp": {
+           "negativity": ThresholdProtocol(threshold=0.0, direction="down"),
+           "positivity": ThresholdProtocol(threshold=0.0, direction="up"),
+       }},
+       signal_smoothing=1.0,
+   )
+
 ----
 
 .. _modality-peak_alpha_freq:

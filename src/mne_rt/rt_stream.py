@@ -1052,6 +1052,11 @@ class _FreshSamples:
         return data[:, data.shape[1] - k :], np.asarray(ts)[len(ts) - k :]
 
 
+def _protocol_for(entry, condition):
+    """The protocol judging a window: a per-condition dict picks the window's, or None."""
+    return entry.get(condition) if isinstance(entry, dict) else entry
+
+
 def _matching_verdicts(nf) -> dict:
     """Each feature's rewarded flags, where they match its saved magnitudes.
 
@@ -2584,7 +2589,12 @@ class RTStream(ModalityMixin):
             name active modalities exactly; where a modality runs as several
             instances, each needs its own protocol *object*, since protocols
             accumulate state and one shared between instances would be fed
-            several different values per window.  On each
+            several different values per window.  A modality's value can also
+            be a ``{condition: protocol}`` dict: each window is then judged by
+            its condition's protocol, as labelled by the marker stream, and a
+            condition with no protocol is not judged (SCP training, say, rewards
+            a negative shift in one condition and a positive one in another).
+            On each
             window the protocol's ``evaluate(value)`` method is called and
             ``(crossed, magnitude)`` is recorded.  Results are accessible via
             :attr:`reward_data` (the magnitudes) and :attr:`rewarded_data` (whether
@@ -3036,7 +3046,19 @@ class RTStream(ModalityMixin):
 
         # Validated before the thread pool and Qt windows exist: record_main has no
         # teardown for them.
-        for _proto in protocol.values() if isinstance(protocol, dict) else [protocol]:
+        _by_condition = {
+            k: v
+            for k, v in (protocol.items() if isinstance(protocol, dict) else ())
+            if isinstance(v, dict)
+        }
+        _all_protos = (
+            [protocol]
+            if not isinstance(protocol, dict)
+            else [
+                p for v in protocol.values() for p in (v.values() if isinstance(v, dict) else [v])
+            ]
+        )
+        for _proto in _all_protos:
             if _proto is not None and needs_two_values(_proto):
                 raise ValueError(
                     f"{type(_proto).__name__} evaluates two values at once (one band up, "
@@ -3059,10 +3081,41 @@ class RTStream(ModalityMixin):
                         "so give each instance its own protocol object rather than sharing "
                         "one between them."
                     )
+                _hint = ""
+                if _key in (getattr(self, "marker_id", {}) or {}):
+                    _hint = (
+                        f" It is a condition: give one protocol per condition as "
+                        f"{{{_valid_keys[0]!r}: {{{_key!r}: protocol, ...}}}}."
+                    )
                 raise ValueError(
                     f"Protocol key {_key!r} does not name an active modality. "
-                    f"Valid keys are {_valid_keys}."
+                    f"Valid keys are {_valid_keys}.{_hint}"
                 )
+
+        if _by_condition:
+            if getattr(self, "marker_stream", None) is None:
+                raise RuntimeError(
+                    "A protocol per condition needs a marker stream to label the windows. "
+                    "Call connect_marker_stream() (or connect_marker_array()) first."
+                )
+            _known = set(getattr(self, "marker_id", {}) or {})
+            for _key, _per in _by_condition.items():
+                if not _known:
+                    # Without a map, a window's label is its marker's code.
+                    _names = [c for c in _per if not str(c).lstrip("-").isdigit()]
+                    if _names:
+                        raise ValueError(
+                            f"Protocol condition(s) {_names} for {_key!r} can never match: "
+                            "the marker stream has no marker_id map, so windows are "
+                            "labelled by their marker's code. Pass marker_id to "
+                            "connect_marker_stream(), or key the protocols by code."
+                        )
+                _unknown = [c for c in _per if c not in _known]
+                if _known and _unknown:
+                    raise ValueError(
+                        f"Protocol condition(s) {_unknown} for {_key!r} are not in the "
+                        f"marker stream's marker_id map, whose labels are {sorted(_known)}."
+                    )
 
         if gate_conditions is not None:
             if getattr(self, "marker_stream", None) is None:
@@ -3116,6 +3169,23 @@ class RTStream(ModalityMixin):
             nf_fns.append(fn)
         # Not the last instance's params, for anything that reads it at window time.
         self.params = None
+        # Reported as their shift since the latest marker: the reference is the first
+        # value after it, so each trial starts from 0.
+        _trial_mods = {
+            s.name
+            for s in specs
+            if s.base == "scp" and self.mod_params_dict[s.name].get("baseline") == "trial"
+        }
+        if _trial_mods and getattr(self, "marker_stream", None) is None:
+            self.executor.shutdown(wait=False)
+            raise RuntimeError(
+                "scp with baseline='trial' measures each trial from its marker, so it needs "
+                "a marker stream. Call connect_marker_stream() (or connect_marker_array()) "
+                "first."
+            )
+        _trial_ref: dict[str, float] = {}
+        # Waiting for a trial's reference: the session's start counts as a trial start.
+        _trial_pending = set(_trial_mods)
         # Computed after the session, which it must neither delay nor change.
         self._baseline_ref, self._baseline_ref_note = None, "the session did not finish"
 
@@ -4026,6 +4096,10 @@ class RTStream(ModalityMixin):
                             _n_in_span,
                         )
                     _op_condition[0] = _condition
+                    if _n_win_markers:
+                        _trial_pending.update(_trial_mods)
+                    # The protocols judging this window: a per-condition entry picks its own.
+                    _active = {m: _protocol_for(p, _condition) for m, p in _proto_map.items()}
                     _in_gate = gate_conditions is None or _condition in gate_conditions
                     if not _in_gate:
                         _n_gated[0] += 1
@@ -4159,6 +4233,17 @@ class RTStream(ModalityMixin):
                             nf_val, m_delay = fut.result()
                             if conn_queue is not None and isinstance(nf_val, EdgeValues):
                                 _conn_snap[m] = _edge_snapshot(nf_val, time.monotonic())
+                            if m in _trial_mods:
+                                # A NaN window cannot be the reference: the next finite one is.
+                                if m in _trial_pending and np.isfinite(nf_val):
+                                    _trial_ref[m] = float(nf_val)
+                                    _trial_pending.discard(m)
+                                    _ema.pop(m, None)  # no smoothing across trials
+                                nf_val = (
+                                    float("nan")
+                                    if m in _trial_pending
+                                    else float(nf_val) - _trial_ref[m]
+                                )
                             nf_val = _apply_zscore(m, float(nf_val))
                             # EMA smoothing: seed on the first window, and again on the first
                             # z-scored one, as the warm-up's values are in native units.
@@ -4174,10 +4259,8 @@ class RTStream(ModalityMixin):
                                 # Per modality: before its zscore_warmup windows the value is still
                                 # in native units and must not meet a z-score threshold.
                                 _m_warm = not zscore_normalize or _z_n[m] >= zscore_warmup
-                                if _feedback_on and _m_warm:
-                                    _crossed, _mag = evaluate_protocol(
-                                        _proto_map[m], nf_val, _t_proto
-                                    )
+                                if _feedback_on and _m_warm and _active[m] is not None:
+                                    _crossed, _mag = evaluate_protocol(_active[m], nf_val, _t_proto)
                                     reward_data[m].append(_mag if _crossed else 0.0)
                                     rewarded_data[m].append(int(bool(_crossed)))
                                     _crossed_map[m] = _crossed
@@ -4219,9 +4302,9 @@ class RTStream(ModalityMixin):
                             if _warm and _snap is not None and nf_plot is not None:
                                 _parts = _combiner_parts(combiner, _snap, mods)
                             nf_data[combined_name].append(_mixed)
-                            if _warm and _feedback_on and combined_name in _proto_map:
+                            if _warm and _feedback_on and _active.get(combined_name) is not None:
                                 _crossed, _mag = evaluate_protocol(
-                                    _proto_map[combined_name], _mixed, _t_proto
+                                    _active[combined_name], _mixed, _t_proto
                                 )
                                 reward_data[combined_name].append(_mag if _crossed else 0.0)
                                 rewarded_data[combined_name].append(int(bool(_crossed)))
@@ -4234,13 +4317,11 @@ class RTStream(ModalityMixin):
                         # The live line shows the level the next window must beat; the
                         # history keeps the one each window was judged against.
                         _threshs = [
-                            getattr(_proto_map[m], "current_threshold", None)
-                            if m in _proto_map
-                            else None
+                            getattr(_active[m], "current_threshold", None) if m in _active else None
                             for m in _display_mods
                         ]
                         _judged = [
-                            judged_threshold(_proto_map[m]) if m in _crossed_map else None
+                            judged_threshold(_active[m]) if m in _crossed_map else None
                             for m in _display_mods
                         ]
                         _rewards = [_crossed_map.get(m) for m in _display_mods]
@@ -4292,7 +4373,7 @@ class RTStream(ModalityMixin):
                     if _track_latency and _t_end > 0.0 and _send:
                         _lat_out.append(_now() - _t_end + _stamp_lead)
                     for m, _thr in threshold_data.items():
-                        _level = judged_threshold(_proto_map[m]) if m in _crossed_map else None
+                        _level = judged_threshold(_active[m]) if m in _crossed_map else None
                         _thr.append(float("nan") if _level is None else float(_level))
                     # The feedback has reached the participant: the window is on record,
                     # whatever the displays do.
@@ -4374,7 +4455,11 @@ class RTStream(ModalityMixin):
                             m: nf_data[m][-1] if nf_data[m] else None for m in _display_mods
                         },
                         "thresholds": {
-                            m: getattr(_proto_map.get(m), "current_threshold", None)
+                            m: getattr(
+                                _protocol_for(_proto_map.get(m), _op_condition[0]),
+                                "current_threshold",
+                                None,
+                            )
                             for m in _display_mods
                         },
                         "reward_rate": rates,
@@ -4566,7 +4651,11 @@ class RTStream(ModalityMixin):
                             n_windows=_n_total_windows[0],
                             values=[nf_data[m][-1] if nf_data[m] else None for m in _display_mods],
                             thresholds=[
-                                getattr(_proto_map.get(m), "current_threshold", None)
+                                getattr(
+                                    _protocol_for(_proto_map.get(m), _op_condition[0]),
+                                    "current_threshold",
+                                    None,
+                                )
                                 for m in _display_mods
                             ],
                             rewards=rewarded_data,
@@ -4775,6 +4864,9 @@ class RTStream(ModalityMixin):
             self._baseline_ref, self._baseline_ref_note = self._baseline_reference(
                 mods, nf_fns, precomps, signal_smoothing, normalized=zscore_normalize
             )
+            if self._baseline_ref:
+                # Shifts from each trial's start, which an absolute level does not describe.
+                self._baseline_ref.update(dict.fromkeys(_trial_mods))
         if abandoned:
             with _commit_lock:
                 _abandoned.set()

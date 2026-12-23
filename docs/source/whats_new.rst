@@ -13,6 +13,9 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.record_main` takes one protocol per condition (``protocol={"scp": {"negativity": ...,
+  "positivity": ...}}``), and ``scp`` with ``baseline="trial"`` gives each window's shift from the trial's start, for
+  SCP training; see the :ref:`SCP training example <sphx_glr_auto_examples_neurofeedback_ex_scp_training.py>`.
 - :class:`~mne_rt.viz.RunComparison` shows each run's block averages and its regulation effect (task minus rest, as
   Cohen's d) over the runs with its slope, marks transfer runs, and can show each run as its change from its baseline.
 - :class:`~mne_rt.viz.RunComparison` can overlay the runs on one plot, align them on their first block of a condition,

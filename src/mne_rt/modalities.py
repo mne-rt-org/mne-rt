@@ -1457,6 +1457,9 @@ class ModalityMixin:
         lowpass = self.params["lowpass"]
         highpass = self.params.get("highpass", 0.0)
         reference = self.params.get("reference", "mean")
+        baseline = self.params.get("baseline")
+        if baseline not in (None, "trial"):
+            raise ValueError(f"scp's baseline must be None or 'trial', got {baseline!r}.")
 
         nyq = sfreq / 2.0
         sos_lp = butter(4, lowpass / nyq, btype="low", output="sos")
@@ -1486,6 +1489,8 @@ class ModalityMixin:
         mean or median and returns the temporal mean of the resulting signal.
 
         Positive SCP → cortical deactivation; negative SCP → activation.
+        With ``baseline="trial"``, :meth:`record_main` reports the shift from
+        the value of the window that ends as each marker arrives instead.
         """
         sig = data.copy()
 
