@@ -1052,6 +1052,20 @@ class _FreshSamples:
         return data[:, data.shape[1] - k :], np.asarray(ts)[len(ts) - k :]
 
 
+def _matching_verdicts(nf) -> dict:
+    """Each feature's rewarded flags, where they match its saved magnitudes.
+
+    ``reward_data`` set by hand after a session leaves the session's flags behind:
+    they then describe other windows, and are left out.
+    """
+    reward = getattr(nf, "reward_data", {}) or {}
+    return {
+        m: v
+        for m, v in (getattr(nf, "rewarded_data", {}) or {}).items()
+        if m in reward and len(v) == len(reward[m])
+    }
+
+
 class RTStream(ModalityMixin):
     """Real-time Real-time M/EEG session controller.
 
@@ -2573,7 +2587,8 @@ class RTStream(ModalityMixin):
             several different values per window.  On each
             window the protocol's ``evaluate(value)`` method is called and
             ``(crossed, magnitude)`` is recorded.  Results are accessible via
-            :attr:`reward_data` after the session.  When the ``"nf"`` viewer is shown,
+            :attr:`reward_data` (the magnitudes) and :attr:`rewarded_data` (whether
+            each window was rewarded) after the session.  When the ``"nf"`` viewer is shown,
             each protocol's ``current_threshold`` (fixed or adaptive) is also
             drawn live as a dashed horizontal line on the corresponding
             :class:`~mne_rt.viz.NFPlot` subplot; modalities without a
@@ -3152,12 +3167,14 @@ class RTStream(ModalityMixin):
             # The combined trace shares namespaces with the modalities, the
             # per-modality scales and labels, and the columns save() writes.
             _reserved = set(mods) | {"snr_db"} | set(scales_dict)
-            if combined_name in _reserved or combined_name.startswith("reward_"):
+            if combined_name in _reserved or combined_name.startswith(
+                ("reward_", "rewarded_", "threshold_")
+            ):
                 raise ValueError(
                     f"`combined_name` {combined_name!r} is already in use — it collides with "
                     "an active modality, a built-in modality name (whose display scale and "
                     "axis label it would inherit), or a reserved output column "
-                    "('snr_db', 'reward_*'). Choose another."
+                    "('snr_db', 'reward_*', 'rewarded_*', 'threshold_*'). Choose another."
                 )
             expected = getattr(combiner, "features", None)
             missing = [f for f in (expected or []) if f not in mods]
@@ -3526,6 +3543,8 @@ class RTStream(ModalityMixin):
         else:
             _proto_map = {mods[0]: protocol}
         reward_data: dict[str, list] = {m: [] for m in _proto_map}
+        # 1 where the protocol rewarded the window: its magnitude can be 0.0 then.
+        rewarded_data: dict[str, list] = {m: [] for m in _proto_map}
         # The level each protocol judged the window against, NaN where it did not.
         threshold_data: dict[str, list] = {m: [] for m in _proto_map}
 
@@ -3832,6 +3851,7 @@ class RTStream(ModalityMixin):
             _snr_data,
             *nf_data.values(),
             *reward_data.values(),
+            *rewarded_data.values(),
             *threshold_data.values(),
             *_meth_delays.values(),
         ]
@@ -4099,10 +4119,12 @@ class RTStream(ModalityMixin):
                             nf_data[m].append(float("nan"))
                             if m in _proto_map:
                                 reward_data[m].append(0.0)
+                                rewarded_data[m].append(0)
                         if combiner is not None:
                             nf_data[combined_name].append(float("nan"))
                             if combined_name in _proto_map:
                                 reward_data[combined_name].append(0.0)
+                                rewarded_data[combined_name].append(0)
                         _win_crossed.append({})  # judged by none
                     else:
                         if track_snr:
@@ -4157,11 +4179,13 @@ class RTStream(ModalityMixin):
                                         _proto_map[m], nf_val, _t_proto
                                     )
                                     reward_data[m].append(_mag if _crossed else 0.0)
+                                    rewarded_data[m].append(int(bool(_crossed)))
                                     _crossed_map[m] = _crossed
                                 else:
                                     # Not evaluated: how a stateful protocol skips. The placeholder
                                     # keeps the list aligned with nf_data[m].
                                     reward_data[m].append(0.0)
+                                    rewarded_data[m].append(0)
                             if estimate_delays:
                                 _meth_delays[m].append(m_delay)
 
@@ -4200,9 +4224,11 @@ class RTStream(ModalityMixin):
                                     _proto_map[combined_name], _mixed, _t_proto
                                 )
                                 reward_data[combined_name].append(_mag if _crossed else 0.0)
+                                rewarded_data[combined_name].append(int(bool(_crossed)))
                                 _crossed_map[combined_name] = _crossed
                             elif combined_name in _proto_map:
                                 reward_data[combined_name].append(0.0)
+                                rewarded_data[combined_name].append(0)
 
                         _vals = [nf_data[m][-1] for m in _display_mods]
                         # The live line shows the level the next window must beat; the
@@ -4543,7 +4569,7 @@ class RTStream(ModalityMixin):
                                 getattr(_proto_map.get(m), "current_threshold", None)
                                 for m in _display_mods
                             ],
-                            rewards=reward_data,
+                            rewards=rewarded_data,
                             n_markers=len(_markers),
                             condition=_op_condition[0],
                             quality=_op_quality[0],
@@ -4776,6 +4802,7 @@ class RTStream(ModalityMixin):
         n_gated = _final_n[id(_n_gated)]
         self.nf_data = {m: _final[id(v)] for m, v in nf_data.items()}
         self.reward_data = {m: _final[id(v)] for m, v in reward_data.items()}
+        self.rewarded_data = {m: [bool(x) for x in _final[id(v)]] for m, v in rewarded_data.items()}
         self.threshold_data = {m: _final[id(v)] for m, v in threshold_data.items()}
         self._zscore_normalize = zscore_normalize
         # The protocols themselves: create_report reads `current_threshold`, gone
@@ -5246,6 +5273,9 @@ class RTStream(ModalityMixin):
                         "run": block_run,
                         "nf_data": dict(self.nf_data),
                         "reward_data": {k: list(v) for k, v in self.reward_data.items()},
+                        "rewarded_data": {
+                            k: list(v) for k, v in getattr(self, "rewarded_data", {}).items()
+                        },
                         "threshold_data": {
                             k: list(v) for k, v in getattr(self, "threshold_data", {}).items()
                         },
@@ -6643,6 +6673,10 @@ class RTStream(ModalityMixin):
             for m, vals in reward.items():
                 if vals:
                     payload["data"][f"reward_{m}"] = [_ser(v) for v in vals]
+            rewarded = _matching_verdicts(self)
+            for m, vals in rewarded.items():
+                if vals:
+                    payload["data"][f"rewarded_{m}"] = [int(v) for v in vals]
             threshold = getattr(self, "threshold_data", {}) or {}
             for m, vals in threshold.items():
                 if vals:
@@ -6654,6 +6688,7 @@ class RTStream(ModalityMixin):
                 snr=snr,
                 meta=payload["meta"],
                 threshold=threshold,
+                rewarded=rewarded,
             )
             p = self.subject_dir / "beh" / f"{stem}_beh.json"
             with open(p, "w") as fh:
@@ -6671,6 +6706,7 @@ class RTStream(ModalityMixin):
                     reward=reward,
                     snr=snr,
                     threshold=threshold,
+                    rewarded=rewarded,
                     sidecar=False,
                     meta=payload["meta"],
                 )
@@ -7054,6 +7090,7 @@ class RTStream(ModalityMixin):
         spans = self._report_condition_spans(times - hop)
         gate = getattr(self, "gate_conditions", None) or []
         rewards = getattr(self, "reward_data", {}) or {}
+        rewarded = _matching_verdicts(self)
         protocols = getattr(self, "_protocols", {}) or {}
         combined = getattr(self, "_combined_name", None)
 
@@ -7150,9 +7187,11 @@ class RTStream(ModalityMixin):
                 ax.plot(t, vals, lw=1.4, color="#31424e", zorder=3)
                 # Rewarded windows, from the protocol's own record rather than a
                 # threshold re-applied here: those can disagree for an adaptive one.
-                reward = np.asarray(rewards.get(mod, []), dtype=float)[: len(vals)]
-                if reward.size and np.any(reward > 0):
-                    hit = reward > 0
+                if mod in rewarded:
+                    hit = np.asarray(rewarded[mod], dtype=bool)[: len(vals)]
+                else:  # reward_data set by hand: a magnitude above 0
+                    hit = np.asarray(rewards.get(mod, []), dtype=float)[: len(vals)] > 0
+                if hit.size and hit.any():
                     ax.plot(
                         t[: len(hit)][hit],
                         vals[: len(hit)][hit],
@@ -7570,6 +7609,7 @@ class RTStream(ModalityMixin):
                 snr=getattr(self, "snr_data", []) or [],
                 meta=meta,
                 threshold=getattr(self, "threshold_data", {}) or {},
+                rewarded=_matching_verdicts(self),
             )
             # The sidecar also carries scalar session metadata (sfreq_hz and
             # friends) beside the per-column dicts; only the dicts are columns.

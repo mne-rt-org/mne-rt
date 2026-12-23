@@ -108,6 +108,8 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- A rewarded window whose reward magnitude was 0 (a protocol's first window, say) was read as not rewarded in the saved files, the session replay, the run comparison, the report and the operator panel.
+  Sessions now save whether each window was rewarded, as ``rewarded_<modality>`` and ``nf.rewarded_data``.
 - ``connect_to_lsl(mock_lsl=True)`` and :meth:`~mne_rt.RTStream.connect_mock_markers` no longer time out at random:
   they look the player's streams up by name alone, and give up an opening that hangs for a new one.
 - :meth:`~mne_rt.RTStream.record_baseline` called right after connecting no longer saves seconds of zeros from the

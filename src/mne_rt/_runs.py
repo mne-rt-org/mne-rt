@@ -93,9 +93,11 @@ def load_session(ns, payload: dict) -> None:
     ns._values = {m: _per_window(data[m], n) for m in ns._mods}
     ns._rewarded = {}
     for m in ns._mods:
-        r = data.get(f"reward_{m}")
-        if r is not None:
+        r, magnitude = data.get(f"rewarded_{m}"), data.get(f"reward_{m}")
+        if r is not None:  # saved from 1.4
             ns._rewarded[m] = np.nan_to_num(_per_window(r, n)) > 0
+        elif magnitude is not None:  # before: a rewarded window of magnitude 0 is missed
+            ns._rewarded[m] = np.nan_to_num(_per_window(magnitude, n)) > 0
     # The level each window was judged against (saved from 1.4), NaN where none.
     ns._thresholds = {
         m: _per_window(data[f"threshold_{m}"], n)

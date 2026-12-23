@@ -292,7 +292,7 @@ _TIME_COLUMNS = ("onset", "duration")
 _MARKER_COLUMNS = ("condition", "n_markers", "gated", "paused", "rejected")
 
 
-def _nf_columns(*, nf_data, windows=None, reward=None, snr=None, threshold=None):
+def _nf_columns(*, nf_data, windows=None, reward=None, snr=None, threshold=None, rewarded=None):
     """Assemble the ordered column names and their per-window series.
 
     BIDS requires ``onset`` first and ``duration`` second, so the timing columns
@@ -311,6 +311,10 @@ def _nf_columns(*, nf_data, windows=None, reward=None, snr=None, threshold=None)
         if vals:
             columns.append(f"reward_{name}")
             combined[f"reward_{name}"] = list(vals)
+    for name, vals in (rewarded or {}).items():
+        if vals:
+            columns.append(f"rewarded_{name}")
+            combined[f"rewarded_{name}"] = [int(v) for v in vals]
     for name, vals in (threshold or {}).items():
         if vals:
             columns.append(f"threshold_{name}")
@@ -331,6 +335,7 @@ def write_nf_beh_tsv(
     threshold: Optional[dict] = None,
     sidecar: bool = False,
     meta: Optional[dict] = None,
+    rewarded: Optional[dict] = None,
 ) -> Path:
     """Write per-window neurofeedback values as a BIDS ``_beh.tsv``.
 
@@ -365,6 +370,11 @@ def write_nf_beh_tsv(
         which for a neurofeedback file is all of them.
     meta : dict | None
         Session metadata for the sidecar (``sfreq_hz``, ``winsize_s`` …).
+    rewarded : dict | None
+        ``{modality: [whether rewarded, per window]}``, written as
+        ``rewarded_<modality>`` (1 or 0). A rewarded window's magnitude can be 0.
+
+        .. versionadded:: 1.4.0
 
     Returns
     -------
@@ -383,7 +393,12 @@ def write_nf_beh_tsv(
     tsv_path.parent.mkdir(parents=True, exist_ok=True)
 
     columns, combined = _nf_columns(
-        nf_data=nf_data, windows=windows, reward=reward, snr=snr, threshold=threshold
+        nf_data=nf_data,
+        windows=windows,
+        reward=reward,
+        snr=snr,
+        threshold=threshold,
+        rewarded=rewarded,
     )
 
     n_rows = max((len(v) for v in combined.values()), default=0)
@@ -424,6 +439,7 @@ def describe_nf_columns(
     snr: Optional[list] = None,
     meta: Optional[dict] = None,
     threshold: Optional[dict] = None,
+    rewarded: Optional[dict] = None,
 ) -> dict:
     """Describe the ``_beh.tsv`` columns, in BIDS sidecar form.
 
@@ -432,7 +448,12 @@ def describe_nf_columns(
     the session payload's filename. That payload embeds this dict instead.
     """
     columns = _nf_columns(
-        nf_data=nf_data, windows=windows, reward=reward, snr=snr, threshold=threshold
+        nf_data=nf_data,
+        windows=windows,
+        reward=reward,
+        snr=snr,
+        threshold=threshold,
+        rewarded=rewarded,
     )[0]
     return _column_descriptions(columns, meta or {})
 
@@ -524,7 +545,16 @@ def _column_descriptions(columns: list, meta: dict) -> dict:
         elif col.startswith("reward_"):
             descriptions[col] = {
                 "LongName": f"Reward magnitude for {col[len('reward_') :]}",
-                "Description": ("Protocol magnitude when the reward criterion was met, else 0.0."),
+                "Description": (
+                    "Protocol magnitude when the reward criterion was met, else 0.0; it "
+                    "can be 0.0 on a rewarded window, which rewarded_ records."
+                ),
+            }
+        elif col.startswith("rewarded_"):
+            descriptions[col] = {
+                "LongName": f"Rewarded for {col[len('rewarded_') :]}",
+                "Description": "Whether the protocol rewarded the window.",
+                "Levels": {"0": "not rewarded", "1": "rewarded"},
             }
         elif col.startswith("threshold_"):
             descriptions[col] = {

@@ -585,7 +585,7 @@ def test_a_failing_combiner_does_not_hang_the_session(tmp_path, array_info):
     assert all(v == 0.0 for v in nf.nf_data["combined"])
 
 
-@pytest.mark.parametrize("name", ["snr_db", "entropy", "reward_x"])
+@pytest.mark.parametrize("name", ["snr_db", "entropy", "reward_x", "rewarded_x", "threshold_x"])
 def test_reserved_combined_names_rejected(tmp_path, array_info, name):
     """The combined trace shares namespaces with scales, labels and saved columns."""
     from mne_rt import WeightedSumCombiner
