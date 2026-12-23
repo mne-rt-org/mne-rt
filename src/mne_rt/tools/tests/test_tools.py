@@ -239,6 +239,16 @@ def test_compute_bandpower_finds_a_10_hz_sine_in_alpha(method):
     assert alpha.shape == (4,)
     assert np.all(alpha > delta)
     assert np.all((relative >= 0.0) & (relative <= 1.0 + 1e-9))
+    if method == "welch":
+        for sfreq, low, min_rel in ((1000.0, 8.0, 0.0), (250.0, 8.0, 0.99), (256.0, 7.0, 0.999999)):
+            tone = _alpha_data(n_ch=1, n_samp=int(2 * sfreq), sfreq=sfreq, freq=10.0) * 1e-5
+            rel = compute_bandpower(tone, sfreq, (low, 13.0), method=method, relative=True)
+            assert np.all((rel > min_rel) & (rel <= 1.0))
+        single = _alpha_data(n_ch=1, n_samp=2000, sfreq=1000.0, freq=10.0) * 1e-5
+        assert np.all(
+            compute_bandpower(single, 1000.0, (8.0, 13.0), method=method, relative=False) > 0.0
+        )
+        assert np.all(compute_bandpower(data, _BP_SFREQ, (10.1, 10.2), method=method) == 0.0)
 
 
 def test_compute_bandpower_unsupported_method_raises():

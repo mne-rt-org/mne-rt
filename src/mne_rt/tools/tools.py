@@ -9,7 +9,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import yaml
 from scipy import sparse
-from scipy.integrate import simpson
 from scipy.signal import butter, get_window, periodogram, welch
 from scipy.spatial.distance import pdist, squareform
 
@@ -373,9 +372,11 @@ def compute_bandpower(
 
     mask = (freqs >= band[0]) & (freqs <= band[1])
     freq_res = freqs[1] - freqs[0] if len(freqs) > 1 else 1.0
-    bp = simpson(psd[:, mask], dx=freq_res, axis=1)
+    bp = np.sum(psd, axis=1, where=mask)
     if relative:
-        bp /= simpson(psd, dx=freq_res, axis=1)
+        bp /= np.sum(psd, axis=1)
+    else:
+        bp *= freq_res
 
     return bp
 
