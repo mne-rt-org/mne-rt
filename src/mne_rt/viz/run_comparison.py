@@ -23,7 +23,11 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from mne_rt import _runs
 from mne_rt._logging import logger, set_log_level
+from mne_rt._runs import ALL as _ALL
+from mne_rt._runs import baseline_of as _baseline_of
+from mne_rt._runs import slope as _slope
 from mne_rt.viz import _panel, _theme
 from mne_rt.viz._labels import _label_for
 from mne_rt.viz._layout import fit_to_screen
@@ -39,86 +43,11 @@ from mne_rt.viz.session_replay import (
     _window_at,
 )
 
-_ALL = "all windows"
 _REFERENCES = {"recorded": "As recorded", "baseline": "Change from baseline (SD)"}
 _METRICS = {"effect": "Regulation effect (d)", "reward": "Reward rate (%)", "task": "Task mean"}
 _BLOCK_PX = 260  # the block-average column's width
 _LAYOUTS = {"stacked": "Stacked", "overlay": "Overlay"}
 _TABLE_SEP = {".csv": ",", ".tsv": "\t"}
-
-
-def _run_label(path: Optional[Path], k: int) -> str:
-    """``run 2`` from ``..._run-02_beh.json``; else the file's stem, or ``#k``."""
-    if path is None:
-        return f"#{k + 1}"
-    found = re.search(r"_run-(\d+)", path.name)
-    if found:
-        return f"run {int(found.group(1))}"
-    return path.name[: -len("_beh.json")] if path.name.endswith("_beh.json") else path.stem
-
-
-def _unique_labels(runs) -> None:
-    """``run 1`` twice (two sessions' first runs) becomes their file names."""
-    names = [r.label for r in runs]
-    for r in runs:
-        if names.count(r.label) > 1 and r._path is not None:
-            r.label = (
-                r._path.name[: -len("_beh.json")]
-                if r._path.name.endswith("_beh.json")
-                else r._path.stem
-            )
-    seen: dict[str, int] = {}
-    for r in runs:  # the same file twice: numbered
-        seen[r.label] = seen.get(r.label, 0) + 1
-        if seen[r.label] > 1 or [x.label for x in runs].count(r.label) > 1:
-            r.label = f"{r.label} ({seen[r.label]})"
-
-
-def _blocks(conds) -> list[tuple[str, int, int]]:
-    """Each run of windows with one condition: ``(condition, first, stop)``."""
-    out: list[tuple[str, int, int]] = []
-    for k, c in enumerate(conds):
-        if c is None:
-            continue
-        if out and out[-1][0] == c and out[-1][2] == k:
-            out[-1] = (c, out[-1][1], k + 1)
-        else:
-            out.append((c, k, k + 1))
-    return out
-
-
-def _cohen_d(a: np.ndarray, b: np.ndarray) -> float:
-    """``(mean(a) - mean(b))`` over their pooled SD; NaN under two values each."""
-    if a.size < 2 or b.size < 2:
-        return np.nan
-    pooled = np.sqrt(
-        ((a.size - 1) * a.var(ddof=1) + (b.size - 1) * b.var(ddof=1)) / (a.size + b.size - 2)
-    )
-    return float((a.mean() - b.mean()) / pooled) if pooled > 0 else np.nan
-
-
-def _baseline_of(run, m: str) -> tuple[Optional[tuple[float, float]], str]:
-    """``((mean, sd), "")`` of ``m`` on the run's baseline, or ``(None, why)``."""
-    meta = run._meta
-    if "baseline_reference" not in meta:
-        return None, "saved before MNE-RT 1.4"
-    ref = meta.get("baseline_reference")
-    if ref is None:
-        return None, meta.get("baseline_reference_note") or "no baseline reference"
-    entry = ref.get(m)
-    if not entry or not entry.get("sd"):
-        return None, f"no baseline value for {_label_for(m)}"
-    return (float(entry["mean"]), float(entry["sd"])), ""
-
-
-def _slope(y: np.ndarray, keep: np.ndarray) -> tuple[float, float]:
-    """The least-squares line ``(slope, intercept)`` over the runs kept, by run order."""
-    x = np.arange(y.size, dtype=float)
-    ok = keep & np.isfinite(y)
-    if ok.sum() < 2:
-        return np.nan, np.nan
-    slope, intercept = np.polyfit(x[ok], y[ok], 1)
-    return float(slope), float(intercept)
 
 
 class RunComparison(QMainWindow):
@@ -209,24 +138,7 @@ class RunComparison(QMainWindow):
             raise ValueError(f"{len(labels)} labels for {len(fnames)} runs.")
         if labels is not None and len(set(map(str, labels))) != len(labels):
             raise ValueError(f"Each run needs its own label, got {list(labels)}.")
-        runs = []
-        for k, f in enumerate(fnames):
-            path: Optional[Path] = None
-            if isinstance(f, dict):
-                payload = f
-            else:
-                path = Path(f)
-                payload = json.loads(path.read_text())
-            ns = SimpleNamespace()
-            try:
-                SessionReplay._load_session(ns, payload)
-            except ValueError as err:
-                raise ValueError(f"{path.name if path else f'Run {k + 1}'}: {err}") from None
-            ns._path = path
-            ns.label = str(labels[k]) if labels is not None else _run_label(path, k)
-            runs.append(ns)
-        if labels is None:
-            _unique_labels(runs)
+        runs = _runs.load_runs(fnames, labels)
         mods = list(dict.fromkeys(m for r in runs for m in r._mods))
         shared = [m for m in mods if all(m in r._mods for r in runs)]
         modality = modality if modality is not None else (shared or mods)[0]
@@ -236,17 +148,12 @@ class RunComparison(QMainWindow):
         self._runs = runs
         self._mods = mods
         self._modality = modality
-        names = [c for r in runs for c in r._conditions if c is not None]
-        conds = list(dict.fromkeys(names))
+        conds = _runs.conditions(runs)
         self._cond_colors = {c: _theme.SERIES[k % len(_theme.SERIES)] for k, c in enumerate(conds)}
         for name, c in (("task", task), ("rest", rest)):
             if c is not None and c not in conds:
                 raise ValueError(f"No run has the condition {c!r} ({name}); they have {conds}.")
-        if rest is None:
-            rest = next((c for c in conds if "rest" in str(c).lower() and c != task), None)
-        if task is None:
-            task = next((c for c in conds if c != rest), None)
-        self._task, self._rest = task, rest
+        self._task, self._rest = _runs.task_and_rest(conds, task, rest)
         self._transfer = np.zeros(len(runs), dtype=bool)
         for t in (
             []
@@ -316,68 +223,14 @@ class RunComparison(QMainWindow):
             each labelled ``run 2``, or ``ses-01 run 2`` when there are
             several sessions.
         """
-        path = Path(path)
-        if not path.is_dir():
-            raise ValueError(f"{path} is not a folder.")
-        found = []
-        for f in sorted(path.rglob("*_beh.json")):
-            if {"derivatives", "sourcedata"} & set(f.relative_to(path).parts):
-                continue
-            try:
-                payload = json.loads(f.read_text())
-            except (OSError, ValueError):
-                payload = None
-            # A BIDS export's column sidecar shares the name: not a session.
-            if not isinstance(payload, dict) or not {"meta", "data"} <= set(payload):
-                logger.debug("%s is not a saved session; left out.", f)
-                continue
-            found.append((f, payload["meta"].get("start_time")))
-
-        def entity(f: Path, key: str) -> Optional[str]:
-            m = re.search(rf"(?:^|_){key}-([^_]+)", f.name)
-            return m.group(1) if m else None
-
-        subjects = sorted({s for f, _ in found if (s := entity(f, "sub")) is not None})
-        if len(subjects) > 1:
+        files, labels, _ = _runs.subject_runs(path, bids_task)
+        if len(files) < 2:
             raise ValueError(
-                f"{path} has runs of several subjects, {subjects}: give one subject's folder."
-            )
-        tasks = sorted({t for f, _ in found if (t := entity(f, "task")) is not None})
-        if bids_task is not None:
-            found = [(f, t) for f, t in found if entity(f, "task") == bids_task]
-        elif len(tasks) > 1:
-            raise ValueError(
-                f"{path} has runs of several tasks, {tasks}: pick one with bids_task=."
-            )
-        if len(found) < 2:
-            raise ValueError(
-                f"RunComparison needs at least two runs; found {len(found)} under {path}"
+                f"RunComparison needs at least two runs; found {len(files)} under {path}"
                 + (f" for task {bids_task!r}." if bids_task is not None else ".")
             )
-
-        def natural(text: Optional[str]):
-            return [
-                (0, int(x), "") if x.isdigit() else (1, 0, x)
-                for x in re.split(r"(\d+)", text or "")
-            ]
-
-        def by_name(item):
-            f = item[0]
-            return (natural(entity(f, "ses")), natural(entity(f, "run")), f.name)
-
-        if all(t for _, t in found):
-            found.sort(key=lambda item: (item[1], by_name(item)))
-        else:
-            found.sort(key=by_name)
-        files = [f for f, _ in found]
-        if "labels" not in kwargs:
-            sessions = {entity(f, "ses") for f in files}
-            labels = []
-            for k, f in enumerate(files):
-                ses, run = entity(f, "ses"), _run_label(f, k)
-                labels.append(f"ses-{ses} {run}" if ses and len(sessions) > 1 else run)
-            if len(set(labels)) == len(labels):
-                kwargs["labels"] = labels
+        if "labels" not in kwargs and len(set(labels)) == len(labels):
+            kwargs["labels"] = labels
         transfer = kwargs.get("transfer")
         if transfer is not None:
             given = [transfer] if isinstance(transfer, (str, int, Path)) else list(transfer)
@@ -496,10 +349,7 @@ class RunComparison(QMainWindow):
         return {r.label: self._offset(r) for r in self._runs}
 
     def _offset(self, run) -> Optional[float]:
-        if self._align is None:
-            return 0.0
-        k = next((i for i, c in enumerate(run._conditions) if c == self._align), None)
-        return None if k is None else float(run._slot_t0[k])
+        return _runs.offset(run, self._align)
 
     def baseline_notes(self, modality: Optional[str] = None) -> dict[str, str]:
         """Why a run has no baseline reference for the feature (empty: it has one)."""
@@ -509,23 +359,7 @@ class RunComparison(QMainWindow):
     def _view_of(self, run, m: str):
         """The run with its values (and thresholds) in the reference's units,
         and its times from its aligned block."""
-        off = self._offset(run) or 0.0
-        if self._reference == "recorded" and off == 0.0:
-            return run
-        view = SimpleNamespace(**vars(run))
-        if self._reference == "baseline":
-            ref, _ = _baseline_of(run, m)
-            mu, sd = ref if ref is not None else (np.nan, np.nan)
-            view._values = {**run._values}
-            view._thresholds = {**run._thresholds}
-            for d in (view._values, view._thresholds):
-                if m in d:
-                    d[m] = (np.asarray(d[m], dtype=float) - mu) / sd
-        if off:
-            for name in ("_win_t0", "_win_t1", "_slot_t0"):
-                setattr(view, name, getattr(run, name) - off)
-            view._t_min, view._t_max = run._t_min - off, run._t_max - off
-        return view
+        return _runs.view_of(run, m, self._reference, self._offset(run) or 0.0)
 
     def _index(self, run) -> int:
         if isinstance(run, (int, np.integer)):
@@ -536,16 +370,6 @@ class RunComparison(QMainWindow):
         if run not in labels:
             raise ValueError(f"No run {run!r}; the runs are {labels}.")
         return labels.index(run)
-
-    def _usable(self, view, m: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """The run's values, conditions and the windows that count: a value, not paused."""
-        v = np.asarray(view._values.get(m, np.full(view._win_t0.size, np.nan)), dtype=float)
-        n = v.size
-        conds = np.array(
-            list(view._conditions[:n]) + [None] * (n - len(view._conditions)), dtype=object
-        )
-        paused = view._paused[:n] if view._paused.size >= n else np.zeros(n, dtype=bool)
-        return v, conds, np.isfinite(v) & ~paused
 
     def block_average(self, run, condition: str, modality: Optional[str] = None):
         """A run's feature over its blocks of ``condition``, aligned to each block's start.
@@ -570,26 +394,7 @@ class RunComparison(QMainWindow):
             How many blocks have a value there (paused and rejected windows do not).
         """
         m = self._modality if modality is None else modality
-        view = self._view_of(self._runs[self._index(run)], m)
-        v, conds, ok = self._usable(view, m)
-        blocks = [(a, b) for c, a, b in _blocks(conds) if c == condition]
-        if not blocks:
-            empty = np.zeros(0)
-            return empty, empty, empty, np.zeros(0, dtype=int)
-        longest = max(blocks, key=lambda ab: ab[1] - ab[0])
-        grid = np.full((len(blocks), longest[1] - longest[0]), np.nan)
-        for row, (a, b) in enumerate(blocks):
-            grid[row, : b - a] = np.where(ok[a:b], v[a:b], np.nan)
-        a = longest[0]
-        times = view._win_t1[a : longest[1]] - view._win_t0[a]
-        count = np.isfinite(grid).sum(axis=0)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            mean = np.where(count > 0, np.nansum(grid, axis=0) / np.maximum(count, 1), np.nan)
-            dev = np.where(np.isfinite(grid), grid - mean, 0.0)
-            sd = np.where(
-                count > 1, np.sqrt((dev**2).sum(axis=0) / np.maximum(count - 1, 1)), np.nan
-            )
-        return times, mean, sd, count
+        return _runs.block_average(self._view_of(self._runs[self._index(run)], m), m, condition)
 
     def effects(self, modality: Optional[str] = None) -> dict[str, dict]:
         """Each run's regulation effect: its task windows against its rest windows.
@@ -609,20 +414,13 @@ class RunComparison(QMainWindow):
             d describes the run; it is no test.
         """
         m = self._modality if modality is None else modality
-        out = {}
-        for k, run in enumerate(self._runs):
-            v, conds, ok = self._usable(self._view_of(run, m), m)
-            a = v[ok & (conds == self._task)] if self._task is not None else np.zeros(0)
-            b = v[ok & (conds == self._rest)] if self._rest is not None else np.zeros(0)
-            out[run.label] = {
-                "task": float(a.mean()) if a.size else np.nan,
-                "rest": float(b.mean()) if b.size else np.nan,
-                "d": _cohen_d(a, b),
-                "n_task": int(a.size),
-                "n_rest": int(b.size),
+        return {
+            run.label: {
+                **_runs.effect(self._view_of(run, m), m, self._task, self._rest),
                 "transfer": bool(self._transfer[k]),
             }
-        return out
+            for k, run in enumerate(self._runs)
+        }
 
     def learning_curve(self, metric: str = "effect", modality: Optional[str] = None):
         """One value per run, and its slope over the feedback runs.
@@ -670,20 +468,8 @@ class RunComparison(QMainWindow):
             none (no protocol for the modality, or the condition not in it).
         """
         m = self._modality if modality is None else modality
-        out = {}
-        for run in self._runs:
-            judged = _judged(run, m)
-            rewarded = run._rewarded.get(m, np.zeros(judged.size, dtype=bool))
-            conds = np.array(
-                run._conditions[: judged.size] + [None] * (judged.size - len(run._conditions)),
-                dtype=object,
-            )
-            rates = {_ALL: float(rewarded[judged].mean()) if judged.any() else np.nan}
-            for cond in self._cond_colors:
-                mask = judged & (conds == cond)
-                rates[cond] = float(rewarded[mask].mean()) if mask.any() else np.nan
-            out[run.label] = rates
-        return out
+        conds = list(self._cond_colors)
+        return {run.label: _runs.reward_rates(run, m, conds) for run in self._runs}
 
     # Navigation
 
@@ -736,30 +522,18 @@ class RunComparison(QMainWindow):
             the reference's units), Cohen's d and the windows each had.
         """
         m = self._modality if modality is None else modality
-        rates, effects, offsets = self.reward_rates(m), self.effects(m), self.offsets()
-        rows = []
-        for run in self._runs:
-            e = effects[run.label]
-            row = {"run": run.label, "transfer": e["transfer"], "feature": m}
-            if self._align is not None:
-                row[f"start_of_first_{self._align}_s"] = offsets[run.label]
-            row["reward_rate_%"] = 100.0 * rates[run.label][_ALL]
-            for cond in self._cond_colors:
-                row[f"reward_rate_{cond}_%"] = 100.0 * rates[run.label][cond]
-            row.update(
-                {
-                    "task": self._task,
-                    "rest": self._rest,
-                    "task_mean": e["task"],
-                    "rest_mean": e["rest"],
-                    "cohen_d": e["d"],
-                    "n_task": e["n_task"],
-                    "n_rest": e["n_rest"],
-                    "values": _REFERENCES[self._reference],
-                }
-            )
-            rows.append(row)
-        return rows
+        return _runs.table_rows(
+            self._runs,
+            [self._view_of(r, m) for r in self._runs],
+            m,
+            conds=list(self._cond_colors),
+            task=self._task,
+            rest=self._rest,
+            transfer=self._transfer,
+            offsets=[self._offset(r) for r in self._runs],
+            align=self._align,
+            values=_REFERENCES[self._reference],
+        )
 
     def save_table(self, fname, modality: Optional[str] = None) -> Path:
         """Save :meth:`table` as ``.csv`` or ``.tsv``; empty cells where a run has no value."""

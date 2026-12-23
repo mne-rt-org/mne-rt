@@ -911,3 +911,84 @@ def test_the_baseline_reference_leaves_a_features_state_alone(tmp_path):
     assert why is None and ref["f"]["n_windows"] == len(var) == 7
     assert ref["f"]["mean"] == pytest.approx(np.mean(var))
     assert ref["f"]["sd"] == pytest.approx(np.std(var, ddof=1))
+
+
+def _saved_run(nf, run, start, rewarded=True, d=1.0):
+    """A neurofeedback run saved under the subject, rest then task in 4-window blocks."""
+    n = 32
+    cond = [("rest", "task")[(k // 4) % 2] for k in range(n)]
+    rng = np.random.default_rng(run)
+    values = [float(c == "task") * d + 0.3 * rng.standard_normal() for c in cond]
+    data = {"sensor_power": values}
+    if rewarded:
+        data["reward_sensor_power"] = [float(k % 3 == 0) for k in range(n)]
+        data["threshold_sensor_power"] = [0.5] * n
+    payload = {
+        "meta": {"modalities": ["sensor_power"], **({"start_time": start} if start else {})},
+        "data": data,
+        "windows": {"onset": [0.5 * k for k in range(n)], "duration": [1.0] * n, "condition": cond},
+    }
+    beh = nf.subject_dir / "beh"
+    beh.mkdir(parents=True, exist_ok=True)
+    f = beh / f"sub-sub01_ses-01_task-neurofeedback_run-{run:02d}_beh.json"
+    f.write_text(json.dumps(payload))
+    return f
+
+
+def test_the_report_compares_the_runs_so_far(tmp_path):
+    import datetime as dt
+
+    nf = _report_ready(_make_rt_stream(tmp_path))
+    _saved_run(nf, 1, "2026-01-01T10:00:00+00:00", d=0.2)
+    _saved_run(nf, 2, "2026-01-01T10:10:00+00:00", rewarded=False)  # no feedback
+    _saved_run(nf, 3, "2026-01-01T10:20:00+00:00", d=2.0)
+    _saved_run(nf, 4, "2026-01-01T10:30:00+00:00")  # after this one: not so far
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback_run-03"
+    html = nf.create_report().read_text(encoding="utf-8")
+    assert "Runs so far" in html and "Task − rest (d)" in html
+    assert "run 2 (no feedback)" in html and "run 3 ← this run" in html
+    assert "run 4" not in html
+    assert "left out of the slope" in html  # run 2 has no feedback
+
+    # Not saved yet: the runs recorded before it, none marked as this one.
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback_run-05"
+    nf._session_start_time = dt.datetime(2026, 1, 1, 10, 25, tzinfo=dt.timezone.utc)
+    html = nf.create_report().read_text(encoding="utf-8")
+    assert "run 3" in html and "run 4" not in html and "this run" not in html
+    assert "Runs so far" not in nf.create_report(include_runs=False).read_text(encoding="utf-8")
+
+
+def test_the_runs_so_far_by_time_not_by_count(tmp_path):
+    import datetime as dt
+
+    nf = _report_ready(_make_rt_stream(tmp_path))
+    _saved_run(nf, 1, None)  # saved before 1.4: no start time
+    _saved_run(nf, 2, None)
+    _saved_run(nf, 3, "2026-01-01T10:30:00+00:00")
+    _saved_run(nf, 4, "2026-01-01T10:40:00+00:00")
+    _saved_run(nf, 6, "2026-01-01T11:00:00+00:00")  # after this one
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback_run-05"
+    nf._session_start_time = dt.datetime(2026, 1, 1, 10, 50, tzinfo=dt.timezone.utc)
+    html = nf.create_report().read_text(encoding="utf-8")
+    assert all(f">run {k}<" in html for k in (1, 2, 3, 4)) and "run 6" not in html
+
+
+def test_an_earlier_recording_under_the_same_name_is_not_this_run(tmp_path):
+    import datetime as dt
+
+    nf = _report_ready(_make_rt_stream(tmp_path))
+    first = _saved_run(nf, 1, "2026-01-01T10:00:00+00:00")
+    first.rename(first.with_name("sub-sub01_ses-01_task-neurofeedback_beh.json"))  # no run=
+    _saved_run(nf, 2, "2026-01-01T10:10:00+00:00")
+    # A second recording without run=, its report made before it is saved.
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback"
+    nf._session_start_time = dt.datetime(2026, 1, 1, 10, 20, tzinfo=dt.timezone.utc)
+    html = nf.create_report().read_text(encoding="utf-8")
+    assert "Runs so far" in html and "this run" not in html and ">run 2<" in html
+
+
+def test_one_run_is_not_compared(tmp_path):
+    nf = _report_ready(_make_rt_stream(tmp_path))
+    _saved_run(nf, 1, "2026-01-01T10:00:00+00:00")
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback_run-01"
+    assert "Runs so far" not in nf.create_report().read_text(encoding="utf-8")
