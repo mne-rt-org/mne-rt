@@ -757,6 +757,51 @@ def test_each_window_is_saved_with_the_threshold_it_was_judged_against(tmp_path)
     assert "threshold_sensor_power" in header
 
 
+def test_a_rewarded_window_is_saved_as_rewarded_whatever_its_magnitude(tmp_path):
+    """ThresholdProtocol's first window has no spread yet: rewarded, magnitude 0."""
+    import mne
+
+    from mne_rt._runs import load_session
+    from mne_rt.protocols import ThresholdProtocol
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=6.0,
+            winsize=1.0,
+            modality="sensor_power",
+            viewers=[],
+            protocol=ThresholdProtocol(threshold=-1.0),  # every window crosses it
+        )
+    finally:
+        saved = nf.save(bids_tsv=True)
+    magnitude = nf.reward_data["sensor_power"]
+    assert magnitude[0] == 0.0 and len(magnitude) > 3
+    assert nf.rewarded_data["sensor_power"] == [True] * len(magnitude)
+    payload = json.loads(saved["nf_data"].read_text())
+    assert payload["data"]["rewarded_sensor_power"] == [1] * len(magnitude)
+    assert payload["columns"]["rewarded_sensor_power"]["Levels"] == {
+        "0": "not rewarded",
+        "1": "rewarded",
+    }
+    rows = [r.split("\t") for r in saved["nf_tsv"].read_text().splitlines()]
+    col = rows[0].index("rewarded_sensor_power")
+    assert {r[col] for r in rows[1:]} == {"1"}
+    ns = SimpleNamespace()
+    load_session(ns, payload)
+    assert ns._rewarded["sensor_power"].all()
+    # A file saved before 1.4 has the magnitudes only.
+    del payload["data"]["rewarded_sensor_power"]
+    load_session(ns, payload)
+    assert not ns._rewarded["sensor_power"][0] and ns._rewarded["sensor_power"][1:].all()
+    # reward_data replaced by hand: its magnitudes, not the session's flags.
+    nf.reward_data = {"sensor_power": [0.0, 1.0, 1.0, 0.0]}
+    payload = json.loads(nf.save()["nf_data"].read_text())
+    assert "rewarded_sensor_power" not in payload["data"]
+
+
 def test_a_saved_session_says_how_its_baseline_compares_and_replays_with_it(tmp_path):
     pytest.importorskip("qtpy")
     import mne
