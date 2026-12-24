@@ -311,7 +311,7 @@ def test_create_blink_template_runs_with_iclabel_backend():
     data[0] += 100e-6 * blink
     data[1] += 50e-6 * blink
     info = mne.create_info(["Fp1", "Fp2", "F3", "F4", "C3", "C4", "P3", "P4"], sfreq, "eeg")
-    info.set_montage("standard_1020", on_missing="ignore")
+    info.set_montage("easycap-M1", on_missing="ignore")
     raw = mne.io.RawArray(data, info, verbose=False)
     template = create_blink_template(raw, max_iter=100, n_components=4)
     if template is not None:
