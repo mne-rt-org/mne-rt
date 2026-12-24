@@ -114,6 +114,11 @@ Bug fixes
 
 - :func:`~mne_rt.tools.compute_bandpower` sums the spectrum's bins instead of integrating them with Simpson's rule, which gave a band
   holding one bin no power and relative powers above 1 (``sensor_power``, ``band_ratio`` and the others built on it). Absolute values change slightly.
+- :meth:`~mne_rt.RTStream.record_main` no longer passes
+  :class:`~mne_rt.ZScoredNormCombiner` warmup placeholder zeros
+  (or ``0.0`` fallbacks from a failing ``combine()``) to the combined
+  protocol; evaluation now starts with the first computed value and still
+  runs for a genuine ``0.0`` after warmup.
 - A rewarded window whose reward magnitude was 0 (a protocol's first window, say) was read as not rewarded in the saved files, the session replay, the run comparison, the report and the operator panel.
   Sessions now save whether each window was rewarded, as ``rewarded_<modality>`` and ``nf.rewarded_data``.
 - :class:`~mne_rt.protocols.TransferProtocol` weights each new sample by ``adapt_rate`` consistently in

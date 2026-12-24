@@ -536,22 +536,34 @@ def test_geometric_mean_with_zscoring_warns(tmp_path, array_info):
 
 
 def test_zscored_norm_combiner_does_not_warn(tmp_path, array_info, recwarn):
-    """It normalises internally, so advising normalize would be wrong."""
+    """It normalises internally, skips warmup zeros, and evaluates post-warmup 0.0."""
     from mne_rt import ZScoredNormCombiner
 
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    class _ZeroAfterWarmup(ZScoredNormCombiner):
+        def combine(self, values):
+            super().combine(values)
+            return 0.0
+
     data = _make_array_data(array_info, duration=10.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    try:
-        nf.record_main(
-            duration=1.0,
-            winsize=1.0,
-            modality=["sensor_power", "hjorth"],
-            combiner=ZScoredNormCombiner(features=["sensor_power", "hjorth"], warmup=2),
-            viewers=[],
-        )
-    finally:
-        nf.save()
+    for comb_cls, warmup in ((ZScoredNormCombiner, 3), (_ZeroAfterWarmup, 2)):
+        nf = _make_rt_stream(tmp_path / f"w{warmup}", montage="easycap-M1")
+        nf.connect_to_array(data, array_info, n_repeat=np.inf)
+        proto = _CountingProtocol()
+        try:
+            nf.record_main(
+                duration=5.0,
+                winsize=0.5,
+                modality=["sensor_power", "hjorth"],
+                combiner=comb_cls(features=["sensor_power", "hjorth"], warmup=warmup),
+                protocol={"combined": proto},
+                viewers=[],
+            )
+        finally:
+            nf.save()
+        skip = warmup - 1
+        assert nf.rewarded_data["combined"][:skip] == [False] * skip
+        assert proto.values == nf.nf_data["combined"][skip:]
+        assert len(proto.values) >= 1
     assert not [w for w in recwarn if "normalize=True" in str(w.message)]
 
 
@@ -567,19 +579,24 @@ def test_a_failing_combiner_does_not_hang_the_session(tmp_path, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     data = _make_array_data(array_info, duration=10.0)
     nf.connect_to_array(data, array_info, n_repeat=np.inf)
+    proto = _CountingProtocol()
     try:
         nf.record_main(
             duration=1.0,
             winsize=1.0,
             modality=["sensor_power"],
             combiner=_Exploding(),
+            protocol={"combined": proto},
             viewers=[],
         )
     finally:
         nf.save()
     # the session completed, and the failed windows fell back to 0.0
+    assert nf.nf_data["combined"]
     assert len(nf.nf_data["combined"]) == len(nf.nf_data["sensor_power"])
     assert all(v == 0.0 for v in nf.nf_data["combined"])
+    assert proto.values == []
+    assert nf.rewarded_data["combined"] == [False] * len(nf.nf_data["combined"])
 
 
 def _ws(*names):
