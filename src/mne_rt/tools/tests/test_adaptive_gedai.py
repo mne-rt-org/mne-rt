@@ -182,9 +182,15 @@ def test_covariance_does_not_depend_on_chunk_partition(denoiser):
     denoiser.fit(rng.normal(size=(N_CH, 2048)))
     samplewise = copy.deepcopy(denoiser)
     data = rng.normal(size=(N_CH, 501)) + np.linspace(0, 3, 501)
-    denoiser.update_and_denoise(data, n_artifact=0, refit=False)
-    for i in range(data.shape[1]):
-        samplewise.update_and_denoise(data[:, i : i + 1], n_artifact=0, refit=False)
+    batch_out = denoiser.update_and_denoise(data, n_artifact=0, refit=False)
+    sample_out = np.concatenate(
+        [
+            samplewise.update_and_denoise(data[:, i : i + 1], n_artifact=0, refit=False)
+            for i in range(data.shape[1])
+        ],
+        axis=1,
+    )
+    np.testing.assert_allclose(batch_out, sample_out, atol=1e-12)
     for batch_band, sample_band in zip(denoiser._bands, samplewise._bands):
         np.testing.assert_allclose(batch_band["R"], sample_band["R"], atol=1e-12)
 

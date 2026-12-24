@@ -31,6 +31,9 @@ Enhancements
   on one time axis, with each run's reward rate overall and in each condition.
 - :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF
   (:meth:`~mne_rt.viz.SessionReplay.export`, *Export clip*, ``mne-rt replay --export``).
+- :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser` is about 3x faster per chunk on 64 channels
+  (5-6x with ``refit=False``), using buffered BLAS/FFT FIR filtering, precomputed Cholesky whitening,
+  and an incremental ring-buffer covariance update.
 - :class:`~mne_rt.viz.TopomapPlot` builds each map's interpolation once and redraws only the maps: 23 ms a frame
   instead of 45.
 - The viewers draw their grid behind the data instead of in their axes, which no longer repaint with each frame:
