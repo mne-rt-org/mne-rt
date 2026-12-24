@@ -102,6 +102,8 @@ class TopoPlot(QMainWindow):
     :func:`mne.channels.find_layout`.  Condition averages (with optional
     ±1 SEM shading) are redrawn after every :meth:`update` call.
 
+    .. versionadded:: 1.0.0
+
     Parameters
     ----------
     ch_names : list of str
@@ -109,12 +111,13 @@ class TopoPlot(QMainWindow):
     sfreq : float
         Sampling frequency in Hz.
     tmin : float
-        Epoch start (s).
+        Epoch start in seconds from the event, as the epochs have it
+        (``RTEpochs(tmin=...)``).
     tmax : float
-        Epoch end (s).
+        Epoch end in seconds from the event (``RTEpochs(tmax=...)``).
     event_id : dict[str, int]
         Condition label → marker integer.
-    info : mne.Info or None
+    info : mne.Info or None, default None
         When provided, :func:`mne.channels.find_layout` is called on
         this object for exact scalp positioning and channel-type detection
         (EEG → µV, MEG mag → fT, MEG grad → fT/cm).
@@ -122,20 +125,37 @@ class TopoPlot(QMainWindow):
     montage : str, default "standard_1020"
         Fallback montage when ``info`` is not given or has no dig points.
     baseline : tuple or None, default (None, 0)
-        Baseline interval — drawn as a shaded region.
+        The epochs' baseline interval. Kept as ``baseline``; not applied (the
+        epochs come corrected, as :class:`~mne_rt.RTEpochs` gives them) and
+        not drawn.
     window_size : tuple of int, default (1440, 900)
         Initial window size in pixels.
         With the default, the window reopens where it was last closed;
         another size is used every time.
-    verbose : bool or str or None
-
-    .. versionadded:: 1.0.0
+    verbose : bool or str or None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
     mne_rt.RTEpochs : Drives this plot via :meth:`update`.
     mne_rt.viz.ButterflyPlot : All-channel overlay alternative.
     mne_rt.viz.CompareEvoked : Large per-channel view with SEM ribbons.
+
+    Examples
+    --------
+    ``RTEpochs.run(viewers=["erp"])`` opens one and feeds it. On its own, the
+    averages at each electrode's place, from the epochs so far:
+
+    >>> info = rt.epochs_stream_.info  # an RTEpochs, connected
+    >>> plot = TopoPlot(
+    ...     info.ch_names, info["sfreq"], tmin=rt.tmin, tmax=rt.tmax,
+    ...     event_id=rt.event_id, info=info,
+    ... )
+    >>> plot.show()
+    >>> plot.update(*rt.get_trials())  # all epochs so far, less those marked bad
+
+    :meth:`update` may be called from any thread, e.g. from
+    ``RTEpochs``'s ``on_trial`` after each epoch.
     """
 
     _redraw_sig = Signal(int)
