@@ -217,7 +217,10 @@ sphinx_gallery_conf = {
     'plot_gallery':         plot_gallery,
     'download_all_examples': False,
     'show_memory':          False,
-    'backreferences_dir':   None,
+    # "Examples using ..." on each API page (the autosummary templates' minigallery).
+    'backreferences_dir':   'generated',
+    'doc_module':           ('mne_rt',),
+    'reference_url':        {'mne_rt': None},
     'first_notebook_cell':  "import matplotlib\nmatplotlib.use('Agg')\n",
     'abort_on_example_error': False,
     'parallel':             True,
