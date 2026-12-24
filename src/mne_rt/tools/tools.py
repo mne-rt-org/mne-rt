@@ -9,7 +9,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import yaml
 from scipy import sparse
-from scipy.integrate import simpson
 from scipy.signal import butter, get_window, periodogram, welch
 from scipy.spatial.distance import pdist, squareform
 
@@ -345,7 +344,14 @@ def compute_bandpower(
     Returns
     -------
     bandpower : ndarray, shape (n_channels,)
-            Bandpower of each channel in the requested frequency band.
+            Bandpower of each channel in the requested frequency band: the sum
+            of the PSD's bins in it times the frequency resolution, or with
+            ``relative=True`` that sum over the sum of all bins.
+
+    Raises
+    ------
+    ValueError
+        If the band holds no frequency bin of the spectrum.
     """
     assert data.ndim == 2, "Input must be 2D: (n_channels, n_samples)"
     assert len(band) == 2 and band[0] <= band[1], "Band must be (low, high)"
@@ -373,9 +379,16 @@ def compute_bandpower(
 
     mask = (freqs >= band[0]) & (freqs <= band[1])
     freq_res = freqs[1] - freqs[0] if len(freqs) > 1 else 1.0
-    bp = simpson(psd[:, mask], dx=freq_res, axis=1)
+    if not mask.any():
+        raise ValueError(
+            f"The band {tuple(band)} Hz holds no frequency bin of the spectrum "
+            f"(resolution {freq_res:.3g} Hz): widen it or use longer windows."
+        )
+    bp = np.sum(psd, axis=1, where=mask)
     if relative:
-        bp /= simpson(psd, dx=freq_res, axis=1)
+        bp /= np.sum(psd, axis=1)
+    else:
+        bp *= freq_res
 
     return bp
 

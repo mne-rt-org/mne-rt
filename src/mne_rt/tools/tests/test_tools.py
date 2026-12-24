@@ -241,6 +241,32 @@ def test_compute_bandpower_finds_a_10_hz_sine_in_alpha(method):
     assert np.all((relative >= 0.0) & (relative <= 1.0 + 1e-9))
 
 
+@pytest.mark.parametrize(
+    "sfreq, band, lowest",
+    [
+        pytest.param(1000.0, (8.0, 13.0), 0.4, id="one_bin_in_the_band"),
+        pytest.param(250.0, (8.0, 13.0), 0.99, id="250_hz"),
+        pytest.param(256.0, (7.0, 13.0), 0.999, id="256_hz"),
+    ],
+)
+def test_compute_bandpower_relative_power_of_a_tone_in_its_band(sfreq, band, lowest):
+    """Every bin weighs the same in the band and in the total, so a 10 Hz
+    tone's relative power lies in (lowest, 1], even with one bin in the band."""
+    tone = 1e-5 * _alpha_data(n_ch=1, n_samp=int(2 * sfreq), sfreq=sfreq)
+    relative = compute_bandpower(tone, sfreq, band, method="welch", relative=True)
+    assert lowest < relative[0] <= 1.0
+
+
+@pytest.mark.parametrize("method", ["periodogram", "welch"])
+def test_compute_bandpower_total_is_the_variance_and_an_empty_band_refused(method):
+    data = _alpha_data()
+    nyquist = _BP_SFREQ / 2
+    total = compute_bandpower(data, _BP_SFREQ, (0.0, nyquist), method=method, relative=False)
+    assert total == pytest.approx(np.var(data, axis=1), rel=1e-3)
+    with pytest.raises(ValueError, match="holds no frequency bin"):
+        compute_bandpower(data, _BP_SFREQ, (10.1, 10.2), method=method)
+
+
 def test_compute_bandpower_unsupported_method_raises():
     data = _alpha_data()
     with pytest.raises(ValueError, match="Unsupported method"):
