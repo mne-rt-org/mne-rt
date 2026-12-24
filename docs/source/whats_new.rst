@@ -108,6 +108,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- A warming-up :class:`~mne_rt.ZScoredNormCombiner` no longer sends its placeholder zeros to the
+  combined trace's protocol: :meth:`~mne_rt.RTStream.record_main` evaluates that protocol only once
+  the combiner is ready.
 - ``connect_to_lsl(mock_lsl=True)`` and :meth:`~mne_rt.RTStream.connect_mock_markers` no longer time out at random:
   they look the player's streams up by name alone, and give up an opening that hangs for a new one.
 - :meth:`~mne_rt.RTStream.record_baseline` called right after connecting no longer saves seconds of zeros from the

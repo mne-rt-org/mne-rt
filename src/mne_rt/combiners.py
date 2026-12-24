@@ -84,6 +84,16 @@ class FeatureCombiner:
     def __init__(self, features: Optional[list[str]] = None) -> None:
         self.features = features
 
+    @property
+    def ready(self) -> bool:
+        """Whether :meth:`combine` returns a real value, not a placeholder.
+
+        Most combiners are ready on the first window.  A combiner that needs
+        a warmup overrides this so ``record_main`` can keep its placeholder
+        zeros away from stateful reward protocols.
+        """
+        return True
+
     def combine(self, values: dict[str, float]) -> float:
         """Reduce a dict of per-modality NF values to one scalar.
 
@@ -336,7 +346,9 @@ class ZScoredNormCombiner(FeatureCombiner):
     a natural "how different from baseline are we?" score.
 
     Statistics are **frozen** after warmup (no drift tracking).  To re-fit
-    (e.g. between blocks), call :meth:`reset`.
+    (e.g. between blocks), call :meth:`reset`.  While warming up, ``ready``
+    is false and :meth:`~mne_rt.RTStream.record_main` keeps the placeholder
+    zeros out of protocol evaluation.
 
     Parameters
     ----------
@@ -394,6 +406,11 @@ class ZScoredNormCombiner(FeatureCombiner):
         self._mean.clear()
         self._std.clear()
         self._warmed_up = False
+
+    @property
+    def ready(self) -> bool:
+        """Whether the warmup baseline has been fitted."""
+        return self._warmed_up
 
     def combine(self, values: dict[str, float]) -> float:
         """Return the z-scored Euclidean norm, or ``0.0`` during warmup."""

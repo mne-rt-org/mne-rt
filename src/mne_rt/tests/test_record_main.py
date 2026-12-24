@@ -617,6 +617,34 @@ def test_combined_trace_can_drive_a_protocol(tmp_path, array_info):
     assert len(nf.reward_data["combined"]) == len(nf.nf_data["combined"])
 
 
+def test_combiner_warmup_placeholders_do_not_reach_the_protocol(tmp_path, array_info):
+    """Warmup zeros are display placeholders, not protocol observations."""
+    from mne_rt import ZScoredNormCombiner
+
+    protocol = _CountingProtocol()
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    data = _make_array_data(array_info, duration=20.0)
+    nf.connect_to_array(data, array_info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=6.0,
+            winsize=1.0,
+            modality=["sensor_power", "hjorth"],
+            combiner=ZScoredNormCombiner(features=["sensor_power", "hjorth"], warmup=3),
+            protocol={"combined": protocol},
+            viewers=[],
+        )
+    finally:
+        nf.save()
+
+    combined = nf.nf_data["combined"]
+    assert combined[:2] == [0.0, 0.0]
+    # The third window completes warmup and is the first real observation.
+    assert protocol.values == combined[2:]
+    assert nf.reward_data["combined"][:2] == [0.0, 0.0]
+    assert len(nf.reward_data["combined"]) == len(combined)
+
+
 def test_combiner_must_expose_combine(tmp_path, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     data = _make_array_data(array_info, duration=5.0)

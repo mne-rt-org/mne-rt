@@ -277,6 +277,25 @@ def _combiner_parts(combiner, values: dict, mods: list) -> Optional[list]:
         return None
 
 
+def _combiner_ready(combiner) -> bool:
+    """``combiner.ready`` as a safe boolean, for the protocol gate below.
+
+    A combiner not derived from :class:`~mne_rt.FeatureCombiner` has no
+    ``ready`` and is ready from the first window, as before.  If its check
+    itself fails, treat it as not ready: feeding a placeholder to a stateful
+    protocol is worse than skipping one reward evaluation.
+    """
+    try:
+        return bool(getattr(combiner, "ready", True))
+    except Exception:
+        logger.debug(
+            "%s.ready failed; treating the combiner as not ready.",
+            type(combiner).__name__,
+            exc_info=True,
+        )
+        return False
+
+
 def _session_timing(stream) -> tuple:
     """The ``(now, sleep)`` a session on ``stream`` runs on.
 
@@ -4237,10 +4256,19 @@ class RTStream(ModalityMixin):
                                     _snap = None  # no parts of a value not computed
                             else:
                                 _mixed = 0.0
-                            if _warm and _snap is not None and nf_plot is not None:
+                            # A combiner can still be warming up even when the outer
+                            # normalisation is.  Its 0.0 is a placeholder that keeps
+                            # the trace aligned, not an observation: a stateful
+                            # protocol must not learn from it, reward it, or warm up
+                            # on it.  Readiness, not the value, is the gate, so a
+                            # computed 0.0 after warmup is still evaluated.
+                            _combined_ready = (
+                                _warm and _snap is not None and _combiner_ready(combiner)
+                            )
+                            if _combined_ready and nf_plot is not None:
                                 _parts = _combiner_parts(combiner, _snap, mods)
                             nf_data[combined_name].append(_mixed)
-                            if _warm and _feedback_on and combined_name in _proto_map:
+                            if _combined_ready and _feedback_on and combined_name in _proto_map:
                                 _crossed, _mag = evaluate_protocol(
                                     _proto_map[combined_name], _mixed, _t_proto
                                 )

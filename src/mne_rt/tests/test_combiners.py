@@ -134,6 +134,18 @@ class TestZScoredNormCombiner:
         for _ in range(9):
             assert c.combine({"a": 1.0, "b": 2.0}) == 0.0
 
+    def test_ready_tracks_warmup_and_reset(self):
+        """record_main needs readiness, not a guess from a computed 0.0."""
+        c = ZScoredNormCombiner(features=["a"], warmup=3)
+        assert not c.ready
+        c.combine({"a": 1.0})
+        c.combine({"a": 2.0})
+        assert not c.ready
+        c.combine({"a": 3.0})
+        assert c.ready
+        c.reset()
+        assert not c.ready
+
     def test_baseline_value_near_zero(self):
         """At-baseline input → all z-scores ≈ 0 → norm ≈ 0."""
         c = self._warmed_up_combiner(["a", "b"], warmup=20, baseline=5.0)
