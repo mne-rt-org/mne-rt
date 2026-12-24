@@ -283,6 +283,7 @@ Documentation
 - The references of :class:`~mne_rt.RTEpochs`, :class:`~mne_rt.ArrayStream` and :class:`~mne_rt.MarkerArrayStream` describe every parameter of their methods and what they return, with examples.
 - The :ref:`visualization` page is a gallery of the viewers in five groups, each card saying what the viewer shows and when to use it, and each viewer has a page of its own.
 - The references of :class:`~mne_rt.SourceModel`, :class:`~mne_rt.ROI`, :func:`~mne_rt.resolve_rois` and :func:`~mne_rt.list_rois` describe every parameter and what each method returns, with examples.
+- Each page of the API reference ends with the tutorials and examples that use the object, and the names in their code link to the reference.
 - New tutorial :ref:`tut-measure-latency`: a session's loop latency and each modality's time per
   window, measured and plotted.
 - The :ref:`latency` page shows the distribution of the loop's latency for each chunk size and
