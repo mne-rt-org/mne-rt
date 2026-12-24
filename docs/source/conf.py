@@ -173,6 +173,7 @@ html_theme_options = {
 
 html_sidebars = {
     "index": [],
+    "roadmap": [],
     "**": ["sidebar-nav-bs"],
 }
 
