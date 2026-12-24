@@ -62,6 +62,15 @@ class GEDAIDenoiser:
     Cohen, M. X. (2022). A tutorial on generalized eigendecomposition for
     denoising, contrast enhancement, and dimension reduction in multichannel
     electrophysiology. *NeuroImage*, 247, 118809.
+
+    Examples
+    --------
+    Fitted on a baseline against the leadfield, then removing the components
+    that look like a blink:
+
+    >>> ged = GEDAIDenoiser(n_channels=64).fit_from_leadfield(baseline, leadfield)
+    >>> artifacts, corrs = ged.find_artifact_components(template, threshold=0.7)
+    >>> clean = ged.denoise(window, artifacts)
     """
 
     def __init__(self, n_channels: int, shrinkage: float = 0.01) -> None:
@@ -209,6 +218,7 @@ class GEDAIDenoiser:
         Parameters
         ----------
         data : ndarray, shape (n_channels, n_samples)
+            Sensor data, a row per channel.
 
         Returns
         -------
@@ -223,6 +233,7 @@ class GEDAIDenoiser:
         Parameters
         ----------
         components : ndarray, shape (n_channels, n_samples)
+            Component time courses, as :meth:`transform` gives them.
 
         Returns
         -------
@@ -244,13 +255,16 @@ class GEDAIDenoiser:
         ----------
         template_map : ndarray, shape (n_channels,)
             Known topography of the artifact (e.g., blink, ECG).
-        threshold : float
-            Absolute-correlation threshold.
+        threshold : float, default 0.7
+            A component is the artifact's when the absolute correlation of its
+            activation pattern with the template is above this.
 
         Returns
         -------
         artifact_idx : list of int
+            The artifact components, for :meth:`denoise`.
         corrs : ndarray, shape (n_channels,)
+            Each component's correlation with the template.
         """
         self._check_fitted()
         corrs = np.array(
@@ -314,6 +328,7 @@ class GEDAIDenoiser:
         Parameters
         ----------
         data : ndarray, shape (n_channels, n_samples)
+            Sensor data to clean, a row per channel.
         artifact_idx : list of int
             Component indices to zero out.
 
@@ -334,14 +349,19 @@ class GEDAIDenoiser:
     ) -> np.ndarray:
         """Identify blink/artifact components then denoise in one call.
 
+        :meth:`find_artifact_components` then :meth:`denoise`. Unlike
+        :meth:`~mne_rt.tools.ORICA.update_and_denoise`, it does not update the
+        model: the components are those of the last fit.
+
         Parameters
         ----------
         data : ndarray, shape (n_channels, n_samples)
+            Sensor data to clean, a row per channel.
         template_map : ndarray, shape (n_channels,)
             Topography of the artifact; components whose activation pattern
             correlates with it above ``threshold`` are suppressed.
         threshold : float, default 0.7
-            Absolute-correlation threshold.
+            As for :meth:`find_artifact_components`.
 
         Returns
         -------

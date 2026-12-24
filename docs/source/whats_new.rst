@@ -72,7 +72,8 @@ Enhancements
   cross-validates and attaches a decoder; :func:`mne_rt.viz.check_decoder` shows the
   result with buttons to start feedback or calibrate again.
 - **Bad channels and windows in a session.** :meth:`~mne_rt.RTStream.find_bad_channels`
-  leaves channels found bad on the baseline out of the session, and ``record_main``'s
+  leaves channels found bad on the baseline out of the session (it warns without a
+  band-pass, where drift and line noise can make a channel look bad), and ``record_main``'s
   ``track`` takes ``"bad_windows"`` (windows outside a Riemannian potato get no
   feedback and are saved as ``n/a``) and ``"bad_channels"`` (channels going bad are
   reported). Missing values are now written as ``null`` in the JSON and ``n/a`` in
@@ -111,6 +112,8 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :func:`~mne_rt.tools.compute_bandpower` sums the spectrum's bins instead of integrating them with Simpson's rule, which gave a band
+  holding one bin no power and relative powers above 1 (``sensor_power``, ``band_ratio`` and the others built on it). Absolute values change slightly.
 - A rewarded window whose reward magnitude was 0 (a protocol's first window, say) was read as not rewarded in the saved files, the session replay, the run comparison, the report and the operator panel.
   Sessions now save whether each window was rewarded, as ``rewarded_<modality>`` and ``nf.rewarded_data``.
 - ``connect_to_lsl(mock_lsl=True)`` and :meth:`~mne_rt.RTStream.connect_mock_markers` no longer time out at random:
@@ -275,9 +278,17 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- :class:`~mne_rt.RTStream`'s reference lists what a session fills (``nf_data``, ``rewarded_data``, ``window_onsets``, the latencies, ...), with an example; :meth:`~mne_rt.RTStream.save` documents its saved columns and ``disconnect``.
 - Two examples on source space: why source power separates left and right occipital alpha that every electrode mixes, and how many epochs an evoked response needs before its source estimate stands out from the noise.
+- The references of the live viewers (:class:`~mne_rt.viz.NFPlot`, :class:`~mne_rt.viz.RawPlot`, :class:`~mne_rt.viz.BrainPlot`, ...) each have an example and describe every parameter, and no longer list Qt's event handlers (``closeEvent``, ...) as methods.
 - Two study-design examples: a sham-controlled study over two sessions with transfer runs, saved in BIDS and analysed offline, and a crossover comparing a fixed and an adaptive threshold.
+- The references of :class:`~mne_rt.viz.SessionReplay`, :class:`~mne_rt.viz.RunComparison` and the ERP viewers (:class:`~mne_rt.viz.ButterflyPlot`, :class:`~mne_rt.viz.TFRPlot`, ...) describe every parameter, with examples, and no longer say the ERP viewers draw ``baseline``.
+- The references of :class:`~mne_rt.RTEpochs`, :class:`~mne_rt.ArrayStream` and :class:`~mne_rt.MarkerArrayStream` describe every parameter of their methods and what they return, with examples.
+- The references of :class:`~mne_rt.tools.ORICA`, the GEDAI denoisers, the combiners, :func:`~mne_rt.tools.save_as_bids`, :func:`~mne_rt.tools.simulate_nf_session` and :func:`~mne_rt.set_log_level` describe every parameter, with examples, completing the API reference's review.
 - The :ref:`visualization` page is a gallery of the viewers in five groups, each card saying what the viewer shows and when to use it, and each viewer has a page of its own.
+- The references of :class:`~mne_rt.SourceModel`, :class:`~mne_rt.ROI`, :func:`~mne_rt.resolve_rois` and :func:`~mne_rt.list_rois` describe every parameter and what each method returns, with examples.
+- The front page's cards are what MNE-RT is used for, and a diagram of a session, from the baseline to the replay, replaces the install and quick-start blocks; a button in the top bar switches between light and dark.
+- Each page of the API reference ends with the tutorials and examples that use the object, and the names in their code link to the reference.
 - New tutorial :ref:`tut-measure-latency`: a session's loop latency and each modality's time per
   window, measured and plotted.
 - The :ref:`latency` page shows the distribution of the loop's latency for each chunk size and

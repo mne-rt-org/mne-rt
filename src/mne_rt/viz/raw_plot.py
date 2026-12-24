@@ -182,7 +182,7 @@ class RawPlot(QMainWindow):
         place the sensors of the channel picker and show sensor positions on
         right-click.
     verbose : bool | str | None, default None
-        Verbosity level.  See :func:`~mne_rt._logging.set_log_level`.
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
@@ -210,6 +210,19 @@ class RawPlot(QMainWindow):
     Use the mouse wheel on the signal area or the vertical scrollbar to the
     right of the traces to page through channels.  Right-click any channel
     label on the Y-axis to open its sensor-position diagram.
+
+    Examples
+    --------
+    In a session, ``nf.record_main(..., viewers=["raw"])`` opens and feeds it.
+    On its own:
+
+    >>> from qtpy.QtWidgets import QApplication
+    >>> app = QApplication.instance() or QApplication([])
+    >>> info = mne.create_info(["Fz", "Cz", "Pz", "Oz"], 250.0, "eeg")
+    >>> info.set_montage("standard_1020")
+    >>> plot = RawPlot(info.ch_names, info["sfreq"], info=info)
+    >>> plot.show()
+    >>> plot.push(chunk)  # (n_channels, n_samples), in volts; from any thread
 
     .. versionadded:: 1.0.0
     """
@@ -1550,7 +1563,8 @@ class RawPlot(QMainWindow):
         Parameters
         ----------
         data : ndarray, shape (n_channels, n_samples)
-            New raw data chunk.
+            New samples, a row per channel of ``ch_names``, in SI units
+            (volts, teslas).
 
         Notes
         -----

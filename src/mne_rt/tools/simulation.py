@@ -297,7 +297,7 @@ def simulate_nf_session(
     rng_seed : int | None, default None
         Random seed for reproducibility.
     verbose : bool | str | None, default None
-        MNE verbosity.
+        Verbosity of the MNE calls made. See :func:`~mne_rt.set_log_level`.
 
     Returns
     -------
@@ -321,6 +321,14 @@ def simulate_nf_session(
     Pfurtscheller, G., & Aranibar, A. (1977). Event-related cortical
     desynchronisation detected by power measurements of scalp EEG.
     Electroencephalography and clinical Neurophysiology, 42(6), 817–826.
+
+    Examples
+    --------
+    A minute of EEG with blinks, muscle and drift, its alpha lower half the
+    time, streamed into a session:
+
+    >>> raw, nf_state = simulate_nf_session(duration=60.0, rng_seed=0)
+    >>> nf.connect_to_array(raw.get_data(), raw.info, n_repeat=np.inf)
     """
     from scipy.signal import butter, sosfiltfilt
 
