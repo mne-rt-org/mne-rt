@@ -35,7 +35,8 @@ class UpDownStaircaseProtocol:
     Parameters
     ----------
     initial_threshold : float
-        Starting threshold.
+        Starting threshold, in the units of the values judged (after
+        ``record_main``'s ``normalize``, when on).
     direction : {"up", "down"}, default "up"
         "up" → reward when value > threshold; "down" → reward when
         value < threshold.

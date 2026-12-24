@@ -230,9 +230,9 @@ class LSLSender:
         Parameters
         ----------
         modality : str
-            Modality name.
+            The modality's name, the channel's label on the first push.
         value : float
-            NF feature value.
+            Its value for this window; ``push([modality], [value])``.
         """
         self.push([modality], [value])
 

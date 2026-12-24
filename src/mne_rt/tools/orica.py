@@ -24,27 +24,27 @@ class ORICA:
     ----------
     n_channels : int
         Number of input EEG channels.
-    learning_rate : float
+    learning_rate : float, default 0.03
         Step of each natural-gradient update of :meth:`partial_fit`, in
         ``(0, 1]``. Small, so that a model fitted with :meth:`fit` follows slow
         changes without losing what it learned.
-    block_size : int
+    block_size : int, default 256
         Number of samples per update.
-    online_whitening : bool
+    online_whitening : bool, default True
         If True, whiten the data with their running covariance. If False, the
         input is assumed already whitened, and only its mean is removed.
-    calibrate_pca : bool
+    calibrate_pca : bool, default False
         If True, the whitening is estimated from the first data seen (the
         calibration recording given to :meth:`fit`, or the first
         :meth:`partial_fit` block) and then kept fixed.
-    forgetfac : float
+    forgetfac : float, default 0.99
         Forgetting factor of the running mean and covariance, per block, in
         ``(0, 1]``. Values below 1 let the whitening follow slow changes.
-    nonlinearity : str
+    nonlinearity : str, default "tanh"
         Score function: ``"tanh"``, ``"pow3"`` or ``"gauss"``.
-    random_state : int | None
+    random_state : int | None, default None
         Seed of the order in which :meth:`fit` visits the calibration data.
-    n_components : int | float | None
+    n_components : int | float | None, default None
         Number of principal components kept before ICA: an int, or a float in
         ``(0, 1)`` for the fraction of variance they explain; ``None`` keeps
         all. ICA needs about ``20 * n**2`` samples to separate ``n`` sources,
@@ -74,6 +74,20 @@ class ORICA:
     References
     ----------
     .. footbibliography::
+
+    Examples
+    --------
+    Fitted on a clean baseline, then removing the components that look like a
+    blink (a scalp map such as :meth:`~mne_rt.RTStream.get_blink_template`
+    gives):
+
+    >>> orica = ORICA(n_channels=64, n_components=20).fit(baseline)  # (64, n_samples)
+    >>> blinks, corrs = orica.find_blink_ic(template, threshold=0.7)
+    >>> clean = orica.denoise(window, blinks)
+
+    Online, learning from each window before cleaning it:
+
+    >>> clean = orica.update_and_denoise(window, template)
     """
 
     def __init__(
@@ -237,17 +251,17 @@ class ORICA:
         Parameters
         ----------
         X : ndarray, shape (n_channels, n_samples)
-            Calibration data.
-        n_epochs : int
+            Calibration data: clean EEG, at least ``block_size`` samples.
+        n_epochs : int, default 20
             Passes through the data.
-        learning_rate : float
+        learning_rate : float, default 0.1
             Step of each update while fitting, in ``(0, 1]``.
-        verbose : bool | str | None
+        verbose : bool | str | None, default None
             Log level for the call; see :func:`mne_rt.set_log_level`.
 
         Returns
         -------
-        self
+        self : ORICA
         """
         X = self._check(X)
         if not 0 < learning_rate <= 1:
@@ -288,7 +302,7 @@ class ORICA:
 
         Returns
         -------
-        self
+        self : ORICA
         """
         X = np.concatenate([self._pending, self._check(X)], axis=1)
         n_full = X.shape[1] - X.shape[1] % self.block_size
@@ -312,6 +326,7 @@ class ORICA:
         Parameters
         ----------
         X : ndarray, shape (n_channels, n_samples)
+            EEG samples, a row per channel.
 
         Returns
         -------
@@ -323,6 +338,16 @@ class ORICA:
         """Fit on X and return estimated sources.
 
         Equivalent to ``fit(X)`` followed by ``transform(X)``.
+
+        Parameters
+        ----------
+        X : ndarray, shape (n_channels, n_samples)
+            Calibration data, as :meth:`fit` takes it.
+
+        Returns
+        -------
+        S : ndarray, shape (n_kept, n_samples)
+            The sources of ``X``.
         """
         return self.fit(X).transform(X)
 
@@ -351,12 +376,14 @@ class ORICA:
         ----------
         template_map : ndarray, shape (n_channels,)
             Spatial topography of a typical blink, in sensor space.
-        threshold : float
-            Absolute-correlation threshold.
+        threshold : float, default 0.7
+            A component is a blink's when the absolute correlation of its map
+            with the template is above this.
 
         Returns
         -------
         blink_idx : list of int
+            The blink components, for :meth:`denoise`.
         corrs : ndarray, shape (n_kept,)
             Correlation of each component's sensor map with the template.
         """
@@ -379,7 +406,7 @@ class ORICA:
         Parameters
         ----------
         X : ndarray, shape (n_channels, n_samples)
-            Raw EEG data.
+            The EEG to clean, a row per channel.
         artifact_idx : list of int
             Component indices to suppress.
 
@@ -403,11 +430,16 @@ class ORICA:
     ) -> np.ndarray:
         """Fit one block, detect blinks by template, and return cleaned data.
 
+        :meth:`partial_fit`, :meth:`find_blink_ic` and :meth:`denoise` in turn.
+
         Parameters
         ----------
         X : ndarray, shape (n_channels, n_samples)
+            New EEG samples, learned from, then cleaned.
         template_map : ndarray, shape (n_channels,)
-        threshold : float
+            Spatial topography of a typical blink, in sensor space.
+        threshold : float, default 0.7
+            As for :meth:`find_blink_ic`.
 
         Returns
         -------
