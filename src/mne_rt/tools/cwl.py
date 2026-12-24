@@ -53,14 +53,23 @@ class CWLReferenceDenoiser:
         self.delay_seconds = float(delay_seconds)
         self.reference_picks = None
         self._fitted = False
+        self._reference_history = np.empty((0, 0), dtype=float)
         self._coefficients = None
         self._sfreq = None
+
+    @property
+    def coefficients(self) -> np.ndarray:
+        """Copy of fitted EEG-by-reference coefficients, or an empty array before fit."""
+        if self._coefficients is None:
+            return np.empty((0, 0), dtype=float)
+        return self._coefficients.copy()
 
     def reset(self) -> None:
         """Clear fitted coefficients and return to the unfitted state."""
         self._coefficients = None
         self._sfreq = None
         self._fitted = False
+        self._reference_history = np.empty((0, 0), dtype=float)
 
     def _validate(self, eeg: np.ndarray, reference: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         eeg = np.asarray(eeg, dtype=float)
@@ -168,5 +177,47 @@ class CWLReferenceDenoiser:
                 raise RuntimeError("CWLReferenceDenoiser must be fit before refitting")
             if self._sfreq is None:
                 raise RuntimeError("CWLReferenceDenoiser has no sampling frequency")
-            self.fit(eeg, reference, sfreq=float(self._sfreq))
-        return self.transform(eeg, reference)
+            old_coefficients = self._coefficients.copy() if self._coefficients is not None else None
+            try:
+                # Propose fit first; only replace the live state after a complete
+                # validation and numerical fit succeeds.
+                proposal = CWLReferenceDenoiser(
+                    window_duration=self.window_duration,
+                    overlap=self.overlap,
+                    ridge=self.ridge,
+                    delay_seconds=self.delay_seconds,
+                )
+                proposal.reference_picks = self.reference_picks
+                proposal.fit(eeg, reference, sfreq=float(self._sfreq))
+            except Exception:
+                if old_coefficients is not None:
+                    self._coefficients = old_coefficients
+                raise
+            self._coefficients = proposal._coefficients
+            self._sfreq = proposal._sfreq
+        eeg, reference = self._validate(eeg, reference)
+        shift = int(round(self.delay_seconds * float(self._sfreq)))
+        if shift:
+            if self._reference_history.shape[1] < shift:
+                # Seed with zeros only until at least shift samples have arrived.
+                history = np.zeros((reference.shape[0], shift), dtype=float)
+                if self._reference_history.size:
+                    history[:, -self._reference_history.shape[1] :] = self._reference_history
+            else:
+                history = self._reference_history[:, -shift:].copy()
+            combined_reference = np.concatenate([history, reference], axis=1)
+            shifted = self._apply_delay(combined_reference, float(self._sfreq))
+            reference_for_chunk = shifted[:, -reference.shape[1] :]
+            if self._reference_history.shape[0] != reference.shape[0]:
+                self._reference_history = reference.copy()
+            else:
+                self._reference_history = np.concatenate(
+                    [self._reference_history, reference], axis=1
+                )
+                if self._reference_history.shape[1] > shift:
+                    self._reference_history = self._reference_history[:, -shift:].copy()
+        else:
+            reference_for_chunk = reference
+            self._reference_history = np.empty((0, 0), dtype=float)
+        contamination = self._coefficients @ reference_for_chunk
+        return eeg - contamination

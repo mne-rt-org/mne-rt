@@ -4096,7 +4096,17 @@ class RTStream(ModalityMixin):
                     raise RuntimeError("Call fit_cwl() before starting a CWL session.")
                 eeg = data[eeg_picks]
                 reference = data[ref_picks]
-                cleaned = self.cwl.update_and_denoise(eeg, reference, refit=True)
+                try:
+                    cleaned = self.cwl.update_and_denoise(eeg, reference, refit=True)
+                except (RuntimeError, ValueError, np.linalg.LinAlgError):
+                    # Refitting on a short/live window must never abort acquisition
+                    # or replace the last good coefficients; keep correcting with
+                    # the fitted state and report at first failure only.
+                    logger.warning(
+                        "CWL refit failed for this window; using the last fitted coefficients.",
+                        exc_info=True,
+                    )
+                    cleaned = self.cwl.transform(eeg, reference)
                 data = data.copy()
                 data[eeg_picks] = cleaned
                 if estimate_delays:
@@ -6471,13 +6481,18 @@ class RTStream(ModalityMixin):
                 raise ValueError(f"Reference pick {pick!r} repeats an already selected channel.")
             resolved.append(idx)
 
-        eeg_indices = [i for i in range(len(ch_names)) if i not in resolved]
-        if not eeg_indices:
-            raise ValueError("reference_picks cannot select every baseline channel.")
+        acquired_names = self._acquired_ch_names(use_picks=False)
+        if any(ch_names[i] not in acquired_names for i in resolved):
+            raise ValueError("A reference channel is marked bad and is not acquired.")
+        eeg_names = [name for name in acquired_names if name not in [ch_names[i] for i in resolved]]
+        reference_names = [ch_names[i] for i in resolved]
+        if not eeg_names:
+            raise ValueError("reference_picks cannot select every baseline/acquired channel.")
 
         baseline = self._filtered_baseline()
-        eeg = baseline[eeg_indices]
-        reference = baseline[resolved]
+        baseline_names = self.raw_baseline.copy().pick("data", exclude="bads").ch_names
+        eeg = baseline[[baseline_names.index(name) for name in eeg_names]]
+        reference = baseline[[baseline_names.index(name) for name in reference_names]]
         from mne_rt.tools.cwl import CWLReferenceDenoiser
 
         cwl = CWLReferenceDenoiser(
@@ -6489,8 +6504,8 @@ class RTStream(ModalityMixin):
         cwl.reference_picks = resolved
         cwl.fit(eeg, reference, sfreq=float(self.raw_baseline.info["sfreq"]))
         self.cwl = cwl
-        self._cwl_eeg_picks = eeg_indices
-        self._cwl_reference_picks = resolved
+        self._cwl_eeg_picks = [acquired_names.index(name) for name in eeg_names]
+        self._cwl_reference_picks = [acquired_names.index(name) for name in reference_names]
         return cwl
 
     def fit_asr(
