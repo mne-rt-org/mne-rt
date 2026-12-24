@@ -639,6 +639,24 @@ class ArrayStream:
     If ``n_repeat`` is exhausted before the caller stops requesting data,
     streaming simply stops advancing: :attr:`n_new_samples` stays at 0 and
     :meth:`get_data` keeps returning the final buffered window.
+
+    See Also
+    --------
+    MarkerArrayStream : The marker-side equivalent.
+    RTStream.connect_to_array : Builds, connects and attaches one of these.
+
+    Examples
+    --------
+    A session usually makes one through :meth:`RTStream.connect_to_array`.
+    Used directly, it reads like a live stream:
+
+    >>> import mne, numpy as np
+    >>> info = mne.create_info(8, 250.0, "eeg")
+    >>> stream = ArrayStream(np.random.randn(8, 2500) * 1e-5, info).connect()
+    >>> data, ts = stream.get_data(winsize=1.0)  # the last second
+    >>> data.shape
+    (8, 250)
+    >>> stream.disconnect()
     """
 
     def __init__(
@@ -672,7 +690,16 @@ class ArrayStream:
     # Connection lifecycle
 
     def connect(self) -> "ArrayStream":
-        """Start the simulated real-time acquisition thread."""
+        """Start streaming the array in real time, from its first sample.
+
+        The buffer starts filled with zeros, as a live stream's does, and is
+        refilled by ``chunk_size`` samples at the array's sampling rate.
+        Connecting again restarts from the first sample.
+
+        Returns
+        -------
+        self : ArrayStream
+        """
         if self._connected:
             self.disconnect()
         sfreq = self._info["sfreq"]
@@ -688,7 +715,12 @@ class ArrayStream:
         return self
 
     def disconnect(self) -> "ArrayStream":
-        """Stop the acquisition thread."""
+        """Stop streaming. :meth:`get_data` and :attr:`info` refuse until reconnected.
+
+        Returns
+        -------
+        self : ArrayStream
+        """
         self._stop_event.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
@@ -698,10 +730,12 @@ class ArrayStream:
 
     @property
     def connected(self) -> bool:
+        """Whether the stream is streaming."""
         return self._connected
 
     @property
     def info(self) -> mne.Info:
+        """The stream's :class:`mne.Info`, a copy of the one given; only while connected."""
         if not self._connected:
             raise RuntimeError(
                 "The stream information is available once connected. "
@@ -777,6 +811,27 @@ class ArrayStream:
 
         Mirrors :meth:`mne_lsl.stream.StreamLSL.get_data`: resets
         :attr:`n_new_samples` to 0 on every call.
+
+        Parameters
+        ----------
+        winsize : float | None, default None
+            How much to return, in seconds, from the newest sample back.
+            ``None`` returns the whole buffer (``bufsize`` seconds).
+        picks : str | list | None, default None
+            Channels to return: names, indices, or channel types such as
+            ``"eeg"``. ``None`` returns all of them, less ``exclude``.
+        exclude : "bads" | list of str, default "bads"
+            Channel names to leave out; ``"bads"`` leaves out
+            ``info["bads"]``.
+
+        Returns
+        -------
+        data : ndarray, shape (n_channels, n_samples)
+            The samples, oldest first. Before the buffer has filled, its
+            start is zeros.
+        timestamps : ndarray, shape (n_samples,)
+            Each sample's time on the LSL clock
+            (:func:`mne_lsl.lsl.local_clock`); 0 where no sample arrived yet.
         """
         if not self._connected:
             raise RuntimeError(
@@ -816,19 +871,55 @@ class ArrayStream:
     # In-place channel / signal operations
 
     def set_montage(self, montage: Any, on_missing: str = "warn") -> "ArrayStream":
+        """Set the channel positions, as :meth:`mne.Info.set_montage` does.
+
+        Parameters
+        ----------
+        montage : str | mne.channels.DigMontage | None
+            A built-in montage's name (e.g. ``"standard_1020"``), a montage,
+            or ``None`` to remove the positions.
+        on_missing : "raise" | "warn" | "ignore", default "warn"
+            What to do when channels have no position in the montage.
+
+        Returns
+        -------
+        self : ArrayStream
+        """
         self._info.set_montage(montage, on_missing=on_missing, verbose=False)
         return self
 
     def set_meas_date(self, meas_date: Any) -> "ArrayStream":
+        """Set the measurement date, as :meth:`mne.Info.set_meas_date` does.
+
+        Parameters
+        ----------
+        meas_date : datetime.datetime | float | tuple | None
+            The date, in UTC; ``None`` removes it.
+
+        Returns
+        -------
+        self : ArrayStream
+        """
         self._info.set_meas_date(meas_date)
         return self
 
     def pick(self, picks: Any = None, exclude: Any = ()) -> "ArrayStream":
-        """Restrict the stream to a subset of channels, in-place.
+        """Keep only some channels, in place.
 
-        Must be called before :meth:`connect` — picking after the
-        acquisition thread has started would change the channel count out
-        from under it mid-stream.
+        Only before :meth:`connect`: a stream's channel count cannot change
+        while it streams.
+
+        Parameters
+        ----------
+        picks : str | list | None, default None
+            Channels to keep: names, indices, or channel types such as
+            ``"eeg"``. ``None`` keeps all of them, less ``exclude``.
+        exclude : "bads" | list of str, default ()
+            Channel names to drop as well; ``"bads"`` drops ``info["bads"]``.
+
+        Returns
+        -------
+        self : ArrayStream
         """
         if self._connected:
             raise RuntimeError("pick() must be called before connect().")
@@ -838,21 +929,38 @@ class ArrayStream:
         return self
 
     def filter(self, l_freq: Optional[float], h_freq: Optional[float]) -> "ArrayStream":
-        """Band-pass the entire underlying array as a live stream would, causally.
+        """Filter the whole array causally, as :meth:`mne_lsl.stream.StreamLSL.filter` does.
 
-        Computed outside the buffer lock so the acquisition thread is only
-        blocked for the final (near-instant) reference swap, not the full
-        filtering pass.
+        A 4th-order Butterworth, forward only (see Notes of the class).
+
+        Parameters
+        ----------
+        l_freq : float | None
+            Low cut-off in Hz; ``None`` for a low-pass.
+        h_freq : float | None
+            High cut-off in Hz; ``None`` for a high-pass.
+
+        Returns
+        -------
+        self : ArrayStream
         """
+        # Outside the lock: the acquisition thread waits only for the swap.
         filtered = _filter_causal(self._source, self._info["sfreq"], [(l_freq, h_freq)])
         with self._lock:
             self._source = filtered
         return self
 
     def notch_filter(self, freqs: Union[float, list]) -> "ArrayStream":
-        """Notch the entire underlying array as a live stream would, causally.
+        """Notch the whole array causally, as :meth:`mne_lsl.stream.StreamLSL.notch_filter` does.
 
-        See :meth:`filter` for why the computation happens outside the lock.
+        Parameters
+        ----------
+        freqs : float | list of float
+            The frequencies to remove, in Hz, e.g. ``[50, 100]``.
+
+        Returns
+        -------
+        self : ArrayStream
         """
         bands = [_notch_band(float(f)) for f in np.atleast_1d(freqs)]
         filtered = _filter_causal(self._source, self._info["sfreq"], bands)
@@ -900,6 +1008,19 @@ class MarkerArrayStream:
     ArrayStream : The signal-side equivalent.
     RTStream.connect_marker_array : Attaches one of these to a session.
     RTStream.connect_marker_stream : The live LSL equivalent.
+
+    Examples
+    --------
+    A session usually makes one through :meth:`RTStream.connect_marker_array`.
+    Used directly, it publishes its codes at their onsets:
+
+    >>> import time
+    >>> markers = MarkerArrayStream([1, 2], [0.1, 0.2]).connect()
+    >>> time.sleep(0.5)
+    >>> codes, ts = markers.get_data(winsize=2)  # the last two markers
+    >>> codes.ravel().tolist()
+    [1.0, 2.0]
+    >>> markers.disconnect()
     """
 
     def __init__(
@@ -944,7 +1065,20 @@ class MarkerArrayStream:
     # Connection
 
     def connect(self, acquisition_delay: float = 0.005) -> "MarkerArrayStream":
-        """Start publishing the schedule on a background thread."""
+        """Start publishing the schedule, its onsets counted from now.
+
+        Does nothing if already publishing.
+
+        Parameters
+        ----------
+        acquisition_delay : float, default 0.005
+            Unused: taken so the call matches
+            :meth:`mne_lsl.stream.StreamLSL.connect`.
+
+        Returns
+        -------
+        self : MarkerArrayStream
+        """
         if self._connected:
             return self
         with self._lock:
@@ -958,7 +1092,12 @@ class MarkerArrayStream:
         return self
 
     def disconnect(self) -> "MarkerArrayStream":
-        """Stop publishing."""
+        """Stop publishing; a later :meth:`connect` starts the schedule again.
+
+        Returns
+        -------
+        self : MarkerArrayStream
+        """
         self._stop_event.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
@@ -1017,6 +1156,24 @@ class MarkerArrayStream:
         sampled stream: ``winsize`` is a number of samples rather than a
         duration, ``None`` returns the whole buffer, and
         :attr:`n_new_samples` is reset on every call.
+
+        Parameters
+        ----------
+        winsize : int | None, default None
+            How many markers to return, from the newest back. ``None``
+            returns the whole buffer (``bufsize`` markers).
+        picks, exclude
+            Unused: the stream has one channel. Taken so the call matches
+            :meth:`mne_lsl.stream.StreamLSL.get_data`.
+
+        Returns
+        -------
+        data : ndarray, shape (1, n_markers)
+            The codes, oldest first, as floats. Slots no marker has reached
+            yet are 0.
+        timestamps : ndarray, shape (n_markers,)
+            Each marker's time on the LSL clock
+            (:func:`mne_lsl.lsl.local_clock`); 0 for an empty slot.
         """
         if not self._connected:
             raise RuntimeError(
