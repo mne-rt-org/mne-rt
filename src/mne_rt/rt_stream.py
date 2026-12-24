@@ -4556,6 +4556,7 @@ class RTStream(ModalityMixin):
                             _warm = not zscore_normalize or all(
                                 _z_n[m] >= zscore_warmup for m in mods
                             )
+                            _snap = None
                             if _warm:
                                 _snap = {m: nf_data[m][-1] for m in mods}
                                 try:
@@ -4571,10 +4572,18 @@ class RTStream(ModalityMixin):
                                     _snap = None  # no parts of a value not computed
                             else:
                                 _mixed = 0.0
-                            if _warm and _snap is not None and nf_plot is not None:
+                            if _snap is not None and nf_plot is not None:
                                 _parts = _combiner_parts(combiner, _snap, mods)
                             nf_data[combined_name].append(_mixed)
-                            if _warm and _feedback_on and _active.get(combined_name) is not None:
+                            if (
+                                _snap is not None
+                                and not (
+                                    isinstance(combiner, ZScoredNormCombiner)
+                                    and not combiner._warmed_up
+                                )
+                                and _feedback_on
+                                and _active.get(combined_name) is not None
+                            ):
                                 _crossed, _mag = evaluate_protocol(
                                     _active[combined_name], _mixed, _t_proto
                                 )
