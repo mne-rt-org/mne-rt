@@ -70,14 +70,43 @@ class OperatorPanel(QMainWindow):
         The feedback signals, in the order :meth:`update` gets their values.
     marks : sequence of str
         Labels for one-click marks, also on the keys ``1`` to ``9``.
-    verbose : bool | str | int | None
-        Control verbosity of the logging output.
+    verbose : bool | str | int | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
+
+    See Also
+    --------
+    mne_rt.RTStream.operator_events : What a session saves from it.
+    mne_rt.viz.NFPlot : The feedback values, for the participant's display.
 
     Notes
     -----
     Shortcuts: ``P`` pauses or resumes the feedback, ``M`` marks an event with
     the label typed, ``1`` to ``9`` with the preset labels. Ending the session
     takes a second click within three seconds.
+
+    Examples
+    --------
+    A session opens it with ``viewers=["operator"]`` and saves what is done
+    in it in :attr:`~mne_rt.RTStream.operator_events`:
+
+    >>> nf.record_main(
+    ...     duration=300, modality="sensor_power", viewers=["nf", "operator"],
+    ...     viewer_options={"operator": {"marks": ["blink", "movement"]}},
+    ... )
+    >>> nf.operator_events  # [(time, kind, text), ...]
+
+    On its own, its signals tell what the operator did:
+
+    >>> from qtpy.QtWidgets import QApplication
+    >>> app = QApplication.instance() or QApplication([])
+    >>> info = mne.create_info(["Fz", "Cz", "Pz", "Oz"], 250.0, "eeg")
+    >>> info.set_montage("standard_1020")
+    >>> panel = OperatorPanel(
+    ...     info.ch_names, info, duration=300.0, modalities=["sensor_power"]
+    ... )
+    >>> panel.show()
+    >>> panel.markRequested.connect(print)  # "blink", ...
+    >>> panel.update(elapsed=12.0, n_windows=120, values=[2.1e-12], thresholds=[1.8e-12])
 
     .. versionadded:: 1.4.0
     """

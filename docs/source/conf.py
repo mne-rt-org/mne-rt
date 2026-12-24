@@ -304,6 +304,21 @@ def _short_card_hints(app, docname, source):
     source[0] = _card_re.sub(hint, source[0])
 
 
+# Qt's event handlers, overridden by the viewers: Qt calls them, users don't.
+# A hook, not exclude-members: autosummary's Methods tables call it too.
+_QT_HANDLERS = {
+    "changeEvent", "closeEvent", "eventFilter", "keyPressEvent",
+    "mouseClickEvent", "resizeEvent", "showEvent",
+}
+
+
+def _skip_qt_handlers(app, what, name, obj, skip, options):
+    if name in _QT_HANDLERS:
+        return True
+    return None
+
+
 def setup(app):
+    app.connect('autodoc-skip-member', _skip_qt_handlers)
     app.connect('source-read', _short_card_hints)
     app.connect('build-finished', _redirect_moved_pages)

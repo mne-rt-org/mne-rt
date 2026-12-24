@@ -188,7 +188,7 @@ class BrainPlot:
 
         .. versionadded:: 1.4.0
     verbose : bool | str | None, default None
-        Verbosity level.
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
@@ -202,6 +202,18 @@ class BrainPlot:
     10 242 of fsaverage's. Values are interpolated across each triangle. The
     full 163 842-vertex surface made every update upload sixteen times more
     data to the GPU for no extra information, about 0.2 s per frame.
+
+    Examples
+    --------
+    In a session, ``nf.record_main(..., viewers=["brain"])`` opens and feeds
+    it once the inverse is fitted. On its own, it opens when made:
+
+    >>> brain = BrainPlot(subjects_fs_dir="/path/to/subjects")  # with fsaverage
+    >>> brain.set_band((8, 13))  # what record_main computes: alpha power
+    >>> brain.update(stc)  # one frame of an fsaverage SourceEstimate
+    >>> brain.set_parcellation("aparc")  # or click a parcel on the brain
+    >>> brain.select_parcel("precentral-lh")
+    >>> times, values = brain.parcel_time_courses()
 
     .. versionadded:: 1.0.0
     """
@@ -957,8 +969,8 @@ class BrainPlot:
         parc : {"aparc", "aparc.a2009s"} | None
             fsaverage's Desikan-Killiany or Destrieux atlas, or ``None`` for
             no parcels.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
         Notes
         -----
@@ -1016,8 +1028,8 @@ class BrainPlot:
             The parcel's label name in the atlas, e.g. ``"precentral-lh"``.
         selected : bool
             ``False`` stops following it.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
         Notes
         -----
@@ -1041,8 +1053,8 @@ class BrainPlot:
 
         Parameters
         ----------
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
         """
         if not self._selected:
             return
@@ -1065,8 +1077,8 @@ class BrainPlot:
         mode : {"mean", "max"}
             The mean or the largest of its vertices' values, as the modes of
             :func:`mne.extract_label_time_course` of the same names.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
         Notes
         -----
@@ -1337,6 +1349,12 @@ class BrainPlot:
 
         A band that one of the display modes covers selects that mode; any
         other becomes a custom band.
+
+        Parameters
+        ----------
+        band : tuple of float | None
+            ``(low, high)`` in Hz, e.g. ``(8, 13)``; ``None`` shows the
+            source activation.
         """
         if band is None:
             self.set_display_mode("Source Activation")
@@ -1409,8 +1427,8 @@ class BrainPlot:
 
             .. versionchanged:: 1.4.0
                ``"flat"`` added.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
             .. versionadded:: 1.4.0
         """
@@ -1447,8 +1465,8 @@ class BrainPlot:
             turns to face the flat map, which leaves out the medial wall; below
             it again, the view comes back. The View panel's Unfold slider sets
             it.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
         Notes
         -----
@@ -1549,9 +1567,12 @@ class BrainPlot:
         Parameters
         ----------
         mode : str
-            One of :data:`_DISPLAY_MODES`: ``"Source Activation"``, or source
-            power in one of the named bands (see :attr:`band`). Clears any
-            custom band.
+            ``"Source Activation"``, or source power in a named band:
+            ``"Alpha Power  (8–13 Hz)"``, ``"Beta Power   (13–30 Hz)"``,
+            ``"Theta Power  (4–8 Hz)"``, ``"Gamma Power  (30–80 Hz)"`` or
+            ``"SMR Power    (12–15 Hz)"``, as the panel lists them (see
+            :attr:`band`; :meth:`set_band` takes the band instead). Clears
+            any custom band.
         """
         if mode not in _DISPLAY_MODES:
             raise ValueError(f"mode {mode!r} not recognised.  Choose from {_DISPLAY_MODES}.")

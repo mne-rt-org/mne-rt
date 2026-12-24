@@ -154,7 +154,7 @@ class TopomapPlot(QMainWindow):
 
         .. versionadded:: 1.3.0
     verbose : bool | str | None, default None
-        Verbosity level.  See :func:`~mne_rt._logging.set_log_level`.
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
