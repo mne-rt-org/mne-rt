@@ -79,6 +79,18 @@ class FeatureCombiner:
     Only :class:`ZScoredNormCombiner` normalises internally.  For the others,
     use ``record_main(normalize=True)`` when mixing features whose units
     differ in scale, or one will dominate the result.
+
+    Examples
+    --------
+    A combiner of one's own, rewarding the larger of two features:
+
+    >>> class MaxCombiner(FeatureCombiner):
+    ...     def combine(self, values):
+    ...         return max(values.values())
+    >>> nf.record_main(
+    ...     duration=300, modality=["sensor_power", "band_ratio"],
+    ...     combiner=MaxCombiner(), normalize=True,
+    ... )
     """
 
     def __init__(self, features: Optional[list[str]] = None) -> None:
@@ -111,6 +123,8 @@ class FeatureCombiner:
 
         Called after :meth:`combine` with the same values, it changes no state.
 
+        .. versionadded:: 1.4.0
+
         Parameters
         ----------
         values : dict[str, float]
@@ -121,8 +135,6 @@ class FeatureCombiner:
         parts : dict[str, float] | None
             ``{feature: part}``. A part not attributable to one feature (a
             linear model's intercept) is ``"intercept"``.
-
-        .. versionadded:: 1.4.0
         """
         return None
 
@@ -182,7 +194,18 @@ class WeightedSumCombiner(FeatureCombiner):
         self.weights = weights
 
     def combine(self, values: dict[str, float]) -> float:
-        """Return the normalised weighted sum of available feature values."""
+        """Return the normalised weighted sum of available feature values.
+
+        Parameters
+        ----------
+        values : dict[str, float]
+            ``{modality: value}`` for the current window, as
+            :meth:`FeatureCombiner.combine` takes it.
+
+        Returns
+        -------
+        mixed : float
+        """
         total_weight = 0.0
         weighted_sum = 0.0
         for feat, w in self.weights.items():
@@ -202,7 +225,19 @@ class WeightedSumCombiner(FeatureCombiner):
         return weighted_sum / total_weight
 
     def contributions(self, values: dict[str, float]) -> Optional[dict[str, float]]:
-        """Each feature's ``weight * value / sum(weights)``."""
+        """Each feature's ``weight * value / sum(weights)``.
+
+        Parameters
+        ----------
+        values : dict[str, float]
+            ``{modality: value}`` for the current window, as
+            :meth:`FeatureCombiner.combine` takes it.
+
+        Returns
+        -------
+        parts : dict[str, float] | None
+            ``None`` when no weighted feature is present.
+        """
         present = {f: w for f, w in self.weights.items() if f in values}
         total = sum(present.values())
         if total == 0.0:
@@ -282,7 +317,18 @@ class GeometricMeanCombiner(FeatureCombiner):
         self.floor: Optional[float] = floor
 
     def combine(self, values: dict[str, float]) -> float:
-        """Return the weighted geometric mean of available feature values."""
+        """Return the weighted geometric mean of available feature values.
+
+        Parameters
+        ----------
+        values : dict[str, float]
+            ``{modality: value}`` for the current window, as
+            :meth:`FeatureCombiner.combine` takes it.
+
+        Returns
+        -------
+        mixed : float
+        """
         log_sum = 0.0
         weight_sum = 0.0
 
@@ -396,7 +442,18 @@ class ZScoredNormCombiner(FeatureCombiner):
         self._warmed_up = False
 
     def combine(self, values: dict[str, float]) -> float:
-        """Return the z-scored Euclidean norm, or ``0.0`` during warmup."""
+        """Return the z-scored Euclidean norm, or ``0.0`` during warmup.
+
+        Parameters
+        ----------
+        values : dict[str, float]
+            ``{modality: value}`` for the current window, as
+            :meth:`FeatureCombiner.combine` takes it.
+
+        Returns
+        -------
+        mixed : float
+        """
         if not self._warmed_up:
             # Accumulate warmup buffer
             for feat in self.features:
@@ -437,6 +494,16 @@ class ZScoredNormCombiner(FeatureCombiner):
         The output ``r`` is ``sqrt(sum(z**2) / n)``, so ``z**2 / (n * r)``
         per feature adds up to it: each part is positive, larger the further
         that feature is from its baseline. ``None`` during the warmup.
+
+        Parameters
+        ----------
+        values : dict[str, float]
+            ``{modality: value}`` for the current window, as
+            :meth:`FeatureCombiner.combine` takes it.
+
+        Returns
+        -------
+        parts : dict[str, float] | None
         """
         if not self._warmed_up:
             return None
@@ -515,7 +582,18 @@ class LearnedCombiner(FeatureCombiner):
         self._linear: Optional[tuple[int, bool]] = None
 
     def combine(self, values: dict[str, float]) -> float:
-        """Return the estimator's prediction for the current feature vector."""
+        """Return the estimator's prediction for the current feature vector.
+
+        Parameters
+        ----------
+        values : dict[str, float]
+            ``{modality: value}`` for the current window, as
+            :meth:`FeatureCombiner.combine` takes it.
+
+        Returns
+        -------
+        mixed : float
+        """
         import numpy as np
 
         x = np.array(
@@ -530,6 +608,17 @@ class LearnedCombiner(FeatureCombiner):
 
         ``None`` for a model that is not one (no ``coef_``, or whose
         prediction is not the sum, e.g. a classifier or a pipeline).
+
+        Parameters
+        ----------
+        values : dict[str, float]
+            ``{modality: value}`` for the current window, as
+            :meth:`FeatureCombiner.combine` takes it.
+
+        Returns
+        -------
+        parts : dict[str, float] | None
+            With ``"intercept"`` for the model's intercept.
         """
         import numpy as np
 

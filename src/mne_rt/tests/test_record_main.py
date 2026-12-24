@@ -357,18 +357,15 @@ def _make_fitted_decoder(info, n_epochs=20):
     return RTDecode(info=info, n_components=2).fit(X, y, verbose=False)
 
 
-def test_set_decoder_rejects_wrong_type(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    with pytest.raises(TypeError, match="RTDecode"):
-        nf.set_decoder(object())
-
-
-def test_set_decoder_rejects_unfitted_decoder(tmp_path, array_info):
+@pytest.mark.parametrize(
+    "fitted, exc, match", [(None, TypeError, "RTDecode"), (False, RuntimeError, "fit")]
+)
+def test_set_decoder_takes_a_fitted_rtdecode_only(tmp_path, array_info, fitted, exc, match):
     from mne_rt import RTDecode
 
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    with pytest.raises(RuntimeError, match="fit"):
-        nf.set_decoder(RTDecode(info=array_info))
+    with pytest.raises(exc, match=match):
+        nf.set_decoder(object() if fitted is None else RTDecode(info=array_info))
 
 
 def test_decode_modality_without_decoder_raises(tmp_path, array_info):
@@ -585,22 +582,66 @@ def test_a_failing_combiner_does_not_hang_the_session(tmp_path, array_info):
     assert all(v == 0.0 for v in nf.nf_data["combined"])
 
 
-@pytest.mark.parametrize("name", ["snr_db", "entropy", "reward_x"])
-def test_reserved_combined_names_rejected(tmp_path, array_info, name):
-    """The combined trace shares namespaces with scales, labels and saved columns."""
+def _ws(*names):
     from mne_rt import WeightedSumCombiner
 
+    return WeightedSumCombiner(weights=dict.fromkeys(names, 1.0))
+
+
+@pytest.mark.parametrize(
+    "kwargs, exc, match",
+    [
+        # The combined trace shares namespaces with scales, labels and saved columns.
+        *[
+            pytest.param(
+                {"combiner": _ws("sensor_power"), "combined_name": name},
+                ValueError,
+                "already in use",
+                id=f"reserved_{name}",
+            )
+            for name in ("snr_db", "entropy", "reward_x", "rewarded_x", "threshold_x")
+        ],
+        pytest.param(
+            {"combiner": _ws("sensor_power"), "combined_name": "sensor_power"},
+            ValueError,
+            "collides",
+            id="combined_name_collision",
+        ),
+        pytest.param({"combiner": object()}, TypeError, "combine", id="no_combine_method"),
+        pytest.param(
+            {"combiner": _ws("sensor_power", "laterality")},
+            ValueError,
+            "laterality",
+            id="combiner_needs_an_inactive_modality",
+        ),
+        pytest.param(
+            {"modality": ["sensor_power@a", "sensor_power@a"]},
+            ValueError,
+            "listed more than once",
+            id="duplicate_instance",
+        ),
+        # Each malformed form is in test_naming.py; one shows record_main parses.
+        pytest.param(
+            {"modality": ["sensor_power@bad label"]},
+            ValueError,
+            "may only contain",
+            id="malformed_instance",
+        ),
+        pytest.param(
+            {"modality": ["source_connectivity@theta"], "picks": "first_four"},
+            ValueError,
+            "'picks' must be None",
+            id="picks_for_an_instanced_source_modality",
+        ),
+    ],
+)
+def test_record_main_refuses_before_it_starts(tmp_path, array_info, kwargs, exc, match):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=5.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="already in use"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power"],
-            combiner=WeightedSumCombiner(weights={"sensor_power": 1.0}),
-            combined_name=name,
-            viewers=[],
-        )
+    nf.connect_to_array(_make_array_data(array_info, duration=5.0), array_info, n_repeat=np.inf)
+    if kwargs.get("picks") == "first_four":
+        kwargs = {**kwargs, "picks": array_info["ch_names"][:4]}
+    with pytest.raises(exc, match=match):
+        nf.record_main(**{"duration": 1.0, "modality": ["sensor_power"], "viewers": [], **kwargs})
 
 
 def test_combined_trace_can_drive_a_protocol(tmp_path, array_info):
@@ -615,50 +656,6 @@ def test_combined_trace_can_drive_a_protocol(tmp_path, array_info):
     )
     assert "combined" in nf.reward_data
     assert len(nf.reward_data["combined"]) == len(nf.nf_data["combined"])
-
-
-def test_combiner_must_expose_combine(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=5.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(TypeError, match="combine"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power"],
-            combiner=object(),
-            viewers=[],
-        )
-
-
-def test_combined_name_collision_rejected(tmp_path, array_info):
-    from mne_rt import WeightedSumCombiner
-
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=5.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="collides"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power"],
-            combiner=WeightedSumCombiner(weights={"sensor_power": 1.0}),
-            combined_name="sensor_power",
-            viewers=[],
-        )
-
-
-def test_combiner_requiring_an_inactive_modality_is_rejected(tmp_path, array_info):
-    from mne_rt import WeightedSumCombiner
-
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=5.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="laterality"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power"],
-            combiner=WeightedSumCombiner(weights={"sensor_power": 1.0, "laterality": 1.0}),
-            viewers=[],
-        )
 
 
 def test_combiner_without_zscore_warns_about_scale(tmp_path, array_info):
@@ -752,48 +749,6 @@ def test_base_params_are_shared_across_instances(tmp_path, array_info):
 def test_plain_and_instanced_names_coexist(tmp_path, array_info):
     nf = _run_instanced(tmp_path, array_info, ["sensor_power", "sensor_power@theta"])
     assert set(nf.nf_data) == {"sensor_power", "sensor_power@theta"}
-
-
-def test_duplicate_instance_names_rejected(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="listed more than once"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power@a", "sensor_power@a"],
-            viewers=[],
-        )
-
-
-@pytest.mark.parametrize(
-    "name, match",
-    [
-        ("sensor_power@a@b", "more than one"),
-        ("@alpha", "empty base"),
-        ("sensor_power@", "empty instance label"),
-        ("sensor_power@bad label", "may only contain"),
-    ],
-)
-def test_malformed_instance_names_rejected(tmp_path, array_info, name, match):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match=match):
-        nf.record_main(duration=1.0, modality=[name], viewers=[])
-
-
-def test_picks_rejected_for_instanced_source_modality(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="'picks' must be None"):
-        nf.record_main(
-            duration=1.0,
-            modality=["source_connectivity@theta"],
-            picks=array_info["ch_names"][:4],
-            viewers=[],
-        )
 
 
 def test_picks_allowed_when_only_the_label_says_source(tmp_path, array_info):

@@ -83,8 +83,12 @@ class SpectrogramPlot(QMainWindow):
         :meth:`set_baseline`), else in dB.
     channels : list of str | None
         Channels to average at start instead of all of them.
-    verbose : bool | str | int | None
-        Control verbosity of the logging output.
+    verbose : bool | str | int | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
+
+    See Also
+    --------
+    mne_rt.viz.PSDPlot : The latest window's spectrum, against the baseline's.
 
     Notes
     -----
@@ -94,6 +98,20 @@ class SpectrogramPlot(QMainWindow):
     side panel. Each channel's spectra are kept for up to 64 MB (minutes with
     64 channels); choosing other channels redraws the columns from those, so
     older ones can go blank with many channels or short windows.
+
+    Examples
+    --------
+    In a session, ``nf.record_main(..., viewers=["spectrogram"])`` opens it
+    (``viewer_options={"spectrogram": {...}}`` sets its options). On its
+    own, a window every 0.1 s:
+
+    >>> from qtpy.QtWidgets import QApplication
+    >>> app = QApplication.instance() or QApplication([])
+    >>> info = mne.create_info(["Fz", "Cz", "Pz", "Oz"], 250.0, "eeg")
+    >>> info.set_montage("standard_1020")
+    >>> plot = SpectrogramPlot(info, step=0.1, fmin=1.0, fmax=40.0)
+    >>> plot.show()
+    >>> plot.push(window, t=12.3)  # (n_channels, n_times); t in seconds
 
     .. versionadded:: 1.4.0
     """

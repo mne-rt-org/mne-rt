@@ -37,13 +37,8 @@ def _gated_session(tmp_path, array_info, *, codes, onsets, duration=12.0, wait=0
     nf.connect_to_array(_make_array_data(array_info, duration=40.0), array_info, n_repeat=np.inf)
     nf.connect_marker_array(codes=codes, onsets=onsets, marker_id={"speech": 1, "rest": 2})
     time.sleep(wait)
-    nf.record_main(
-        duration=duration,
-        winsize=1.0,
-        modality="sensor_power",
-        **kwargs,
-        viewers=[],
-    )
+    kwargs.setdefault("modality", "sensor_power")
+    nf.record_main(duration=duration, winsize=1.0, **kwargs, viewers=[])
     return nf
 
 
@@ -496,3 +491,93 @@ def test_sidecar_omits_empty_levels():
         meta={"marker_id": {"speech": 1, "rest": 2}},
     )
     assert cols["condition"]["Levels"] == {"rest": "rest", "speech": "speech"}
+
+
+@pytest.mark.real_time
+def test_each_condition_is_judged_by_its_own_protocol(tmp_path, array_info):
+    """A window is judged by its condition's protocol; one with none is not judged."""
+    speech, rest = _CountingProtocol(threshold=-1e30), _CountingProtocol(threshold=-1e30)
+    nf = _gated_session(
+        tmp_path,
+        array_info,
+        codes=[1, 2],
+        onsets=[4.0, 8.0],
+        duration=12.0,
+        protocol={"sensor_power": {"speech": speech, "rest": rest}},
+    )
+
+    conds = nf.window_conditions
+    assert len(speech.values) == conds.count("speech") > 0
+    assert len(rest.values) == conds.count("rest") > 0
+    unjudged = [c not in ("speech", "rest") for c in conds]
+    thresholds = np.asarray(nf.threshold_data["sensor_power"])
+    assert np.isnan(thresholds[unjudged]).all()
+    assert not any(np.asarray(nf.rewarded_data["sensor_power"])[unjudged])
+
+
+@pytest.mark.parametrize(
+    ("markers", "protocol", "error", "match"),
+    [
+        (False, {"sensor_power": {"speech": None}}, RuntimeError, "needs a marker stream"),
+        (True, {"sensor_power": {"speach": None}}, ValueError, "not in the marker stream"),
+        (True, {"speech": None}, ValueError, "It is a condition"),
+        (None, {"sensor_power": {"speech": None}}, ValueError, "can never match"),
+    ],
+)
+def test_protocols_per_condition_are_checked(tmp_path, array_info, markers, protocol, error, match):
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
+    if markers is not False:
+        marker_id = {"speech": 1} if markers else None
+        nf.connect_marker_array(codes=[1], onsets=[0.0], marker_id=marker_id)
+    try:
+        with pytest.raises(error, match=match):
+            nf.record_main(duration=1.0, modality="sensor_power", protocol=protocol, viewers=[])
+    finally:
+        nf.stream.disconnect()
+        if markers is not False:
+            nf.marker_stream.disconnect()
+
+
+@pytest.mark.real_time
+def test_scp_trial_baseline_is_the_shift_since_the_latest_marker(tmp_path, array_info):
+    nf = _gated_session(
+        tmp_path,
+        array_info,
+        codes=[1, 2],
+        onsets=[4.0, 8.0],
+        duration=12.0,
+        modality=["scp@level", "scp@trial"],
+        modality_params={"scp@trial": {"baseline": "trial"}},
+        signal_smoothing=1.0,
+    )
+
+    level = np.asarray(nf.nf_data["scp@level"])
+    trial = np.asarray(nf.nf_data["scp@trial"])
+    starts = [0] + [k for k, n in enumerate(nf.window_marker_counts) if n]
+    assert len(starts) == 3
+    for start, end in zip(starts, starts[1:] + [len(level)]):
+        assert trial[start] == 0.0
+        np.testing.assert_allclose(trial[start:end], level[start:end] - level[start], atol=1e-12)
+
+
+def test_scp_trial_baseline_needs_a_marker_stream(tmp_path, array_info):
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
+    try:
+        with pytest.raises(RuntimeError, match="needs a marker stream"):
+            nf.record_main(
+                duration=1.0,
+                modality="scp",
+                modality_params={"scp": {"baseline": "trial"}},
+                viewers=[],
+            )
+        with pytest.raises(ValueError, match="baseline must be None or 'trial'"):
+            nf.record_main(
+                duration=1.0,
+                modality="scp",
+                modality_params={"scp": {"baseline": "session"}},
+                viewers=[],
+            )
+    finally:
+        nf.stream.disconnect()

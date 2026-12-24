@@ -104,31 +104,25 @@ def fake_atlas(monkeypatch):
     return labels
 
 
-def test_resolve_rois_alias_expands_to_members(fake_atlas):
-    (roi,) = resolve_rois(["Broca"], atlas="aparc+aseg", subjects_dir="/x")
-    assert roi.name == "Broca"
-    assert roi.members == ROI_ALIASES["aparc+aseg"]["Broca"]
-    assert roi.kind == "volume"
-
-
-def test_resolve_rois_bare_label(fake_atlas):
-    (roi,) = resolve_rois(["Left-Hippocampus"], atlas="aparc+aseg", subjects_dir="/x")
-    assert roi.members == ("Left-Hippocampus",)
-
-
-def test_resolve_rois_accepts_single_string(fake_atlas):
-    rois = resolve_rois("Broca", atlas="aparc+aseg", subjects_dir="/x")
-    assert len(rois) == 1
-
-
-def test_resolve_rois_explicit_mapping(fake_atlas):
-    (roi,) = resolve_rois(
-        [{"MyROI": ["Left-Hippocampus", "Right-Hippocampus"]}],
-        atlas="aparc+aseg",
-        subjects_dir="/x",
-    )
-    assert roi.name == "MyROI"
-    assert roi.members == ("Left-Hippocampus", "Right-Hippocampus")
+@pytest.mark.parametrize(
+    "rois, name, members",
+    [
+        pytest.param(["Broca"], "Broca", ROI_ALIASES["aparc+aseg"]["Broca"], id="alias"),
+        pytest.param("Broca", "Broca", ROI_ALIASES["aparc+aseg"]["Broca"], id="one_string"),
+        pytest.param(
+            ["Left-Hippocampus"], "Left-Hippocampus", ("Left-Hippocampus",), id="bare_label"
+        ),
+        pytest.param(
+            [{"MyROI": ["Left-Hippocampus", "Right-Hippocampus"]}],
+            "MyROI",
+            ("Left-Hippocampus", "Right-Hippocampus"),
+            id="mapping",
+        ),
+    ],
+)
+def test_resolve_rois(fake_atlas, rois, name, members):
+    (roi,) = resolve_rois(rois, atlas="aparc+aseg", subjects_dir="/x")
+    assert (roi.name, roi.members, roi.kind) == (name, members, "volume")
 
 
 @pytest.mark.parametrize(

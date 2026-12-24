@@ -108,7 +108,9 @@ def test_fit_decoder_scores_and_attaches(tmp_path):
     assert sorted(decoder.classes_) == ["left", "right"]
     assert decoder.n_times_ == int(SFREQ)
     assert nf.decoder_cv["accuracy"] > 0.8, nf.decoder_cv
-    assert nf.decoder_cv["chance"] == pytest.approx(0.5, abs=0.1)
+    # The larger class's share, of the epochs it got: a busy runner can lose a block's.
+    n = nf.decoder_cv["n_epochs"]
+    assert nf.decoder_cv["chance"] == pytest.approx(max(n.values()) / sum(n.values()))
 
 
 def test_fit_decoder_with_picks_fits_those_channels(tmp_path):

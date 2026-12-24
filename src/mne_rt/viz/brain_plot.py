@@ -188,7 +188,7 @@ class BrainPlot:
 
         .. versionadded:: 1.4.0
     verbose : bool | str | None, default None
-        Verbosity level.
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
@@ -202,6 +202,18 @@ class BrainPlot:
     10 242 of fsaverage's. Values are interpolated across each triangle. The
     full 163 842-vertex surface made every update upload sixteen times more
     data to the GPU for no extra information, about 0.2 s per frame.
+
+    Examples
+    --------
+    In a session, ``nf.record_main(..., viewers=["brain"])`` opens and feeds
+    it once the inverse is fitted. On its own, it opens when made:
+
+    >>> brain = BrainPlot(subjects_fs_dir="/path/to/subjects")  # with fsaverage
+    >>> brain.set_band((8, 13))  # what record_main computes: alpha power
+    >>> brain.update(stc)  # one frame of an fsaverage SourceEstimate
+    >>> brain.set_parcellation("aparc")  # or click a parcel on the brain
+    >>> brain.select_parcel("precentral-lh")
+    >>> times, values = brain.parcel_time_courses()
 
     .. versionadded:: 1.0.0
     """
@@ -270,7 +282,6 @@ class BrainPlot:
         self._lh_ema: np.ndarray | None = None
         self._rh_ema: np.ndarray | None = None
 
-        # Custom band overlay state
         self._custom_band_hz: tuple[float, float] | None = None
 
         # Parcels: the atlas drawn, the ones followed, and every parcel's values
@@ -519,9 +530,8 @@ class BrainPlot:
         self._add_cortex_actor(p)
         self._add_scalar_bar(p)
 
-        # FXAA only: SSAO (a 256-sample kernel), SSAA (the frame rendered several
-        # times over) and eye-dome lighting (made for point clouds) cost a weak
-        # GPU far more than they add, and made offscreen VTK report errors.
+        # FXAA only: SSAO, SSAA and eye-dome lighting cost a weak GPU far more than
+        # they add, and make offscreen VTK report errors.
         p.enable_anti_aliasing("fxaa")
         p.add_camera_orientation_widget()
         p.camera_position = "yz"
@@ -622,7 +632,6 @@ class BrainPlot:
 
         self._add_panel_groups(root, panel)
 
-        # View
         lay = _panel.group(root, "View")
         self._surf_combo = QComboBox(panel)
         self._surf_combo.addItems(self._surfaces())
@@ -672,7 +681,6 @@ class BrainPlot:
         bg_combo.currentTextChanged.connect(_on_bg)
         labelled(lay, "Background", bg_combo)
 
-        # Activity
         lay = _panel.group(root, "Activity")
         # What the live display computes: a band, or activation. In a box of its
         # own, which a view of other data (EvokedBrainPlot) leaves out.
@@ -762,7 +770,6 @@ class BrainPlot:
             rl.addWidget(cb)
         lay.addWidget(r)
 
-        # Parcels
         lay = _panel.group(root, "Parcels")
         self._parc_combo = QComboBox(panel)
         self._parc_combo.addItems(["None", *_brain_parcels.PARCELLATIONS.values()])
@@ -795,7 +802,6 @@ class BrainPlot:
         rl.addWidget(clear_parcels)
         lay.addWidget(r)
 
-        # Actions
         lay = _panel.group(root, "Actions")
         reset_btn = self._reset_btn = QPushButton("Reset activity  (r)", panel)
         reset_btn.clicked.connect(self.reset_activity)
@@ -829,9 +835,8 @@ class BrainPlot:
         )
         p.app_window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
         self._add_trace_dock(p)
-        # The window around the view and the docks' titles in the panel's colour:
-        # left to the system's, they framed the dark view and panel in light grey.
-        # Not the whole QSS: the render view is a QWidget too.
+        # The window frame and dock titles in the panel's colour, not the system's
+        # light grey. Not the whole QSS: the render view is a QWidget too.
         p.app_window.setStyleSheet(
             f"QMainWindow {{ background: {_panel.BG}; }}"
             f"QDockWidget {{ color: {_panel.TEXT}; font-weight: bold; }}"
@@ -964,8 +969,8 @@ class BrainPlot:
         parc : {"aparc", "aparc.a2009s"} | None
             fsaverage's Desikan-Killiany or Destrieux atlas, or ``None`` for
             no parcels.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
         Notes
         -----
@@ -1023,8 +1028,8 @@ class BrainPlot:
             The parcel's label name in the atlas, e.g. ``"precentral-lh"``.
         selected : bool
             ``False`` stops following it.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
         Notes
         -----
@@ -1048,8 +1053,8 @@ class BrainPlot:
 
         Parameters
         ----------
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
         """
         if not self._selected:
             return
@@ -1072,8 +1077,8 @@ class BrainPlot:
         mode : {"mean", "max"}
             The mean or the largest of its vertices' values, as the modes of
             :func:`mne.extract_label_time_course` of the same names.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
         Notes
         -----
@@ -1148,9 +1153,8 @@ class BrainPlot:
         self._draw_outlines(geometry)
 
     def _draw_outlines(self, geometry) -> None:
-        # As tubes, which shading rims in dark, so that the atlas colour reads
-        # over any colour map: precentral's violet vanished on viridis as a flat
-        # line, and a dark casing under it, flat too, cut it into dashes.
+        # As tubes, whose shaded rims keep the atlas colour readable over any colour
+        # map.
         for k, i in enumerate(self._selected):
             actor, _ = self._add_lines(
                 self._outline_points([i], 0.6 + 0.05 * k, geometry),
@@ -1345,6 +1349,12 @@ class BrainPlot:
 
         A band that one of the display modes covers selects that mode; any
         other becomes a custom band.
+
+        Parameters
+        ----------
+        band : tuple of float | None
+            ``(low, high)`` in Hz, e.g. ``(8, 13)``; ``None`` shows the
+            source activation.
         """
         if band is None:
             self.set_display_mode("Source Activation")
@@ -1417,8 +1427,8 @@ class BrainPlot:
 
             .. versionchanged:: 1.4.0
                ``"flat"`` added.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
             .. versionadded:: 1.4.0
         """
@@ -1455,8 +1465,8 @@ class BrainPlot:
             turns to face the flat map, which leaves out the medial wall; below
             it again, the view comes back. The View panel's Unfold slider sets
             it.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
 
         Notes
         -----
@@ -1557,9 +1567,12 @@ class BrainPlot:
         Parameters
         ----------
         mode : str
-            One of :data:`_DISPLAY_MODES`: ``"Source Activation"``, or source
-            power in one of the named bands (see :attr:`band`). Clears any
-            custom band.
+            ``"Source Activation"``, or source power in a named band:
+            ``"Alpha Power  (8–13 Hz)"``, ``"Beta Power   (13–30 Hz)"``,
+            ``"Theta Power  (4–8 Hz)"``, ``"Gamma Power  (30–80 Hz)"`` or
+            ``"SMR Power    (12–15 Hz)"``, as the panel lists them (see
+            :attr:`band`; :meth:`set_band` takes the band instead). Clears
+            any custom band.
         """
         if mode not in _DISPLAY_MODES:
             raise ValueError(f"mode {mode!r} not recognised.  Choose from {_DISPLAY_MODES}.")

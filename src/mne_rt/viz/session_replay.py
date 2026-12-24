@@ -36,6 +36,8 @@ from qtpy.QtWidgets import (
 )
 
 from mne_rt._logging import logger, set_log_level
+from mne_rt._runs import _flags, _floats, _per_window, _read_debrief, load_session
+from mne_rt._runs import judged as _judged
 from mne_rt.viz import _panel, _theme
 from mne_rt.viz._decimate import peak_decimate
 from mne_rt.viz._labels import _label_for
@@ -56,27 +58,6 @@ _REJECTED_COLOR = "#e57373"
 _DEBRIEF_COLOR = "#80deea"
 _NOT_SENT_COLOR = "#55557a"
 _STRIP_PX = 26
-
-
-def _floats(values) -> np.ndarray:
-    """A saved column as floats, ``None`` (a window with no value) as NaN."""
-    return np.array([np.nan if v is None else float(v) for v in values], dtype=float)
-
-
-def _per_window(values, n: int) -> np.ndarray:
-    """A per-window column, NaN where a short one (a file written in part) ends."""
-    out = np.full(n, np.nan)
-    v = _floats(values)[:n]
-    out[: v.size] = v
-    return out
-
-
-def _flags(values, n: int) -> np.ndarray:
-    """A per-window flag column, one per window: False where a short one ends."""
-    out = np.zeros(n, dtype=bool)
-    v = np.asarray(values or [], dtype=bool)[:n]
-    out[: v.size] = v
-    return out
 
 
 def _spans(t0: np.ndarray, t1: np.ndarray, on: np.ndarray) -> list[tuple[float, float]]:
@@ -110,44 +91,8 @@ def _raw_beside(fname: Path) -> Optional[Path]:
     return path if path.exists() else None
 
 
-def _read_debrief(payload: dict) -> list[dict]:
-    """The ``"debrief"`` notes, a dict each; a column short or missing is filled."""
-    deb = payload.get("debrief") or {}
-    cols = {k: list(deb.get(k, [])) for k in ("kind", "text", "written")}
-    out, skipped = [], 0
-    for i, t in enumerate(list(deb.get("onset", []))):
-        try:
-            t = float(t)
-        except (TypeError, ValueError):
-            t = float("nan")
-        if not np.isfinite(t):
-            skipped += 1
-            continue
-        text = str(cols["text"][i]) if i < len(cols["text"]) else ""
-        kind = str(cols["kind"][i]) if i < len(cols["kind"]) else ("note" if text else "mark")
-        written = str(cols["written"][i]) if i < len(cols["written"]) else ""
-        out.append({"onset": t, "kind": kind, "text": text, "written": written})
-    if skipped:
-        logger.warning("Debrief: %d note(s) without a valid time left out.", skipped)
-    return sorted(out, key=lambda d: d["onset"])
-
-
 def _note_key(d: dict) -> tuple:
     return (round(d["onset"], 3), d["kind"], d["text"], d["written"])
-
-
-def _judged(ns, m: str) -> np.ndarray:
-    """The windows whose ``m`` the protocol judged, from a loaded session.
-
-    Where the session saved the level each window was judged against, the
-    windows with one; for an older file, those whose feedback was on.
-    """
-    if m not in ns._rewarded:
-        return np.zeros(ns._win_t0.size, dtype=bool)
-    thr = ns._thresholds.get(m)
-    if thr is not None and np.isfinite(thr).any():
-        return np.isfinite(thr)
-    return ~ns._paused & ~ns._gated & np.isfinite(ns._values[m])
 
 
 def _reward_spans(pi, ns, m: str) -> None:
@@ -262,12 +207,12 @@ class SessionReplay(QMainWindow):
         it is not ``eeg/sub-<id>_ses-<id>_task-baseline_eeg.fif`` beside
         ``fname``'s folder; ``None`` uses that one, or draws none. Filtered as
         the session's stream filtered its windows, when it was recorded before.
-    span : float
+    span : float, default 10.0
         Seconds of raw signal shown, ending at the cursor: 5, 10, 20 or 30.
-    speed : float
+    speed : float, default 1.0
         Playback speed: 0.5, 1, 2, 4 or 8 times real time.
-    verbose : bool | str | int | None
-        Control verbosity of the logging output.
+    verbose : bool | str | int | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     Notes
     -----
@@ -279,6 +224,19 @@ class SessionReplay(QMainWindow):
     ``+`` and ``-`` scale the raw signal.
 
     .. versionadded:: 1.4.0
+
+    Examples
+    --------
+    A session saved with its raw signal, replayed; or from the command line,
+    ``mne-rt replay <file>``:
+
+    >>> nf.record_main(duration=300, modality="sensor_power", save=("raw",))
+    >>> replay = SessionReplay(nf.subject_dir / "beh" / "sub-01_ses-01_task-neurofeedback_beh.json")
+    >>> replay.show()
+    >>> replay.seek(120.0)
+    >>> replay.window_at()["rewarded"]  # by modality, at the cursor
+    {'sensor_power': True}
+    >>> replay.add_note("talked during this block")
     """
 
     #: Emitted when the window is closed, *before* Qt tears down the widget.
@@ -340,73 +298,7 @@ class SessionReplay(QMainWindow):
 
     # The session
 
-    @staticmethod
-    def _load_session(ns, payload: dict) -> None:
-        meta = payload.get("meta", {})
-        windows = payload.get("windows") or {}
-        if not windows.get("onset"):
-            raise ValueError(
-                "The session has no window times (its stream had not timestamped "
-                "any window), so it cannot be replayed."
-            )
-        data = payload.get("data", {})
-        ns._mods = [m for m in meta.get("modalities", data) if m in data]
-        if not ns._mods:
-            raise ValueError("The session has no feature to replay.")
-        ns._t0_lsl = meta.get("t0_lsl")
-        onset = _floats(windows["onset"])
-        n = len(onset)
-        dur = _floats(windows.get("duration", [meta.get("winsize_s", np.nan)] * n))
-        ns._win_t0, ns._win_t1 = onset, onset + dur
-        # Each window's own stretch of time, from the previous window's end to its
-        # own, where its value is drawn: windows overlap, so their full extents
-        # would too. Never longer than the window (after a gap, say).
-        prev = np.concatenate([[-np.inf], ns._win_t1[:-1]])
-        ns._slot_t0 = np.fmax(np.nan_to_num(prev, nan=-np.inf), ns._win_t0)
-        ns._values = {m: _per_window(data[m], n) for m in ns._mods}
-        ns._rewarded = {}
-        for m in ns._mods:
-            r = data.get(f"reward_{m}")
-            if r is not None:
-                ns._rewarded[m] = np.nan_to_num(_per_window(r, n)) > 0
-        # The level each window was judged against (saved from 1.4), NaN where none.
-        ns._thresholds = {
-            m: _per_window(data[f"threshold_{m}"], n)
-            for m in ns._mods
-            if data.get(f"threshold_{m}") is not None
-        }
-        ns._conditions = list(windows.get("condition") or [None] * n)
-        ns._paused = _flags(windows.get("paused"), n)
-        ns._rejected = _flags(windows.get("rejected"), n)
-        ns._gated = _flags(windows.get("gated"), n)
-        ns._artifact = _flags(windows.get("artifact"), n)
-        snr = data.get("snr_db")
-        ns._snr = _floats(snr)[:n] if snr is not None else None
-        # A channel found bad, at the end of the window that found it.
-        ns._bad_found = {}
-        for ch, k in (meta.get("bad_channels_found") or {}).items():
-            if 0 <= int(k) < n and np.isfinite(ns._win_t1[int(k)]):
-                ns._bad_found[str(ch)] = float(ns._win_t1[int(k)])
-
-        def _rel(times):
-            return _floats(times) - ns._t0_lsl if ns._t0_lsl is not None else np.full(0, np.nan)
-
-        markers = payload.get("markers") or {}
-        ns._marker_t = _rel(markers.get("onset_lsl", []))
-        names = {int(c): str(k) for k, c in (meta.get("marker_id") or {}).items()}
-        ns._marker_label = [
-            names.get(int(c), str(c)) for c in list(markers.get("code", []))[: ns._marker_t.size]
-        ]
-        op = payload.get("operator") or {}
-        ns._op_t = _rel(op.get("onset_lsl", []))
-        ns._op_kind = list(op.get("kind", []))[: ns._op_t.size]
-        ns._op_text = list(op.get("text", []))[: ns._op_t.size]
-        ns._debrief = _read_debrief(payload)
-        ns._outputs = meta.get("feedback_outputs")
-        ns._meta = meta
-        finite = ns._win_t1[np.isfinite(ns._win_t1)]
-        ns._t_min = float(np.nanmin(ns._win_t0)) if np.isfinite(ns._win_t0).any() else 0.0
-        ns._t_max = float(finite.max()) if finite.size else 1.0
+    _load_session = staticmethod(load_session)
 
     @staticmethod
     def _load_raw(ns, raw) -> None:
@@ -428,9 +320,8 @@ class SessionReplay(QMainWindow):
             logger.warning("The raw file has no M/EEG channel; replaying without it.")
             return
         offset = float(raw_t0) - float(ns._t0_lsl)  # its first sample's time
-        # The rate its samples came at, from its first and last sample's stream
-        # times: an amplifier a little off its nominal rate drifts a second an
-        # hour or more from it.
+        # The rate its samples came at, from its first and last stream times: an
+        # amplifier off its nominal rate drifts a second an hour or more.
         sfreq = raw.info["sfreq"]
         raw_t1 = ns._meta.get("raw_t1_lsl")
         if raw_t1 is not None and raw.n_times > 1 and float(raw_t1) > float(raw_t0):
@@ -513,7 +404,13 @@ class SessionReplay(QMainWindow):
         return self._t
 
     def seek(self, t: float) -> None:
-        """Move the cursor to ``t`` seconds from the first window's onset."""
+        """Move the cursor to ``t`` seconds from the first window's onset.
+
+        Parameters
+        ----------
+        t : float
+            The time, kept within the session.
+        """
         self._t = float(np.clip(t, self._t_min, self._t_max))
         for line in self._cursors:
             line.blockSignals(True)
@@ -563,7 +460,14 @@ class SessionReplay(QMainWindow):
         self._timer.stop()
 
     def step(self, n: int = 1) -> None:
-        """Move the cursor to the end of the window ``n`` windows on (or back)."""
+        """Move the cursor to the end of the window ``n`` windows on (or back).
+
+        Parameters
+        ----------
+        n : int, default 1
+            Windows to move: on when positive, back when negative. The cursor
+            stops at the first or last window.
+        """
         ends = self._win_t1[np.isfinite(self._win_t1)]
         if not ends.size:
             return
@@ -1061,7 +965,14 @@ class SessionReplay(QMainWindow):
         self._draw_raw()
 
     def scale_raw(self, factor: float) -> None:
-        """Multiply the raw signal's amplitude on screen by ``factor``."""
+        """Multiply the raw signal's amplitude on screen by ``factor``.
+
+        Parameters
+        ----------
+        factor : float
+            E.g. ``2`` doubles it, ``0.5`` halves it. The gain stays between
+            1/64 and 64 times the first. Does nothing without a raw file.
+        """
         if self._raw is None:
             return
         self._raw_gain = float(np.clip(self._raw_gain * factor, 1 / 64, 64))
@@ -1365,7 +1276,7 @@ class SessionReplay(QMainWindow):
         Parameters
         ----------
         text : str
-            The note.
+            The note; an empty one makes a mark.
         t : float | None
             Seconds from the first window's onset; ``None`` for the cursor.
         """
@@ -1386,7 +1297,13 @@ class SessionReplay(QMainWindow):
         self._debrief_changed()
 
     def remove_note(self, index: int) -> None:
-        """Remove the note at ``index`` in :attr:`debrief`, and from the file."""
+        """Remove the note at ``index`` in :attr:`debrief`, and from the file.
+
+        Parameters
+        ----------
+        index : int
+            Its place in :attr:`debrief`, from 0.
+        """
         self._removed.add(_note_key(self._debrief.pop(index)))
         self._debrief_changed()
 

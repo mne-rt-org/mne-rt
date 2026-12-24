@@ -61,16 +61,12 @@ def test_plain_modality_names_are_unchanged(name):
         ("sensor_power@has space", "may only contain"),
         ("sensor_power@dots.not.allowed", "may only contain"),
         ("sensor_power@slash/no", "may only contain"),
+        (None, "must be strings"),
     ],
 )
 def test_parse_rejects(name, match):
     with pytest.raises(ValueError, match=match):
         parse_modality(name)
-
-
-def test_parse_rejects_non_string():
-    with pytest.raises(ValueError, match="must be strings"):
-        parse_modality(None)
 
 
 # resolve_by_base

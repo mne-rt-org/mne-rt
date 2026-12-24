@@ -188,7 +188,7 @@ def test_a_short_window_matches_its_baseline_grid(qt_app):
 
     w = PSDPlot(_info())
     w.set_baseline(_window(seconds=1.0), n_times=256)
-    w.push(_window()[:, :4])  # shorter than the old 8-sample floor
+    w.push(_window()[:, :4])  # a 4-sample segment: the baseline is recomputed at it
     assert w._nper == 4
     assert w._freqs.shape == (3,)
     assert w._ema.shape == w._base.shape == (len(w._rows), 3)

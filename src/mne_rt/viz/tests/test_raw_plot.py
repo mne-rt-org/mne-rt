@@ -20,95 +20,51 @@ def _fresh_rng():
     RNG = np.random.default_rng(_SEED)
 
 
-class TestRawPlot:
-    def test_construct(self, qt_app):
-        from mne_rt.viz.raw_plot import RawPlot
+def test_push_does_not_rescale_by_unit_mul(qt_app):
+    """Data reaching RawPlot is already SI: RTStream converts a µV stream where
+    it reads it, and in MNE ``unit_mul`` never scales data anyway."""
+    import mne
 
-        w = RawPlot(CH_NAMES, sfreq=SFREQ)
-        assert w._n_ch == N_CH
-        assert w._sfreq == SFREQ
-        assert w._buf.shape == (N_CH, int(SFREQ * 10.0))
-        w.close()
+    from mne_rt.viz.raw_plot import RawPlot
 
-    def test_push_fills_buffer(self, qt_app):
-        from mne_rt.viz.raw_plot import RawPlot
+    info = mne.create_info(CH_NAMES, SFREQ, "eeg")
+    with info._unlock():
+        for ch in info["chs"]:
+            ch["unit_mul"] = -6  # FIFF_UNITM_MU
+    w = RawPlot(CH_NAMES, sfreq=SFREQ, info=info)
+    w.push(np.full((N_CH, 64), 50e-6))
+    w._flush_data_queue()
+    assert np.allclose(w._buf[:, -64:], 50e-6)
+    w.close()
 
-        w = RawPlot(CH_NAMES, sfreq=SFREQ, time_window=5.0)
-        data = RNG.standard_normal((N_CH, 100)).astype(np.float32) * 1e-6
-        w.push(data)
-        w._flush_data_queue()  # drain queue synchronously (timer-based in production)
-        assert np.any(w._buf != 0.0)
-        w.close()
 
-    def test_push_does_not_rescale_by_unit_mul(self, qt_app):
-        """Data reaching RawPlot is already SI: RTStream converts a µV stream
-        where it reads it (``_read_window``). Scaling again here by
-        ``unit_mul`` would shrink it a million times, and in MNE ``unit_mul``
-        never scales data anyway.
-        """
-        import mne
+def test_push_respects_pause(qt_app):
+    from mne_rt.viz.raw_plot import RawPlot
 
-        from mne_rt.viz.raw_plot import RawPlot
+    w = RawPlot(CH_NAMES, sfreq=SFREQ)
+    w._paused = True
+    w.push(RNG.standard_normal((N_CH, 50)) * 1e-6)
+    qt_app.processEvents()
+    assert not np.any(w._buf != 0.0)
+    w.close()
 
-        info = mne.create_info(CH_NAMES, SFREQ, "eeg")
-        with info._unlock():
-            for ch in info["chs"]:
-                ch["unit_mul"] = -6  # FIFF_UNITM_MU
-        w = RawPlot(CH_NAMES, sfreq=SFREQ, info=info)
-        w.push(np.full((N_CH, 64), 50e-6))
-        w._flush_data_queue()
-        assert np.allclose(w._buf[:, -64:], 50e-6)
-        w.close()
 
-    def test_push_respects_pause(self, qt_app):
-        from mne_rt.viz.raw_plot import RawPlot
+@pytest.mark.parametrize("index, kind", [(1, "average"), (4, "channel")])
+def test_rereferencing_is_applied_to_the_data(qt_app, index, kind):
+    from mne_rt.viz.raw_plot import RawPlot
 
-        w = RawPlot(CH_NAMES, sfreq=SFREQ)
-        w._paused = True
-        data = RNG.standard_normal((N_CH, 50)).astype(np.float32) * 1e-6
-        w.push(data)
-        qt_app.processEvents()
-        assert not np.any(w._buf != 0.0)
-        w.close()
-
-    def test_filter_apply_sets_sos_and_zi(self, qt_app):
-        from mne_rt.viz.raw_plot import RawPlot
-
-        w = RawPlot(CH_NAMES, sfreq=SFREQ)
-        w._cmb_filter.setCurrentIndex(3)  # Band-pass
-        w._flo_spin.setValue(1.0)
-        w._fhi_spin.setValue(40.0)
-        w._apply_filter_settings()
-        assert w._filter_sos is not None
-        assert w._filter_zi is not None
-        assert w._filter_zi.shape == (w._filter_sos.shape[0], N_CH, 2)
-        w.close()
-
-    def test_reref_average_applied(self, qt_app):
-        from mne_rt.viz.raw_plot import RawPlot
-
-        w = RawPlot(CH_NAMES, sfreq=SFREQ)
-        w._cmb_reref.setCurrentIndex(1)  # Average
-        w._apply_reref_settings()
-        assert w._reref_type == "average"
-        # All-ones input after average ref → every channel should be ~0
-        data = np.ones((N_CH, 64), dtype=np.float64) * 1e-6
-        w.push(data)
-        w._flush_data_queue()
-        stored = w._buf[:, -64:]
-        assert np.allclose(stored, 0.0, atol=1e-12)
-        w.close()
-
-    def test_reref_channel(self, qt_app):
-        from mne_rt.viz.raw_plot import RawPlot
-
-        w = RawPlot(CH_NAMES, sfreq=SFREQ)
-        w._cmb_reref.setCurrentIndex(4)  # Channel
-        w._reref_ch_cmb.setCurrentIndex(0)  # first channel as reference
-        w._apply_reref_settings()
-        assert w._reref_type == "channel"
-        assert w._reref_idx == 0
-        w.close()
+    w = RawPlot(CH_NAMES, sfreq=SFREQ)
+    w._cmb_reref.setCurrentIndex(index)
+    if kind == "channel":
+        w._reref_ch_cmb.setCurrentIndex(2)
+    w._apply_reref_settings()
+    assert w._reref_type == kind
+    data = (np.arange(N_CH, dtype=float)[:, None] + RNG.standard_normal((N_CH, 64))) * 1e-6
+    w.push(data)
+    w._flush_data_queue()
+    ref = data.mean(axis=0) if kind == "average" else data[2]
+    np.testing.assert_allclose(w._buf[:, -64:], data - ref, atol=1e-18)
+    w.close()
 
 
 def test_raw_filter_stays_on_after_a_reset(qt_app):

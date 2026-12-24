@@ -194,7 +194,6 @@ class RTMaxwellFilter:
         self._info = info.copy()
         self._sfreq = float(info["sfreq"])
 
-        # Channel index arrays
         self._meg_good_picks = mne.pick_types(info, meg=True, exclude="bads")
         self._meg_all_picks = mne.pick_types(info, meg=True, exclude=[])
         n_meg_good = len(self._meg_good_picks)
@@ -257,7 +256,6 @@ class RTMaxwellFilter:
                 self.n_use_in,
             )
 
-        # Initialise tSSS buffer
         if self.st_duration is not None:
             self._buf_samp = max(int(self.st_duration * self._sfreq), 1)
             self._buffer = np.zeros((n_ch, 0), dtype=np.float64)
@@ -313,7 +311,6 @@ class RTMaxwellFilter:
         # Stage 1: instant spatial SSS on the incoming chunk
         sss_data = self._apply_sss(data)
 
-        # Accumulate buffer; trim to st_duration
         self._buffer = np.concatenate([self._buffer, sss_data], axis=1)
         if self._buffer.shape[1] > self._buf_samp:
             self._buffer = self._buffer[:, -self._buf_samp :]
@@ -352,8 +349,8 @@ class RTMaxwellFilter:
                 verbose=False,
             )
             clean_buf = maxwell_filter(buf_raw, **tsss_kw).get_data()
-            self._buffer = clean_buf  # update buffer to cleaned version
-            return clean_buf[:, -n_chunk:]  # return latest chunk only
+            self._buffer = clean_buf
+            return clean_buf[:, -n_chunk:]
         except Exception as exc:
             logger.warning("RTMaxwellFilter: tSSS step failed (%s) — SSS fallback.", exc)
             return sss_data

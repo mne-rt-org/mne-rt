@@ -75,6 +75,14 @@ def set_log_level(verbose: Union[bool, str, int, None]) -> None:
     See Also
     --------
     mne.set_log_level : Set MNE's own logging level.
+
+    Examples
+    --------
+    Quieter, for a whole script; each function's ``verbose=`` changes it for
+    one call instead:
+
+    >>> import mne_rt
+    >>> mne_rt.set_log_level("WARNING")
     """
     if verbose is None:
         return

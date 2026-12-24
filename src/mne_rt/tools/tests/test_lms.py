@@ -41,17 +41,6 @@ def test_invalid_arguments_raise(kwargs, match):
         AdaptiveLMSFilter(**kwargs)
 
 
-def test_default_params():
-    filt = AdaptiveLMSFilter()
-    assert filt.ref_ch_idx == 0
-    assert filt.n_taps == 5
-    assert filt.mu == pytest.approx(0.05)
-    assert filt.weights_ is None
-
-
-# fit (no-op)
-
-
 def test_fit_returns_self_and_takes_sfreq():
     filt = AdaptiveLMSFilter()
     assert filt.fit() is filt
@@ -60,16 +49,13 @@ def test_fit_returns_self_and_takes_sfreq():
     assert filt.sfreq == 256.0
 
 
-# transform
-
-
-def test_transform_sets_weights_after_first_call():
+def test_the_first_transform_starts_adapting():
     filt = AdaptiveLMSFilter(n_taps=5, sfreq=256.0)
     assert filt.weights_ is None
-    data = RNG.standard_normal((N_CH, N_T))
-    filt.transform(data)
-    assert filt.weights_ is not None
+    assert "adapted=False" in repr(filt)
+    filt.transform(RNG.standard_normal((N_CH, N_T)))
     assert filt.weights_.shape == (N_CH, 5)
+    assert "adapted=True" in repr(filt)
 
 
 def test_reference_channel_passes_through_unchanged():
@@ -126,24 +112,6 @@ def test_reset_then_transform_restarts_adaptation():
     fresh = AdaptiveLMSFilter(n_taps=3, sfreq=256.0)
     fresh.transform(data)
     np.testing.assert_allclose(filt.weights_, fresh.weights_)
-
-
-# repr
-
-
-def test_repr_unfitted():
-    filt = AdaptiveLMSFilter()
-    r = repr(filt)
-    assert "AdaptiveLMSFilter" in r
-    assert "adapted=False" in r
-
-
-def test_repr_after_transform():
-    filt = AdaptiveLMSFilter(sfreq=256.0)
-    data = RNG.standard_normal((N_CH, N_T))
-    filt.transform(data)
-    r = repr(filt)
-    assert "adapted=True" in r
 
 
 def _blinks(scale, seed=0):

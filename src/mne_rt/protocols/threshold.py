@@ -161,9 +161,8 @@ class ThresholdProtocol:
         self._values_history.append(smoothed)
         self._n_evaluated += 1
 
-        # No floor, in either branch. A substituted 1.0 would be 1.0 in the
-        # feature's own units -- twelve orders of magnitude off for band power --
-        # and it feeds the adaptive step directly below.
+        # No floor: a substitute 1.0, in the feature's units (twelve orders off
+        # for band power), would drive the adaptive step below.
         _vals = list(self._values_history)
         running_std = (
             usable_std(float(np.std(_vals, ddof=1)), float(np.mean(_vals)))
@@ -178,9 +177,8 @@ class ThresholdProtocol:
             else:
                 self._threshold -= step * (self.hit_rate - self.target_hit_rate)
 
-        # `running_std` was already vetted against the data's own mean above.
-        # Re-testing it against the threshold would zero the magnitude whenever
-        # the threshold is set on a different scale from the feature.
+        # The std is vetted against the data's mean, not the threshold, whose
+        # scale can differ.
         if crossed and running_std > 0.0:
             magnitude = abs(smoothed - self._threshold) / running_std
         else:

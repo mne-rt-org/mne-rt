@@ -116,7 +116,6 @@ class TransferProtocol:
         adapt_rate: float = 0.0,
         smoothing: float = 0.0,
     ) -> None:
-        # Parameter validation
         if direction not in ("up", "down"):
             raise ValueError(f"direction must be 'up' or 'down', got {direction!r}")
         if zscore_threshold < 0.0:
@@ -126,7 +125,6 @@ class TransferProtocol:
         if not (0.0 <= smoothing < 1.0):
             raise ValueError(f"smoothing must be in [0, 1), got {smoothing}")
 
-        # Load prior data from file
         fname = Path(fname)
         if not fname.exists():
             raise FileNotFoundError(f"Prior-session file not found: {fname}")
@@ -153,7 +151,6 @@ class TransferProtocol:
                 f"with at least 2 elements; got shape {prior_data.shape}."
             )
 
-        # Store constructor parameters
         self.fname: Path = fname
         self.modality: str = modality
         self.direction: str = direction
@@ -161,15 +158,13 @@ class TransferProtocol:
         self.adapt_rate: float = adapt_rate
         self.smoothing: float = smoothing
 
-        # Compute and cache prior statistics
         self._prior_data: np.ndarray = prior_data
         self._prior_mean: float = float(np.mean(prior_data))
         self._prior_std: float = float(np.std(prior_data, ddof=1))
         self._n_prior: int = len(prior_data)
         if usable_std(self._prior_std, self._prior_mean) <= 0.0:
-            # Every window would standardise to 0.0, so the subject could never
-            # be rewarded -- and nothing downstream would say why. Better to
-            # refuse here, where there is a filename to name.
+            # Every window would standardise to 0.0 and never be rewarded: refused here,
+            # where there is a file to name.
             raise ValueError(
                 f"Prior data for modality {modality!r} in {fname} has no usable "
                 f"spread (std={self._prior_std!r} about a mean of {self._prior_mean!r}, "
@@ -216,7 +211,6 @@ class TransferProtocol:
         mean/std.  When ``adapt_rate > 0`` new samples gradually shift the
         running statistics toward the current session distribution.
         """
-        # EMA smoothing
         if self.smoothing > 0.0:
             if self._smoothed is None:
                 self._smoothed = float(value)
@@ -228,7 +222,6 @@ class TransferProtocol:
         smoothed = self._smoothed
         self._n_evaluated += 1
 
-        # Welford update
         if self.adapt_rate > 0.0:
             # Weighted Welford: the new sample has weight adapt_rate relative to the
             # accumulated mean.
@@ -250,11 +243,9 @@ class TransferProtocol:
             # Frozen prior: no state update; z-score is purely against prior
             pass
 
-        # Compute std and z-score
         self._zscore = zscore(smoothed, self._welford_mean, self._current_std())
         self._judged = self.current_threshold  # the statistics this z-score used
 
-        # Reward criterion
         if self.direction == "up":
             crossed = self._zscore > self.zscore_threshold
         else:

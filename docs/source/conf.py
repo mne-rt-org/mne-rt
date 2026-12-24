@@ -164,7 +164,7 @@ html_theme_options = {
     "check_switcher": False,
     # dev and older versions say so, and link to the stable one.
     "show_version_warning_banner": True,
-    "navbar_end": ["version-switcher", "navbar-icon-links"],
+    "navbar_end": ["theme-switcher", "version-switcher", "navbar-icon-links"],
     "secondary_sidebar_items": ["page-toc", "edit-this-page"],
     "show_toc_level": 2,
     "navigation_depth": 3,
@@ -217,7 +217,10 @@ sphinx_gallery_conf = {
     'plot_gallery':         plot_gallery,
     'download_all_examples': False,
     'show_memory':          False,
-    'backreferences_dir':   None,
+    # "Examples using ..." on each API page (the autosummary templates' minigallery).
+    'backreferences_dir':   'generated',
+    'doc_module':           ('mne_rt',),
+    'reference_url':        {'mne_rt': None},
     'first_notebook_cell':  "import matplotlib\nmatplotlib.use('Agg')\n",
     'abort_on_example_error': False,
     'parallel':             True,
@@ -304,6 +307,21 @@ def _short_card_hints(app, docname, source):
     source[0] = _card_re.sub(hint, source[0])
 
 
+# Qt's event handlers, overridden by the viewers: Qt calls them, users don't.
+# A hook, not exclude-members: autosummary's Methods tables call it too.
+_QT_HANDLERS = {
+    "changeEvent", "closeEvent", "eventFilter", "keyPressEvent",
+    "mouseClickEvent", "resizeEvent", "showEvent",
+}
+
+
+def _skip_qt_handlers(app, what, name, obj, skip, options):
+    if name in _QT_HANDLERS:
+        return True
+    return None
+
+
 def setup(app):
+    app.connect('autodoc-skip-member', _skip_qt_handlers)
     app.connect('source-read', _short_card_hints)
     app.connect('build-finished', _redirect_moved_pages)

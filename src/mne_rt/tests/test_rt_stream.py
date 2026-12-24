@@ -101,18 +101,11 @@ def test_an_array_stream_filters_causally_as_its_baseline_is(tmp_path):
     assert np.abs(stream._source[0, 2 * sfreq :]).max() > 0
 
 
-def test_valid_instantiation(subjects_dir):
-    from mne_rt import RTStream as RTStream
-
-    nf = RTStream(
-        subject_id="sub01",
-        session="01",
-        subjects_dir=subjects_dir,
-        montage="easycap-M1",
-        data_type="eeg",
-    )
-    assert nf.subject_id == "sub01"
-    assert nf.session == "01"
+def test_a_session_is_laid_out_under_its_subject_and_session(tmp_path):
+    nf = _make_rt_stream(tmp_path, subject_id="newsub", session="pre")
+    assert (nf.subject_id, nf.session) == ("newsub", "pre")
+    assert Path(nf.subjects_dir) == tmp_path
+    assert nf.subject_dir == tmp_path / "sub-newsub" / "ses-pre"
 
 
 @pytest.mark.parametrize(
@@ -137,63 +130,14 @@ def test_invalid_arguments_raise(subjects_dir, override):
         RTStream(**{**kwargs, **override})
 
 
-def test_subject_dir_layout(tmp_path):
-
-    from mne_rt import RTStream as RTStream
-
-    nf = RTStream(
-        subject_id="newsub",
-        session="pre",
-        subjects_dir=str(tmp_path),
-        montage="easycap-M1",
-    )
-    assert Path(nf.subjects_dir) == tmp_path
-    assert nf.subject_dir == tmp_path / "sub-newsub" / "ses-pre"
-
-
-def test_modality_params_setter(subjects_dir):
-    from mne_rt import RTStream as RTStream
-
-    nf = RTStream(
-        subject_id="sub01",
-        session="01",
-        subjects_dir=subjects_dir,
-        montage="easycap-M1",
-    )
+def test_modality_params_setter(tmp_path):
+    nf = _make_rt_stream(tmp_path)
     nf.modality_params = {"sensor_power": {"frange": [8, 12]}}
     assert nf.modality_params["sensor_power"]["frange"] == [8, 12]
-
-
-def test_modality_params_invalid(subjects_dir):
-    from mne_rt import RTStream as RTStream
-
-    nf = RTStream(
-        subject_id="sub01",
-        session="01",
-        subjects_dir=subjects_dir,
-        montage="easycap-M1",
-    )
     with pytest.raises(ValueError):
         nf.modality_params = "not_a_dict"
-
-
-class TestNFRealtimeNewFeatures:
-    def test_replay_method_exists(self):
-        from mne_rt import RTStream
-
-        assert hasattr(RTStream, "replay")
-
-    def test_run_blocks_empty_raises(self, tmp_path):
-        from mne_rt import RTStream
-
-        nf = RTStream(
-            subject_id="sub01",
-            session="01",
-            subjects_dir=str(tmp_path),
-            montage="easycap-M1",
-        )
-        with pytest.raises(ValueError, match="blocks"):
-            nf.run_blocks(blocks=[])
+    with pytest.raises(ValueError, match="blocks"):
+        nf.run_blocks(blocks=[])
 
 
 def test_fit_asr_before_baseline_raises(tmp_path):
@@ -350,34 +294,34 @@ def test_run_orica_sets_instance(tmp_path):
     assert isinstance(nf.orica, ORICA)
 
 
-def test_source_space_defaults_to_surface(tmp_path):
-    nf = _make_rt_stream(tmp_path)
-    assert nf.source_space == "surface"
-    assert nf.source_atlas == "aparc"  # a surface annotation
-    assert nf.src is None
-    assert nf.data_cov is None
+@pytest.mark.parametrize(
+    "kwargs, atlas",
+    [
+        ({}, "aparc"),
+        # 'aparc' is an annot with no .mgz, so a volume session must not use it.
+        ({"source_space": "volume"}, "aparc+aseg"),
+        ({"source_space": "volume", "source_atlas": "aseg"}, "aseg"),
+    ],
+)
+def test_the_source_atlas_follows_the_source_space(tmp_path, kwargs, atlas):
+    nf = _make_rt_stream(tmp_path, **kwargs)
+    assert nf.source_space == kwargs.get("source_space", "surface")
+    assert nf.source_atlas == atlas
+    assert nf.src is None and nf.data_cov is None
 
 
-def test_volume_source_space_defaults_to_volumetric_atlas(tmp_path):
-    """'aparc' is an annot with no .mgz, so a volume session must not use it."""
-    nf = _make_rt_stream(tmp_path, source_space="volume")
-    assert nf.source_atlas == "aparc+aseg"
-
-
-def test_source_atlas_explicit_is_respected(tmp_path):
-    nf = _make_rt_stream(tmp_path, source_space="volume", source_atlas="aseg")
-    assert nf.source_atlas == "aseg"
-
-
-def test_invalid_source_space_raises(tmp_path):
-    with pytest.raises(ValueError, match="source_space"):
-        _make_rt_stream(tmp_path, source_space="mixed")
-
-
-@pytest.mark.parametrize("pos", [0, -1, "5"])
-def test_invalid_source_pos_raises(tmp_path, pos):
-    with pytest.raises(ValueError, match="source_pos"):
-        _make_rt_stream(tmp_path, source_pos=pos)
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"source_space": "mixed"}, "source_space"),
+        ({"source_pos": 0}, "source_pos"),
+        ({"source_pos": -1}, "source_pos"),
+        ({"source_pos": "5"}, "source_pos"),
+    ],
+)
+def test_invalid_source_arguments_raise(tmp_path, kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        _make_rt_stream(tmp_path, **kwargs)
 
 
 def test_source_pos_stored(tmp_path):

@@ -41,39 +41,35 @@ def _make_sender(**kwargs):
     return sender, MockInfo, MockOutlet
 
 
-# Instantiation
-
-
-def test_default_construction():
-    sender, MockInfo, MockOutlet = _make_sender()
-    assert sender.n_channels == 8
-    assert sender.channel_labels == []
-    assert sender.stream_name == "MNE-RT_NF"
-
-
-def test_custom_params():
-    sender, _, _ = _make_sender(stream_name="MyStream", n_channels=4)
-    assert sender.stream_name == "MyStream"
-    assert sender.n_channels == 4
-
-
-# push
-
-
-def test_push_single_channel():
+def _outlet_sender(**kwargs):
+    """A sender whose outlet is one mock instance the test can inspect."""
     from mne_rt.lsl_output import LSLSender
 
     MockInfo, MockOutlet = _make_mock_lsl()
-    outlet_instance = MagicMock()
-    MockOutlet.return_value = outlet_instance
-
+    outlet = MagicMock()
+    MockOutlet.return_value = outlet
     with patch.object(LSLSender, "_import_lsl", staticmethod(lambda: (MockInfo, MockOutlet))):
-        sender = LSLSender(n_channels=1)
+        sender = LSLSender(**kwargs)
+    return sender, outlet
 
-    sender.push(["alpha_power"], [0.5])
-    outlet_instance.push_sample.assert_called_once()
-    args = outlet_instance.push_sample.call_args[0][0]
-    assert args[0] == pytest.approx(0.5)
+
+def test_defaults_and_repr():
+    sender, _, _ = _make_sender()
+    assert (sender.n_channels, sender.channel_labels) == (8, [])
+    assert sender.stream_name == "MNE-RT_NF"
+    sender, _, _ = _make_sender(stream_name="TestStream", n_channels=4)
+    assert sender.n_channels == 4
+    assert "LSLSender" in repr(sender) and "TestStream" in repr(sender)
+
+
+@pytest.mark.parametrize(
+    "push", [lambda s: s.push(["alpha_power"], [0.5]), lambda s: s.push_value("alpha_power", 0.5)]
+)
+def test_one_value_is_pushed_as_one_sample(push):
+    sender, outlet = _outlet_sender(n_channels=1)
+    push(sender)
+    outlet.push_sample.assert_called_once()
+    assert outlet.push_sample.call_args[0][0][0] == pytest.approx(0.5)
 
 
 def test_push_length_mismatch_raises():
@@ -82,65 +78,18 @@ def test_push_length_mismatch_raises():
         sender.push(["alpha", "beta"], [1.0, 2.0, 3.0])
 
 
-# push_value (single-channel convenience)
-
-
-def test_push_value():
-    from mne_rt.lsl_output import LSLSender
-
-    MockInfo, MockOutlet = _make_mock_lsl()
-    outlet_instance = MagicMock()
-    MockOutlet.return_value = outlet_instance
-
-    with patch.object(LSLSender, "_import_lsl", staticmethod(lambda: (MockInfo, MockOutlet))):
-        sender = LSLSender(n_channels=1)
-
-    sender.push_value("sensor_power", 3.14)
-    outlet_instance.push_sample.assert_called_once()
-    args = outlet_instance.push_sample.call_args[0][0]
-    assert args[0] == pytest.approx(3.14)
-
-
-# close
-
-
-def test_close_sets_outlet_none():
-    from mne_rt.lsl_output import LSLSender
-
-    MockInfo, MockOutlet = _make_mock_lsl()
-    outlet_instance = MagicMock()
-    outlet_instance.close = MagicMock()
-    MockOutlet.return_value = outlet_instance
-
-    with patch.object(LSLSender, "_import_lsl", staticmethod(lambda: (MockInfo, MockOutlet))):
-        sender = LSLSender()
-
+def test_closing_twice_or_through_the_context_manager():
+    sender, outlet = _outlet_sender()
+    sender.close()
     sender.close()
     assert sender._outlet is None
-
-
-def test_close_is_idempotent():
-    sender, _, _ = _make_sender()
-    sender.close()
-    sender.close()  # should not raise
-
-
-# Context manager
-
-
-def test_context_manager():
     from mne_rt.lsl_output import LSLSender
 
     MockInfo, MockOutlet = _make_mock_lsl()
-    outlet_instance = MagicMock()
-    outlet_instance.close = MagicMock()
-    MockOutlet.return_value = outlet_instance
-
     with patch.object(LSLSender, "_import_lsl", staticmethod(lambda: (MockInfo, MockOutlet))):
         with LSLSender() as sender:
             sender.push(["alpha"], [0.1])
-
-    assert sender._outlet is None  # closed after context exit
+    assert sender._outlet is None
 
 
 # Thread safety — concurrent pushes
@@ -164,16 +113,6 @@ def test_concurrent_push_does_not_crash():
         t.join()
 
     assert errors == []
-
-
-# repr
-
-
-def test_repr():
-    sender, _, _ = _make_sender(stream_name="TestStream")
-    r = repr(sender)
-    assert "LSLSender" in r
-    assert "TestStream" in r
 
 
 # Channel labels reach the StreamInfo

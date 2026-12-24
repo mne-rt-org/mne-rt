@@ -63,17 +63,11 @@ def test_creates_expected_files(tmp_path, minimal_raw, nf_data):
     assert len(tsv) == 1
 
 
-def test_no_session_level(tmp_path, minimal_raw, nf_data):
-    """When session=None, no ses- directory should appear."""
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="02", session=None)
-    dirs = [p.name for p in tmp_path.iterdir() if p.is_dir()]
-    assert not any(d.startswith("ses-") for d in dirs)
-
-
-def test_with_session_level(tmp_path, minimal_raw, nf_data):
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="03", session="01")
-    ses_dirs = list(tmp_path.rglob("ses-01"))
-    assert len(ses_dirs) == 1
+@pytest.mark.parametrize("session", [None, "01"])
+def test_a_session_gets_its_own_level(tmp_path, minimal_raw, nf_data, session):
+    save_as_bids(minimal_raw, nf_data, tmp_path, subject="02", session=session)
+    ses_dirs = list(tmp_path.rglob("ses-*"))
+    assert [d.name for d in ses_dirs] == ([] if session is None else ["ses-01"])
 
 
 # TSV content
@@ -113,38 +107,19 @@ def test_dataset_description_content(tmp_path, minimal_raw, nf_data):
 # participants.tsv
 
 
-def test_participants_tsv_updated(tmp_path, minimal_raw, nf_data):
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="08")
-    tsv_path = tmp_path / "participants.tsv"
-    with open(tsv_path, newline="", encoding="utf-8") as fh:
-        reader = csv.DictReader(fh, delimiter="\t")
-        ids = [r["participant_id"] for r in reader]
-    assert "sub-08" in ids
+def test_participants_tsv_lists_each_subject_once(tmp_path, minimal_raw, nf_data):
+    for subject in ("08", "09", "09"):
+        save_as_bids(minimal_raw, nf_data, tmp_path, subject=subject, overwrite=True)
+    with open(tmp_path / "participants.tsv", newline="", encoding="utf-8") as fh:
+        ids = [r["participant_id"] for r in csv.DictReader(fh, delimiter="\t")]
+    assert ids == ["sub-08", "sub-09"]
 
 
-def test_participants_tsv_no_duplicate(tmp_path, minimal_raw, nf_data):
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="09", overwrite=True)
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="09", overwrite=True)
-    tsv_path = tmp_path / "participants.tsv"
-    with open(tsv_path, newline="", encoding="utf-8") as fh:
-        reader = csv.DictReader(fh, delimiter="\t")
-        ids = [r["participant_id"] for r in reader]
-    assert ids.count("sub-09") == 1
-
-
-# overwrite=False raises
-
-
-def test_overwrite_false_raises(tmp_path, minimal_raw, nf_data):
+def test_overwrite_false_keeps_an_existing_recording(tmp_path, minimal_raw, nf_data):
     save_as_bids(minimal_raw, nf_data, tmp_path, subject="10", session="nf")
     with pytest.raises(FileExistsError):
         save_as_bids(minimal_raw, nf_data, tmp_path, subject="10", session="nf", overwrite=False)
-
-
-def test_overwrite_true_succeeds(tmp_path, minimal_raw, nf_data):
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="11", session="nf")
-    # Should not raise
-    save_as_bids(minimal_raw, nf_data, tmp_path, subject="11", session="nf", overwrite=True)
+    save_as_bids(minimal_raw, nf_data, tmp_path, subject="10", session="nf", overwrite=True)
 
 
 # empty nf_data
