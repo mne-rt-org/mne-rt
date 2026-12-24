@@ -1306,6 +1306,9 @@ class RTStream(ModalityMixin):
           (:class:`~mne_rt.tools.ASRDenoiser`)
         * ``"maxwell"``   — Signal Space Separation / tSSS for MEG;
           call :meth:`fit_maxwell` before :meth:`record_main` (MEG only).
+        * ``"cwl"``       — regress explicit carbon-wire-loop/reference channels;
+          call :meth:`fit_cwl` after :meth:`record_baseline`. This is not MRI
+          gradient or ECG/pulse correction.
           (:class:`~mne_rt.tools.RTMaxwellFilter`)
 
     save_nf_signal : bool, default True
@@ -1443,7 +1446,7 @@ class RTStream(ModalityMixin):
     .. versionadded:: 1.0.0
     """
 
-    _VALID_ARTIFACT_METHODS = {False, "orica", "lms", "gedai", "asr", "maxwell"}
+    _VALID_ARTIFACT_METHODS = {False, "orica", "lms", "gedai", "asr", "maxwell", "cwl"}
     _VALID_DATA_TYPES = {"eeg", "meg"}
 
     _SENSOR_POWER_SCALE: dict[str, float] = {"eeg": 1e-12, "meg": 1e-24}
@@ -1521,8 +1524,10 @@ class RTStream(ModalityMixin):
                 f"`artifact_correction` must be one of "
                 f"{self._VALID_ARTIFACT_METHODS}, got {artifact_correction!r}."
             )
-        if artifact_correction == "lms" and data_type == "meg":
-            raise ValueError("LMS artifact correction is only supported for EEG.")
+        if artifact_correction in {"lms", "cwl"} and data_type == "meg":
+            raise ValueError(
+                f"{artifact_correction.upper()} artifact correction is only supported for EEG."
+            )
         if artifact_correction == "maxwell" and data_type != "meg":
             raise ValueError("Maxwell filtering is only supported for MEG data.")
         if not isinstance(save_nf_signal, bool):
@@ -3252,6 +3257,13 @@ class RTStream(ModalityMixin):
             _lms = AdaptiveLMSFilter(ref_ch_idx=ref_ch_idx, sfreq=self._sfreq)
         elif self.artifact_correction == "orica":
             _orica_template = self._orica_setup()
+        elif self.artifact_correction == "cwl":
+            if not hasattr(self, "cwl") or self.cwl is None:
+                raise RuntimeError(
+                    "Call fit_cwl() after baseline recording before starting a CWL session."
+                )
+            if not getattr(self.cwl, "reference_picks", None):
+                raise RuntimeError("Call fit_cwl() before starting a CWL session.")
         elif self.artifact_correction == "gedai":
             if not hasattr(self, "gedai") or self.gedai is None:
                 raise RuntimeError(
@@ -4074,6 +4086,29 @@ class RTStream(ModalityMixin):
                     self.orica.partial_fit(data[:, -n_new:])
                 blink_idx, _ = self.orica.find_blink_ic(_orica_template, threshold=0.7)
                 data = self.orica.denoise(data, blink_idx)
+                if estimate_delays:
+                    _art_delays.append(time.time() - art_tic)
+            elif self.artifact_correction == "cwl":
+                art_tic = time.time()
+                eeg_picks = getattr(self, "_cwl_eeg_picks", None)
+                ref_picks = getattr(self, "_cwl_reference_picks", None)
+                if eeg_picks is None or ref_picks is None:
+                    raise RuntimeError("Call fit_cwl() before starting a CWL session.")
+                eeg = data[eeg_picks]
+                reference = data[ref_picks]
+                try:
+                    cleaned = self.cwl.update_and_denoise(eeg, reference, refit=True)
+                except (RuntimeError, ValueError, np.linalg.LinAlgError):
+                    # Refitting on a short/live window must never abort acquisition
+                    # or replace the last good coefficients; keep correcting with
+                    # the fitted state and report at first failure only.
+                    logger.warning(
+                        "CWL refit failed for this window; using the last fitted coefficients.",
+                        exc_info=True,
+                    )
+                    cleaned = self.cwl.transform(eeg, reference)
+                data = data.copy()
+                data[eeg_picks] = cleaned
                 if estimate_delays:
                     _art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "gedai":
@@ -6371,6 +6406,108 @@ class RTStream(ModalityMixin):
         return new
 
     @verbose
+    def fit_cwl(
+        self,
+        reference_picks,
+        *,
+        window_duration: float = 4.0,
+        overlap: float = 0.5,
+        ridge: float = 1e-6,
+        delay_seconds: float = 0.0,
+    ):
+        """Fit carbon-wire-loop reference correction from the recorded baseline.
+
+        Parameters
+        ----------
+        reference_picks : sequence of str | int
+            Channel names or zero-based positions for the explicit CWL/reference
+            channels. EEG picks are resolved against the baseline and kept apart
+            from the channels that are corrected.
+        window_duration : float, default 4.0
+            Ridge-regression window length in seconds.
+        overlap : float, default 0.5
+            Overlap fraction between adjacent fitting windows.
+        ridge : float, default 1e-6
+            Relative ridge added to the reference covariance.
+        delay_seconds : float, default 0.0
+            Physical delay applied to the reference channels.
+
+        Returns
+        -------
+        cwl : CWLReferenceDenoiser
+            The fitted denoiser stored on ``self.cwl``.
+
+        Raises
+        ------
+        RuntimeError
+            If no baseline exists or the artifact configuration is not CWL.
+        ValueError
+            If no reference picks, unknown picks, bad parameters, or a
+            degenerate reference matrix is found.
+        """
+        if getattr(self, "raw_baseline", None) is None:
+            raise RuntimeError("Run record_baseline() before calling fit_cwl().")
+        if self.artifact_correction != "cwl":
+            raise RuntimeError(
+                'Create this RTStream with artifact_correction="cwl" before fit_cwl().'
+            )
+        if reference_picks is None:
+            raise ValueError(
+                "reference_picks must be a non-empty sequence of channel names or indices."
+            )
+        try:
+            picks = list(reference_picks)
+        except TypeError:
+            raise ValueError(
+                "reference_picks must be a non-empty sequence of channel names or indices."
+            )
+        if not picks:
+            raise ValueError("reference_picks must contain at least one channel.")
+
+        ch_names = list(self.raw_baseline.ch_names)
+        resolved = []
+        for pick in picks:
+            if isinstance(pick, (int, np.integer)):
+                if not 0 <= int(pick) < len(ch_names):
+                    raise ValueError(f"Reference pick index {pick} does not exist in the baseline.")
+                idx = int(pick)
+            elif isinstance(pick, str):
+                if pick not in ch_names:
+                    raise ValueError(f"Reference channel {pick!r} does not exist in the baseline.")
+                idx = ch_names.index(pick)
+            else:
+                raise ValueError(f"Reference pick must be a channel name or index, got {pick!r}.")
+            if idx in resolved:
+                raise ValueError(f"Reference pick {pick!r} repeats an already selected channel.")
+            resolved.append(idx)
+
+        acquired_names = self._acquired_ch_names(use_picks=False)
+        if any(ch_names[i] not in acquired_names for i in resolved):
+            raise ValueError("A reference channel is marked bad and is not acquired.")
+        eeg_names = [name for name in acquired_names if name not in [ch_names[i] for i in resolved]]
+        reference_names = [ch_names[i] for i in resolved]
+        if not eeg_names:
+            raise ValueError("reference_picks cannot select every baseline/acquired channel.")
+
+        baseline = self._filtered_baseline()
+        baseline_names = self.raw_baseline.copy().pick("data", exclude="bads").ch_names
+        eeg = baseline[[baseline_names.index(name) for name in eeg_names]]
+        reference = baseline[[baseline_names.index(name) for name in reference_names]]
+        from mne_rt.tools.cwl import CWLReferenceDenoiser
+
+        cwl = CWLReferenceDenoiser(
+            window_duration=window_duration,
+            overlap=overlap,
+            ridge=ridge,
+            delay_seconds=delay_seconds,
+        )
+        cwl.reference_picks = resolved
+        cwl.fit(eeg, reference, sfreq=float(self.raw_baseline.info["sfreq"]))
+        self.cwl = cwl
+        self._cwl_eeg_picks = [acquired_names.index(name) for name in eeg_names]
+        self._cwl_reference_picks = [acquired_names.index(name) for name in reference_names]
+        return cwl
+
     def fit_asr(
         self,
         cutoff: float = 20.0,

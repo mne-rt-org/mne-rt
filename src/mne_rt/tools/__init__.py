@@ -2,6 +2,7 @@ from .adaptive_gedai import AdaptiveMultibandGEDAIDenoiser
 from .asr import ASRDenoiser
 from .bad_channel_detector import BadChannelDetector
 from .bids_io import save_as_bids
+from .cwl import CWLReferenceDenoiser
 from .gedai import GEDAIDenoiser
 from .lms import AdaptiveLMSFilter
 from .maxwell import RTMaxwellFilter
