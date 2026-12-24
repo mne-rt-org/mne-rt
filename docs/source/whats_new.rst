@@ -284,6 +284,7 @@ Documentation
 - The references of :class:`~mne_rt.tools.ORICA`, the GEDAI denoisers, the combiners, :func:`~mne_rt.tools.save_as_bids`, :func:`~mne_rt.tools.simulate_nf_session` and :func:`~mne_rt.set_log_level` describe every parameter, with examples, completing the API reference's review.
 - The :ref:`visualization` page is a gallery of the viewers in five groups, each card saying what the viewer shows and when to use it, and each viewer has a page of its own.
 - The references of :class:`~mne_rt.SourceModel`, :class:`~mne_rt.ROI`, :func:`~mne_rt.resolve_rois` and :func:`~mne_rt.list_rois` describe every parameter and what each method returns, with examples.
+- The front page's cards are what MNE-RT is used for, and a diagram of a session, from the baseline to the replay, replaces the install and quick-start blocks; a button in the top bar switches between light and dark.
 - Each page of the API reference ends with the tutorials and examples that use the object, and the names in their code link to the reference.
 - New tutorial :ref:`tut-measure-latency`: a session's loop latency and each modality's time per
   window, measured and plotted.
