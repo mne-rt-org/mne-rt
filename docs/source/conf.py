@@ -164,7 +164,7 @@ html_theme_options = {
     "check_switcher": False,
     # dev and older versions say so, and link to the stable one.
     "show_version_warning_banner": True,
-    "navbar_end": ["version-switcher", "navbar-icon-links"],
+    "navbar_end": ["theme-switcher", "version-switcher", "navbar-icon-links"],
     "secondary_sidebar_items": ["page-toc", "edit-this-page"],
     "show_toc_level": 2,
     "navigation_depth": 3,
