@@ -74,7 +74,7 @@ _ZSCORE = ["--zscore-threshold", "1.5", "--zscore-warmup", "10", "--zscore-min-s
             pytest.param(
                 _RUN + ["--artifact-correction", m], {"artifact_correction": m}, id=f"run_{m}"
             )
-            for m in ("lms", "orica", "gedai")
+            for m in ("lms", "orica", "gedai", "cwl")
         ],
         *[
             pytest.param(["demo", "--surf", surf], {"surf": surf}, id=f"surf_{surf}")
@@ -320,6 +320,42 @@ def test_run_refuses_inconsistent_marker_options(capsys, extra, message):
         cli.main(_RUN + extra)
     assert exc.value.code == 1
     assert message in capsys.readouterr().err
+
+
+def test_cwl_cli_options_parse():
+    """CWL reference names, delay and ridge are parsed as explicit values."""
+    from mne_rt import cli
+
+    parser = cli._build_parser()
+    args = parser.parse_args(
+        [
+            "run",
+            "--subject",
+            "sub01",
+            "--subjects-dir",
+            "/tmp",
+            "--mock",
+            "--duration",
+            "1",
+            "--artifact-correction",
+            "cwl",
+            "--cwl-reference-picks",
+            "CWL1,CWL2",
+            "--cwl-delay",
+            "0.021",
+            "--cwl-window",
+            "2",
+            "--cwl-overlap",
+            "0.25",
+            "--cwl-ridge",
+            "1e-4",
+        ]
+    )
+    assert args.cwl_reference_picks == ["CWL1", "CWL2"]
+    assert args.cwl_delay == pytest.approx(0.021)
+    assert args.cwl_window == pytest.approx(2.0)
+    assert args.cwl_overlap == pytest.approx(0.25)
+    assert args.cwl_ridge == pytest.approx(1e-4)
 
 
 @pytest.mark.parametrize("choice, runs", [("feedback", True), ("cancel", False)])

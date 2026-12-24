@@ -661,6 +661,17 @@ def test_record_main_refuses_before_it_starts(tmp_path, array_info, kwargs, exc,
         nf.record_main(**{"duration": 1.0, "modality": ["sensor_power"], "viewers": [], **kwargs})
 
 
+def test_cwl_session_refuses_without_fit(tmp_path, array_info):
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1", artifact_correction="cwl")
+    data = _make_array_data(array_info, duration=5.0)
+    nf.connect_to_array(data, array_info, n_repeat=np.inf)
+    try:
+        with pytest.raises(RuntimeError, match="fit_cwl"):
+            nf.record_main(duration=1.0, modality="sensor_power", viewers=[])
+    finally:
+        nf.disconnect()
+
+
 def test_combined_trace_can_drive_a_protocol(tmp_path, array_info):
     from mne_rt import WeightedSumCombiner, ZScoreProtocol
 

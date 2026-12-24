@@ -112,6 +112,11 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- Real-time carbon-wire-loop (CWL) reference correction: use
+  :class:`~mne_rt.tools.CWLReferenceDenoiser` directly or
+  ``artifact_correction="cwl"`` with :meth:`~mne_rt.RTStream.fit_cwl`.
+  It removes contamination explained by explicitly selected reference channels;
+  it is separate from MRI gradient and ECG/pulse artifact correction.
 - :func:`~mne_rt.tools.compute_bandpower` sums the spectrum's bins instead of integrating them with Simpson's rule, which gave a band
   holding one bin no power and relative powers above 1 (``sensor_power``, ``band_ratio`` and the others built on it). Absolute values change slightly.
 - :meth:`~mne_rt.RTStream.record_main` no longer passes
