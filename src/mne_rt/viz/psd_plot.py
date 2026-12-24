@@ -102,7 +102,8 @@ class PSDPlot(QMainWindow):
         The frequency range drawn, in Hz. ``fmax`` is clipped to Nyquist.
     band : tuple of float | None
         The feedback band ``(f_low, f_high)`` in Hz, shaded, and where the peak
-        is looked for. ``None`` shades nothing and looks over the whole range.
+        is looked for, on the curve drawn (relative to the baseline's, in that
+        mode). ``None`` shades nothing and looks over the whole range.
     log : bool
         Power in dB (``True``) or linear units. The side panel switches between
         these and power relative to the baseline's, in dB.
@@ -230,7 +231,7 @@ class PSDPlot(QMainWindow):
 
     def _segment(self, n_times: int) -> int:
         """Welch's segment for windows of ``n_times``: up to one second."""
-        return max(8, min(int(n_times), int(round(self._sfreq))))
+        return max(1, min(int(n_times), int(round(self._sfreq))))
 
     def _use_segment(self, nper: int) -> None:
         """Spectra from here on use ``nper``-sample segments: the baseline's is
@@ -361,9 +362,15 @@ class PSDPlot(QMainWindow):
             power = self._ema[idx].mean(0)
             if relative and ref is None:
                 line.setData([], [])
+                peak = None
             else:
                 line.setData(f, self._to_display(power[shown], None if ref is None else ref[shown]))
-            peak = _peak(self._freqs[within], power[within]) if within.sum() >= 3 else None
+                if relative:
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        plotted = power / ref
+                else:
+                    plotted = power
+                peak = _peak(self._freqs[within], plotted[within]) if within.sum() >= 3 else None
             peaks.append((label, color, peak))
         self._zero.setVisible(relative)
         self._peaks = {label: peak for label, _, peak in peaks}
