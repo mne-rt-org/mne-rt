@@ -54,8 +54,8 @@ def save_as_bids(
     raw : mne.io.BaseRaw
         The raw EEG (or MEG) recording to export.
     nf_data : dict
-        Dictionary mapping modality name → list of per-window values
-        (as returned by :meth:`~mne_rt.RTStream.record_main`).
+        Dictionary mapping modality name → list of per-window values, as
+        ``nf.nf_data`` holds them after :meth:`~mne_rt.RTStream.record_main`.
     output_dir : str | Path
         Root BIDS directory (created if it does not exist).
     subject : str
@@ -64,13 +64,13 @@ def save_as_bids(
         BIDS session label (without the ``ses-`` prefix).  ``None`` omits
         the session level.
     task : str, default "neurofeedback"
-        BIDS task label.
+        BIDS task label (without the ``task-`` prefix): letters and digits.
     run : str | None, default None
         BIDS run label (without the ``run-`` prefix).
     overwrite : bool, default False
         Overwrite existing files.
     verbose : bool | str | None, default None
-        Verbosity passed to mne-bids.
+        Verbosity passed to mne-bids. See :func:`~mne_rt.set_log_level`.
 
     Returns
     -------
@@ -90,7 +90,16 @@ def save_as_bids(
     ``_beh.tsv``, and stub ``dataset_description.json`` /
     ``participants.tsv`` files).
 
+    A session saves itself with :meth:`~mne_rt.RTStream.save`; this writes
+    a recording and its values as a dataset that BIDS tools can read.
+
     .. versionadded:: 1.0.0
+
+    Examples
+    --------
+    >>> raw, _ = simulate_nf_session(duration=60.0)
+    >>> save_as_bids(raw, {"sensor_power": [1.2e-12, 0.9e-12]}, "bids", subject="01")
+    PosixPath('bids')
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)

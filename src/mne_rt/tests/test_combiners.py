@@ -17,22 +17,12 @@ from mne_rt.combiners import (
 VALS = {"sensor_power": 2.0, "laterality": 0.5, "connectivity_ratio": 1.0}
 
 
-# FeatureCombiner base class
-
-
-class TestFeatureCombiner:
-    def test_abstract_combine_raises(self):
-        c = FeatureCombiner(features=["sensor_power"])
-        with pytest.raises(NotImplementedError):
-            c.combine(VALS)
-
-    def test_repr_with_features(self):
-        c = FeatureCombiner(features=["a", "b"])
-        assert "a" in repr(c)
-
-    def test_repr_without_features(self):
-        c = FeatureCombiner()
-        assert "any" in repr(c)
+def test_the_base_class_names_its_features_and_combines_nothing():
+    c = FeatureCombiner(features=["a", "b"])
+    assert "a" in repr(c)
+    assert "any" in repr(FeatureCombiner())
+    with pytest.raises(NotImplementedError):
+        c.combine(VALS)
 
 
 # WeightedSumCombiner
@@ -52,65 +42,41 @@ class TestWeightedSumCombiner:
         """Σ wᵢ xᵢ / Σ wᵢ over the features present."""
         assert math.isclose(WeightedSumCombiner(weights=weights).combine(values), expected)
 
-    def test_all_missing_returns_zero_with_warning(self):
-        c = WeightedSumCombiner(weights={"x": 1.0, "y": 1.0})
+    @pytest.mark.parametrize(
+        "weights, values",
+        [
+            pytest.param({"x": 1.0, "y": 1.0}, {"a": 1.0}, id="all_missing"),
+            pytest.param({"a": 1.0, "b": -1.0}, {"a": 3.0, "b": 3.0}, id="weights_cancel"),
+        ],
+    )
+    def test_no_weight_to_divide_by_warns_and_gives_zero(self, weights, values):
+        c = WeightedSumCombiner(weights=weights)
+        assert set(c.features) == set(weights)
         with pytest.warns(RuntimeWarning):
-            result = c.combine({"a": 1.0})
-        assert result == 0.0
-
-    def test_negative_weight(self):
-        c = WeightedSumCombiner(weights={"a": 1.0, "b": -1.0})
-        # Σwᵢ = 0 when weights cancel — check that we don't crash
-        # (a=1, b=-1 → total_weight = 0 → warn + return 0)
-        with pytest.warns(RuntimeWarning):
-            result = c.combine({"a": 3.0, "b": 3.0})
-        assert result == 0.0
-
-    def test_features_attribute_matches_weights_keys(self):
-        w = {"p": 0.5, "q": 0.5}
-        c = WeightedSumCombiner(weights=w)
-        assert set(c.features) == set(w.keys())
+            assert c.combine(values) == 0.0
 
 
 # GeometricMeanCombiner
 
 
-class TestGeometricMeanCombiner:
-    def test_equal_features_geomean(self):
-        c = GeometricMeanCombiner(features=["a", "b", "c"])
-        result = c.combine({"a": 2.0, "b": 8.0, "c": 1.0})
-        expected = (2.0 * 8.0 * 1.0) ** (1 / 3)
-        assert math.isclose(result, expected, rel_tol=1e-9)
-
-    def test_single_feature_returns_value(self):
-        c = GeometricMeanCombiner(features=["a"])
-        result = c.combine({"a": 5.0})
-        assert math.isclose(result, 5.0)
-
-    def test_weighted_exponents(self):
-        c = GeometricMeanCombiner(
-            features=["a", "b"],
-            weights={"a": 2.0, "b": 1.0},
-        )
-        result = c.combine({"a": 4.0, "b": 1.0})
-        # exp((2*log4 + 1*log1) / 3) = exp(2*log4/3) = 4^(2/3)
-        expected = 4.0 ** (2 / 3)
-        assert math.isclose(result, expected, rel_tol=1e-9)
-
-    def test_negative_input_clipped_to_floor(self):
-        c = GeometricMeanCombiner(features=["a"], floor=1e-9)
-        result = c.combine({"a": -5.0})
-        assert math.isfinite(result) and result > 0
-
-    def test_zero_input_clipped_to_floor(self):
-        c = GeometricMeanCombiner(features=["a"], floor=1e-9)
-        result = c.combine({"a": 0.0})
-        assert math.isfinite(result)
-
-    def test_missing_feature_skipped(self):
-        c = GeometricMeanCombiner(features=["a", "b"])
-        result = c.combine({"a": 4.0})  # b missing → only a used
-        assert math.isclose(result, 4.0)
+@pytest.mark.parametrize(
+    "kwargs, values, expected",
+    [
+        pytest.param({}, {"a": 2.0, "b": 8.0, "c": 1.0}, 16.0 ** (1 / 3), id="equal"),
+        pytest.param({}, {"a": 5.0}, 5.0, id="one_feature"),
+        pytest.param({}, {"a": 4.0}, 4.0, id="missing_skipped"),
+        # exp((2 log 4 + 1 log 1) / 3)
+        pytest.param(
+            {"weights": {"a": 2.0, "b": 1.0}}, {"a": 4.0, "b": 1.0}, 4.0 ** (2 / 3), id="weighted"
+        ),
+        pytest.param({"floor": 1e-9}, {"a": -5.0, "b": 1.0}, 1e-9**0.5, id="negative_floored"),
+        pytest.param({"floor": 1e-9}, {"a": 0.0, "b": 1.0}, 1e-9**0.5, id="zero_floored"),
+    ],
+)
+def test_geometric_mean(kwargs, values, expected):
+    features = ["a", "b", "c"] if "c" in values else ["a", "b"]
+    c = GeometricMeanCombiner(features=features, **kwargs)
+    assert math.isclose(c.combine(values), expected, rel_tol=1e-9)
 
 
 # ZScoredNormCombiner
@@ -163,8 +129,8 @@ class TestZScoredNormCombiner:
 
     def test_missing_feature_skipped_post_warmup(self):
         c = self._warmed_up_combiner(["a", "b"], warmup=5)
-        result = c.combine({"a": 999.0})  # b missing
-        assert math.isfinite(result)
+        alone = self._warmed_up_combiner(["a"], warmup=5)
+        assert c.combine({"a": 999.0}) == pytest.approx(alone.combine({"a": 999.0}))
 
 
 # LearnedCombiner
@@ -191,39 +157,25 @@ class _SumEstimator:
         return X.sum(axis=1)
 
 
-class TestLearnedCombiner:
-    def test_constant_estimator(self):
-        c = LearnedCombiner(features=["a", "b"], estimator=_ConstantEstimator(42.0))
-        result = c.combine({"a": 1.0, "b": 2.0})
-        assert math.isclose(result, 42.0)
+class _FirstFeatureEstimator:
+    def predict(self, X):
+        return X[:, 0]
 
-    def test_sum_estimator(self):
-        c = LearnedCombiner(features=["a", "b"], estimator=_SumEstimator())
-        result = c.combine({"a": 3.0, "b": 4.0})
-        assert math.isclose(result, 7.0)
 
-    def test_missing_feature_filled_with_zero(self):
-        c = LearnedCombiner(features=["a", "b"], estimator=_SumEstimator())
-        result = c.combine({"a": 5.0})  # b missing → filled with 0.0
-        assert math.isclose(result, 5.0)
-
-    def test_feature_order_respected(self):
-        """Ensure feature vector is built in the declared order."""
-
-        class _FirstFeatureEstimator:
-            def predict(self, X):
-                import numpy as np
-
-                return X[:, 0]  # always returns first feature only
-
-        c = LearnedCombiner(features=["target", "noise"], estimator=_FirstFeatureEstimator())
-        result = c.combine({"target": 7.0, "noise": 99.0})
-        assert math.isclose(result, 7.0)
-
-    def test_returns_scalar_float(self):
-        c = LearnedCombiner(features=["a"], estimator=_ConstantEstimator(3.14))
-        result = c.combine({"a": 0.0})
-        assert isinstance(result, float)
+@pytest.mark.parametrize(
+    "estimator, values, expected",
+    [
+        pytest.param(_ConstantEstimator(42.0), {"a": 1.0, "b": 2.0}, 42.0, id="constant"),
+        pytest.param(_SumEstimator(), {"a": 3.0, "b": 4.0}, 7.0, id="sum"),
+        pytest.param(_SumEstimator(), {"a": 5.0}, 5.0, id="missing_is_zero"),
+        # The feature vector is built in the declared order, not the dict's.
+        pytest.param(_FirstFeatureEstimator(), {"b": 99.0, "a": 7.0}, 7.0, id="order"),
+    ],
+)
+def test_learned_combiner_predicts_from_the_features(estimator, values, expected):
+    result = LearnedCombiner(features=["a", "b"], estimator=estimator).combine(values)
+    assert isinstance(result, float)
+    assert math.isclose(result, expected)
 
 
 # Scale-free standardisation

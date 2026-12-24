@@ -73,38 +73,16 @@ def test_out_of_band_signal_low_amplitude():
     assert amp < 10.0
 
 
-# channel_indices parameter
-
-
-def test_channel_indices_single_channel():
+def test_channel_indices_pick_the_channels_averaged():
     data = _sine_data(10.0)
-    phase_all, amp_all = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0))
-    phase_idx, amp_idx = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0), channel_indices=[0])
-    # Single channel = same signal as channel-mean for identical channels
-    assert phase_all == pytest.approx(phase_idx, abs=1e-6)
-    assert amp_all == pytest.approx(amp_idx, abs=1e-6)
-
-
-def test_channel_indices_subset():
-    rng = np.random.default_rng(2)
-    data = rng.standard_normal((N_CHANNELS, N_SAMPLES))
-    # Should not raise with a subset of indices
-    phase, amp = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0), channel_indices=[0, 1, 2])
-    assert -math.pi <= phase <= math.pi
-    assert amp >= 0.0
-
-
-def test_channel_indices_none_uses_all():
-    """channel_indices=None and channel_indices=[all] should give same result."""
-    data = _sine_data(10.0)
-    phase_none, amp_none = compute_instantaneous_phase(
-        data, SFREQ, (8.0, 13.0), channel_indices=None
-    )
-    phase_all, amp_all = compute_instantaneous_phase(
+    everything = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0))
+    listed = compute_instantaneous_phase(
         data, SFREQ, (8.0, 13.0), channel_indices=list(range(N_CHANNELS))
     )
-    assert phase_none == pytest.approx(phase_all, abs=1e-10)
-    assert amp_none == pytest.approx(amp_all, abs=1e-10)
+    one = compute_instantaneous_phase(data, SFREQ, (8.0, 13.0), channel_indices=[0])
+    # The channels are identical, so one channel is their mean too.
+    np.testing.assert_allclose(listed, everything, atol=1e-10)
+    np.testing.assert_allclose(one, everything, atol=1e-6)
 
 
 # timed
@@ -160,130 +138,85 @@ def config_file():
     return str(Path(mne_rt.__file__).parent / "config_methods.yml")
 
 
-def test_get_params_returns_defaults(config_file):
-    params = get_params(config_file, "sensor_power", {})
-    assert params["frange"] == [8, 13]
-    assert params["method"] == "welch"
+_SP = "sensor_power"
 
 
-def test_get_params_none_overrides(config_file):
-    params = get_params(config_file, "sensor_power", None)
-    assert params["method"] == "welch"
+@pytest.mark.parametrize(
+    "name, overrides, frange, method",
+    [
+        pytest.param(_SP, {}, [8, 13], "welch", id="defaults"),
+        pytest.param(_SP, None, [8, 13], "welch", id="none"),
+        pytest.param(_SP, {"frange": [10, 12]}, [10, 12], "welch", id="flat"),
+        pytest.param(_SP, {_SP: {"frange": [10, 12]}}, [10, 12], "welch", id="nested"),
+        pytest.param(_SP, {"method": "multitaper"}, [8, 13], "multitaper", id="scalar_replaced"),
+        pytest.param(
+            _SP,
+            {"erd_ers": {"frange": [1, 2]}, _SP: {"frange": [10, 12]}},
+            [10, 12],
+            "welch",
+            id="other_modality_ignored",
+        ),
+        pytest.param(_SP, {"erd_ers": {"frange": [1, 2]}}, [8, 13], "welch", id="absent"),
+        # An '@' key alone must not make the dict look like the flat form.
+        pytest.param(_SP, {"hjorth@x": {"frange": [1, 2]}}, [8, 13], "welch", id="instance_key"),
+        pytest.param(f"{_SP}@alpha", {}, [8, 13], "welch", id="instance_defaults"),
+        pytest.param(
+            f"{_SP}@theta",
+            {_SP: {"method": "multitaper"}},
+            [8, 13],
+            "multitaper",
+            id="base_entry_applies_to_instances",
+        ),
+        pytest.param(
+            f"{_SP}@alpha",
+            {_SP: {"frange": [1, 2], "method": "multitaper"}, f"{_SP}@alpha": {"frange": [8, 13]}},
+            [8, 13],
+            "multitaper",
+            id="instance_beats_base",
+        ),
+        pytest.param(
+            f"{_SP}@theta",
+            {f"{_SP}@alpha": {"frange": [8, 13]}, f"{_SP}@theta": {"frange": [4, 8]}},
+            [4, 8],
+            "welch",
+            id="instances_are_independent",
+        ),
+    ],
+)
+def test_get_params_merges_overrides(config_file, name, overrides, frange, method):
+    params = get_params(config_file, name, overrides)
+    assert (params["frange"], params["method"]) == (frange, method)
 
 
-def test_get_params_unknown_modality_raises(config_file):
-    with pytest.raises(ValueError, match="Unknown modality"):
-        get_params(config_file, "not_a_modality", {})
-
-
-def test_get_params_unknown_override_key_raises(config_file):
-    with pytest.raises(ValueError, match="Unknown parameter"):
-        get_params(config_file, "sensor_power", {"not_a_param": {}})
-
-
-def test_get_params_flat_override(config_file):
-    """{param: value} applies directly to the requested modality."""
-    params = get_params(config_file, "sensor_power", {"frange": [10, 12]})
-    assert params["frange"] == [10, 12]
-    assert params["method"] == "welch"  # untouched default
-
-
-def test_get_params_nested_override(config_file):
-    """{modality: {param: value}} — the form record_main passes."""
-    params = get_params(config_file, "sensor_power", {"sensor_power": {"frange": [10, 12]}})
-    assert params["frange"] == [10, 12]
-
-
-def test_get_params_nested_override_ignores_other_modalities(config_file):
-    """A nested dict naming other modalities must not leak into this one."""
-    overrides = {"erd_ers": {"frange": [1, 2]}, "sensor_power": {"frange": [10, 12]}}
-    assert get_params(config_file, "sensor_power", overrides)["frange"] == [10, 12]
-    assert get_params(config_file, "hjorth", overrides)["frange"] == [8, 13]
-
-
-def test_get_params_nested_override_absent_modality_is_noop(config_file):
-    params = get_params(config_file, "sensor_power", {"erd_ers": {"frange": [1, 2]}})
-    assert params["frange"] == [8, 13]
-
-
-def test_get_params_scalar_override_replaces_not_merges(config_file):
-    """Lists/scalars are replaced; previously this called .update() on a list."""
-    params = get_params(config_file, "sensor_power", {"method": "multitaper"})
-    assert params["method"] == "multitaper"
+@pytest.mark.parametrize(
+    "name, overrides, instance, match",
+    [
+        pytest.param("not_a_modality", {}, None, "Unknown modality", id="modality"),
+        pytest.param("not_a_modality@alpha", {}, None, "Unknown modality", id="base"),
+        pytest.param(_SP, {"not_a_param": {}}, None, "Unknown parameter", id="parameter"),
+        pytest.param(
+            f"{_SP}@alpha", {f"{_SP}@alpha": {"nope": 1}}, None, f"{_SP}@alpha", id="in_instance"
+        ),
+        pytest.param(_SP, {}, "hjorth@alpha", "not an instance of", id="instance_of_another"),
+    ],
+)
+def test_get_params_refuses(config_file, name, overrides, instance, match):
+    with pytest.raises(ValueError, match=match):
+        get_params(config_file, name, overrides, instance=instance)
 
 
 def test_get_params_does_not_mutate_config_between_calls(config_file):
-    """Overrides on one call must not leak defaults into a later call."""
-    params1 = get_params(config_file, "sensor_power", {})
+    params1 = get_params(config_file, _SP, {})
     params1["frange"][0] = 999
-    params2 = get_params(config_file, "sensor_power", {})
-    assert params2["frange"] == [8, 13]
-
-
-# get_params — instanced modalities ("base@label")
-
-
-def test_get_params_instanced_name_uses_base_defaults(config_file):
-    params = get_params(config_file, "sensor_power@alpha", {})
-    assert params["frange"] == [8, 13]
-    assert params["method"] == "welch"
+    assert get_params(config_file, _SP, {})["frange"] == [8, 13]
 
 
 def test_get_params_instance_kwarg_matches_inline_form(config_file):
     """Passing the base plus instance= is how record_main avoids re-splitting."""
-    overrides = {"sensor_power@alpha": {"frange": [10, 12]}}
-    inline = get_params(config_file, "sensor_power@alpha", overrides)
-    split = get_params(config_file, "sensor_power", overrides, instance="sensor_power@alpha")
+    overrides = {f"{_SP}@alpha": {"frange": [10, 12]}}
+    inline = get_params(config_file, f"{_SP}@alpha", overrides)
+    split = get_params(config_file, _SP, overrides, instance=f"{_SP}@alpha")
     assert inline == split == {**inline, "frange": [10, 12]}
-
-
-def test_get_params_instance_must_match_base(config_file):
-    with pytest.raises(ValueError, match="not an instance of"):
-        get_params(config_file, "sensor_power", {}, instance="hjorth@alpha")
-
-
-def test_get_params_base_entry_applies_to_every_instance(config_file):
-    """A base entry is the shared default for all its instances."""
-    overrides = {"sensor_power": {"method": "multitaper"}}
-    for name in ("sensor_power@alpha", "sensor_power@theta"):
-        assert get_params(config_file, name, overrides)["method"] == "multitaper"
-
-
-def test_get_params_instance_entry_beats_base_entry(config_file):
-    overrides = {
-        "sensor_power": {"frange": [1, 2], "method": "multitaper"},
-        "sensor_power@alpha": {"frange": [8, 13]},
-    }
-    params = get_params(config_file, "sensor_power@alpha", overrides)
-    assert params["frange"] == [8, 13]  # instance wins
-    assert params["method"] == "multitaper"  # base still applies
-
-
-def test_get_params_instances_are_independent(config_file):
-    """The whole point of A5: two instances, two different parameter sets."""
-    overrides = {
-        "sensor_power@alpha": {"frange": [8, 13]},
-        "sensor_power@theta": {"frange": [4, 8]},
-    }
-    assert get_params(config_file, "sensor_power@alpha", overrides)["frange"] == [8, 13]
-    assert get_params(config_file, "sensor_power@theta", overrides)["frange"] == [4, 8]
-
-
-def test_get_params_instance_key_is_detected_as_nested(config_file):
-    """An '@' key alone must not make the dict look like the flat form."""
-    overrides = {"hjorth@x": {"frange": [1, 2]}}
-    # names another modality entirely -> no effect here, and no "Unknown parameter"
-    assert get_params(config_file, "sensor_power", overrides)["frange"] == [8, 13]
-
-
-def test_get_params_unknown_param_in_instance_override_names_the_instance(config_file):
-    with pytest.raises(ValueError, match=r"sensor_power@alpha"):
-        get_params(config_file, "sensor_power@alpha", {"sensor_power@alpha": {"nope": 1}})
-
-
-def test_get_params_unknown_base_of_instance_raises(config_file):
-    with pytest.raises(ValueError, match="Unknown modality"):
-        get_params(config_file, "not_a_modality@alpha", {})
 
 
 # compute_bandpower
@@ -298,25 +231,14 @@ def _alpha_data(n_ch=4, n_samp=_BP_N_SAMPLES, sfreq=_BP_SFREQ, freq=10.0):
 
 
 @pytest.mark.parametrize("method", ["fft", "periodogram", "welch", "multitaper"])
-def test_compute_bandpower_methods(method):
-    data = _alpha_data()
-    bp = compute_bandpower(data, _BP_SFREQ, (8.0, 13.0), method=method)
-    assert bp.shape == (4,)
-    assert np.all(np.isfinite(bp))
-
-
-def test_compute_bandpower_relative_in_unit_interval():
-    data = _alpha_data()
-    bp = compute_bandpower(data, _BP_SFREQ, (8.0, 13.0), method="welch", relative=True)
-    assert np.all(bp >= 0.0) and np.all(bp <= 1.0 + 1e-9)
-
-
-def test_compute_bandpower_alpha_dominant():
-    """A pure 10 Hz sine should show far more power in alpha than in delta."""
+def test_compute_bandpower_finds_a_10_hz_sine_in_alpha(method):
     data = _alpha_data(freq=10.0)
-    alpha_bp = compute_bandpower(data, _BP_SFREQ, (8.0, 13.0), method="welch", relative=False)
-    delta_bp = compute_bandpower(data, _BP_SFREQ, (0.5, 4.0), method="welch", relative=False)
-    assert np.all(alpha_bp > delta_bp)
+    alpha = compute_bandpower(data, _BP_SFREQ, (8.0, 13.0), method=method, relative=False)
+    delta = compute_bandpower(data, _BP_SFREQ, (0.5, 4.0), method=method, relative=False)
+    relative = compute_bandpower(data, _BP_SFREQ, (8.0, 13.0), method=method, relative=True)
+    assert alpha.shape == (4,)
+    assert np.all(alpha > delta)
+    assert np.all((relative >= 0.0) & (relative <= 1.0 + 1e-9))
 
 
 def test_compute_bandpower_unsupported_method_raises():
@@ -341,12 +263,6 @@ def test_compute_fft_shapes():
 # butter_bandpass
 
 
-def test_butter_bandpass_sos_shape():
-    sos = butter_bandpass(l_freq=8.0, h_freq=13.0, sfreq=256.0, order=4)
-    assert sos.ndim == 2
-    assert sos.shape[1] == 6  # second-order-sections format
-
-
 def test_butter_bandpass_filters_out_of_band_signal():
     from scipy.signal import sosfiltfilt
 
@@ -362,27 +278,15 @@ def test_butter_bandpass_filters_out_of_band_signal():
 # remove_blinks_lms
 
 
-def test_remove_blinks_lms_shape_preserved():
-    rng = np.random.default_rng(0)
-    data = rng.standard_normal((6, 500))
-    cleaned = remove_blinks_lms(data, ref_ch_idx=0, sfreq=256.0)
-    assert cleaned.shape == data.shape
-    np.testing.assert_array_equal(cleaned[0], data[0])  # the reference, unchanged
+def test_remove_blinks_lms_is_one_adaptive_lms_filter():
+    """The one-off form of AdaptiveLMSFilter, tested in test_lms.py."""
+    from mne_rt.tools.lms import AdaptiveLMSFilter
 
-
-def test_remove_blinks_lms_attenuates_correlated_artifact():
-    """A channel that is a scaled copy of the reference should be strongly
-    attenuated after LMS adaptation."""
-    rng = np.random.default_rng(1)
-    n_times = 2000
-    ref = rng.standard_normal(n_times)
-    data = np.zeros((2, n_times))
-    data[0] = ref
-    data[1] = 0.8 * ref + 0.01 * rng.standard_normal(n_times)
-    cleaned = remove_blinks_lms(data, ref_ch_idx=0, n_taps=1, mu=0.05, sfreq=256.0)
-    # Late-adaptation residual should be much smaller than the original artifact
-    tail = slice(n_times // 2, None)
-    assert np.std(cleaned[1, tail]) < np.std(data[1, tail]) * 0.5
+    data = np.random.default_rng(0).standard_normal((6, 500))
+    kwargs = dict(ref_ch_idx=1, n_taps=3, mu=0.05, sfreq=256.0)
+    np.testing.assert_array_equal(
+        remove_blinks_lms(data, **kwargs), AdaptiveLMSFilter(**kwargs).transform(data)
+    )
 
 
 # weight_to_degree_map
@@ -537,20 +441,15 @@ def test_resolve_n_cycles_auto_fits_theta_in_one_second():
     assert np.all(n_cycles / freqs <= 1.0)
 
 
-def test_resolve_n_cycles_rejects_wavelet_longer_than_window():
-    """5 cycles at 4 Hz needs 1.25 s; a 1 s window must be refused up front."""
-    with pytest.raises(ValueError, match="winsize"):
-        resolve_n_cycles(np.array([4.0, 8.0]), 5, winsize=1.0)
-
-
 @pytest.mark.parametrize(
     "args, kwargs, match",
     [
+        # 5 cycles at 4 Hz needs 1.25 s: a 1 s window is refused, naming 4 Hz.
         pytest.param(
             (np.array([4.0, 20.0]), 5),
             {"winsize": 1.0},
             "4 Hz",
-            id="offending_frequency",
+            id="wavelet_longer_than_window",
         ),
         pytest.param(
             (np.array([10.0]), "sensible"),

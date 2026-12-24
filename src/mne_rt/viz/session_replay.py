@@ -207,12 +207,12 @@ class SessionReplay(QMainWindow):
         it is not ``eeg/sub-<id>_ses-<id>_task-baseline_eeg.fif`` beside
         ``fname``'s folder; ``None`` uses that one, or draws none. Filtered as
         the session's stream filtered its windows, when it was recorded before.
-    span : float
+    span : float, default 10.0
         Seconds of raw signal shown, ending at the cursor: 5, 10, 20 or 30.
-    speed : float
+    speed : float, default 1.0
         Playback speed: 0.5, 1, 2, 4 or 8 times real time.
-    verbose : bool | str | int | None
-        Control verbosity of the logging output.
+    verbose : bool | str | int | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     Notes
     -----
@@ -224,6 +224,19 @@ class SessionReplay(QMainWindow):
     ``+`` and ``-`` scale the raw signal.
 
     .. versionadded:: 1.4.0
+
+    Examples
+    --------
+    A session saved with its raw signal, replayed; or from the command line,
+    ``mne-rt replay <file>``:
+
+    >>> nf.record_main(duration=300, modality="sensor_power", save=("raw",))
+    >>> replay = SessionReplay(nf.subject_dir / "beh" / "sub-01_ses-01_task-neurofeedback_beh.json")
+    >>> replay.show()
+    >>> replay.seek(120.0)
+    >>> replay.window_at()["rewarded"]  # by modality, at the cursor
+    {'sensor_power': True}
+    >>> replay.add_note("talked during this block")
     """
 
     #: Emitted when the window is closed, *before* Qt tears down the widget.
@@ -391,7 +404,13 @@ class SessionReplay(QMainWindow):
         return self._t
 
     def seek(self, t: float) -> None:
-        """Move the cursor to ``t`` seconds from the first window's onset."""
+        """Move the cursor to ``t`` seconds from the first window's onset.
+
+        Parameters
+        ----------
+        t : float
+            The time, kept within the session.
+        """
         self._t = float(np.clip(t, self._t_min, self._t_max))
         for line in self._cursors:
             line.blockSignals(True)
@@ -441,7 +460,14 @@ class SessionReplay(QMainWindow):
         self._timer.stop()
 
     def step(self, n: int = 1) -> None:
-        """Move the cursor to the end of the window ``n`` windows on (or back)."""
+        """Move the cursor to the end of the window ``n`` windows on (or back).
+
+        Parameters
+        ----------
+        n : int, default 1
+            Windows to move: on when positive, back when negative. The cursor
+            stops at the first or last window.
+        """
         ends = self._win_t1[np.isfinite(self._win_t1)]
         if not ends.size:
             return
@@ -939,7 +965,14 @@ class SessionReplay(QMainWindow):
         self._draw_raw()
 
     def scale_raw(self, factor: float) -> None:
-        """Multiply the raw signal's amplitude on screen by ``factor``."""
+        """Multiply the raw signal's amplitude on screen by ``factor``.
+
+        Parameters
+        ----------
+        factor : float
+            E.g. ``2`` doubles it, ``0.5`` halves it. The gain stays between
+            1/64 and 64 times the first. Does nothing without a raw file.
+        """
         if self._raw is None:
             return
         self._raw_gain = float(np.clip(self._raw_gain * factor, 1 / 64, 64))
@@ -1243,7 +1276,7 @@ class SessionReplay(QMainWindow):
         Parameters
         ----------
         text : str
-            The note.
+            The note; an empty one makes a mark.
         t : float | None
             Seconds from the first window's onset; ``None`` for the cursor.
         """
@@ -1264,7 +1297,13 @@ class SessionReplay(QMainWindow):
         self._debrief_changed()
 
     def remove_note(self, index: int) -> None:
-        """Remove the note at ``index`` in :attr:`debrief`, and from the file."""
+        """Remove the note at ``index`` in :attr:`debrief`, and from the file.
+
+        Parameters
+        ----------
+        index : int
+            Its place in :attr:`debrief`, from 0.
+        """
         self._removed.add(_note_key(self._debrief.pop(index)))
         self._debrief_changed()
 

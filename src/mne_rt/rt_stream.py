@@ -639,6 +639,24 @@ class ArrayStream:
     If ``n_repeat`` is exhausted before the caller stops requesting data,
     streaming simply stops advancing: :attr:`n_new_samples` stays at 0 and
     :meth:`get_data` keeps returning the final buffered window.
+
+    See Also
+    --------
+    MarkerArrayStream : The marker-side equivalent.
+    RTStream.connect_to_array : Builds, connects and attaches one of these.
+
+    Examples
+    --------
+    A session usually makes one through :meth:`RTStream.connect_to_array`.
+    Used directly, it reads like a live stream:
+
+    >>> import mne, numpy as np
+    >>> info = mne.create_info(8, 250.0, "eeg")
+    >>> stream = ArrayStream(np.random.randn(8, 2500) * 1e-5, info).connect()
+    >>> data, ts = stream.get_data(winsize=1.0)  # the last second
+    >>> data.shape
+    (8, 250)
+    >>> stream.disconnect()
     """
 
     def __init__(
@@ -672,7 +690,16 @@ class ArrayStream:
     # Connection lifecycle
 
     def connect(self) -> "ArrayStream":
-        """Start the simulated real-time acquisition thread."""
+        """Start streaming the array in real time, from its first sample.
+
+        The buffer starts filled with zeros, as a live stream's does, and is
+        refilled by ``chunk_size`` samples at the array's sampling rate.
+        Connecting again restarts from the first sample.
+
+        Returns
+        -------
+        self : ArrayStream
+        """
         if self._connected:
             self.disconnect()
         sfreq = self._info["sfreq"]
@@ -688,7 +715,12 @@ class ArrayStream:
         return self
 
     def disconnect(self) -> "ArrayStream":
-        """Stop the acquisition thread."""
+        """Stop streaming. :meth:`get_data` and :attr:`info` refuse until reconnected.
+
+        Returns
+        -------
+        self : ArrayStream
+        """
         self._stop_event.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
@@ -698,10 +730,12 @@ class ArrayStream:
 
     @property
     def connected(self) -> bool:
+        """Whether the stream is streaming."""
         return self._connected
 
     @property
     def info(self) -> mne.Info:
+        """The stream's :class:`mne.Info`, a copy of the one given; only while connected."""
         if not self._connected:
             raise RuntimeError(
                 "The stream information is available once connected. "
@@ -777,6 +811,27 @@ class ArrayStream:
 
         Mirrors :meth:`mne_lsl.stream.StreamLSL.get_data`: resets
         :attr:`n_new_samples` to 0 on every call.
+
+        Parameters
+        ----------
+        winsize : float | None, default None
+            How much to return, in seconds, from the newest sample back.
+            ``None`` returns the whole buffer (``bufsize`` seconds).
+        picks : str | list | None, default None
+            Channels to return: names, indices, or channel types such as
+            ``"eeg"``. ``None`` returns all of them, less ``exclude``.
+        exclude : "bads" | list of str, default "bads"
+            Channel names to leave out; ``"bads"`` leaves out
+            ``info["bads"]``.
+
+        Returns
+        -------
+        data : ndarray, shape (n_channels, n_samples)
+            The samples, oldest first. Before the buffer has filled, its
+            start is zeros.
+        timestamps : ndarray, shape (n_samples,)
+            Each sample's time on the LSL clock
+            (:func:`mne_lsl.lsl.local_clock`); 0 where no sample arrived yet.
         """
         if not self._connected:
             raise RuntimeError(
@@ -816,19 +871,55 @@ class ArrayStream:
     # In-place channel / signal operations
 
     def set_montage(self, montage: Any, on_missing: str = "warn") -> "ArrayStream":
+        """Set the channel positions, as :meth:`mne.Info.set_montage` does.
+
+        Parameters
+        ----------
+        montage : str | mne.channels.DigMontage | None
+            A built-in montage's name (e.g. ``"standard_1020"``), a montage,
+            or ``None`` to remove the positions.
+        on_missing : "raise" | "warn" | "ignore", default "warn"
+            What to do when channels have no position in the montage.
+
+        Returns
+        -------
+        self : ArrayStream
+        """
         self._info.set_montage(montage, on_missing=on_missing, verbose=False)
         return self
 
     def set_meas_date(self, meas_date: Any) -> "ArrayStream":
+        """Set the measurement date, as :meth:`mne.Info.set_meas_date` does.
+
+        Parameters
+        ----------
+        meas_date : datetime.datetime | float | tuple | None
+            The date, in UTC; ``None`` removes it.
+
+        Returns
+        -------
+        self : ArrayStream
+        """
         self._info.set_meas_date(meas_date)
         return self
 
     def pick(self, picks: Any = None, exclude: Any = ()) -> "ArrayStream":
-        """Restrict the stream to a subset of channels, in-place.
+        """Keep only some channels, in place.
 
-        Must be called before :meth:`connect` — picking after the
-        acquisition thread has started would change the channel count out
-        from under it mid-stream.
+        Only before :meth:`connect`: a stream's channel count cannot change
+        while it streams.
+
+        Parameters
+        ----------
+        picks : str | list | None, default None
+            Channels to keep: names, indices, or channel types such as
+            ``"eeg"``. ``None`` keeps all of them, less ``exclude``.
+        exclude : "bads" | list of str, default ()
+            Channel names to drop as well; ``"bads"`` drops ``info["bads"]``.
+
+        Returns
+        -------
+        self : ArrayStream
         """
         if self._connected:
             raise RuntimeError("pick() must be called before connect().")
@@ -838,21 +929,38 @@ class ArrayStream:
         return self
 
     def filter(self, l_freq: Optional[float], h_freq: Optional[float]) -> "ArrayStream":
-        """Band-pass the entire underlying array as a live stream would, causally.
+        """Filter the whole array causally, as :meth:`mne_lsl.stream.StreamLSL.filter` does.
 
-        Computed outside the buffer lock so the acquisition thread is only
-        blocked for the final (near-instant) reference swap, not the full
-        filtering pass.
+        A 4th-order Butterworth, forward only (see Notes of the class).
+
+        Parameters
+        ----------
+        l_freq : float | None
+            Low cut-off in Hz; ``None`` for a low-pass.
+        h_freq : float | None
+            High cut-off in Hz; ``None`` for a high-pass.
+
+        Returns
+        -------
+        self : ArrayStream
         """
+        # Outside the lock: the acquisition thread waits only for the swap.
         filtered = _filter_causal(self._source, self._info["sfreq"], [(l_freq, h_freq)])
         with self._lock:
             self._source = filtered
         return self
 
     def notch_filter(self, freqs: Union[float, list]) -> "ArrayStream":
-        """Notch the entire underlying array as a live stream would, causally.
+        """Notch the whole array causally, as :meth:`mne_lsl.stream.StreamLSL.notch_filter` does.
 
-        See :meth:`filter` for why the computation happens outside the lock.
+        Parameters
+        ----------
+        freqs : float | list of float
+            The frequencies to remove, in Hz, e.g. ``[50, 100]``.
+
+        Returns
+        -------
+        self : ArrayStream
         """
         bands = [_notch_band(float(f)) for f in np.atleast_1d(freqs)]
         filtered = _filter_causal(self._source, self._info["sfreq"], bands)
@@ -900,6 +1008,19 @@ class MarkerArrayStream:
     ArrayStream : The signal-side equivalent.
     RTStream.connect_marker_array : Attaches one of these to a session.
     RTStream.connect_marker_stream : The live LSL equivalent.
+
+    Examples
+    --------
+    A session usually makes one through :meth:`RTStream.connect_marker_array`.
+    Used directly, it publishes its codes at their onsets:
+
+    >>> import time
+    >>> markers = MarkerArrayStream([1, 2], [0.1, 0.2]).connect()
+    >>> time.sleep(0.5)
+    >>> codes, ts = markers.get_data(winsize=2)  # the last two markers
+    >>> codes.ravel().tolist()
+    [1.0, 2.0]
+    >>> markers.disconnect()
     """
 
     def __init__(
@@ -944,7 +1065,20 @@ class MarkerArrayStream:
     # Connection
 
     def connect(self, acquisition_delay: float = 0.005) -> "MarkerArrayStream":
-        """Start publishing the schedule on a background thread."""
+        """Start publishing the schedule, its onsets counted from now.
+
+        Does nothing if already publishing.
+
+        Parameters
+        ----------
+        acquisition_delay : float, default 0.005
+            Unused: taken so the call matches
+            :meth:`mne_lsl.stream.StreamLSL.connect`.
+
+        Returns
+        -------
+        self : MarkerArrayStream
+        """
         if self._connected:
             return self
         with self._lock:
@@ -958,7 +1092,12 @@ class MarkerArrayStream:
         return self
 
     def disconnect(self) -> "MarkerArrayStream":
-        """Stop publishing."""
+        """Stop publishing; a later :meth:`connect` starts the schedule again.
+
+        Returns
+        -------
+        self : MarkerArrayStream
+        """
         self._stop_event.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
@@ -1017,6 +1156,24 @@ class MarkerArrayStream:
         sampled stream: ``winsize`` is a number of samples rather than a
         duration, ``None`` returns the whole buffer, and
         :attr:`n_new_samples` is reset on every call.
+
+        Parameters
+        ----------
+        winsize : int | None, default None
+            How many markers to return, from the newest back. ``None``
+            returns the whole buffer (``bufsize`` markers).
+        picks, exclude
+            Unused: the stream has one channel. Taken so the call matches
+            :meth:`mne_lsl.stream.StreamLSL.get_data`.
+
+        Returns
+        -------
+        data : ndarray, shape (1, n_markers)
+            The codes, oldest first, as floats. Slots no marker has reached
+            yet are 0.
+        timestamps : ndarray, shape (n_markers,)
+            Each marker's time on the LSL clock
+            (:func:`mne_lsl.lsl.local_clock`); 0 for an empty slot.
         """
         if not self._connected:
             raise RuntimeError(
@@ -1052,6 +1209,11 @@ class _FreshSamples:
         return data[:, data.shape[1] - k :], np.asarray(ts)[len(ts) - k :]
 
 
+def _protocol_for(entry, condition):
+    """The protocol judging a window: a per-condition dict picks the window's, or None."""
+    return entry.get(condition) if isinstance(entry, dict) else entry
+
+
 def _matching_verdicts(nf) -> dict:
     """Each feature's rewarded flags, where they match its saved magnitudes.
 
@@ -1067,7 +1229,7 @@ def _matching_verdicts(nf) -> dict:
 
 
 class RTStream(ModalityMixin):
-    """Real-time Real-time M/EEG session controller.
+    """A real-time M/EEG session: connection, baseline, feedback loop and saving.
 
     Orchestrates LSL streaming, optional artifact rejection, parallel
     feature extraction, and real-time visualisation for a complete
@@ -1169,21 +1331,114 @@ class RTStream(ModalityMixin):
     mne_rt.viz.EpochPlot : Scrolling raw viewer with trigger/epoch overlays.
     mne_rt.viz.BrainPlot : 3D brain activation display.
 
+    Attributes
+    ----------
+    rec_info : mne.Info
+        The connected stream's channels, rate and bad channels, set by the
+        ``connect_*`` methods.
+    raw_baseline : mne.io.Raw | None
+        The baseline from :meth:`record_baseline`, which the modalities,
+        protocols and artifact corrections are fitted on.
+    decoder : RTDecode | None
+        The decoder the ``decode`` modality uses, from :meth:`set_decoder` or
+        :meth:`fit_decoder`.
+    calibration_epochs : mne.EpochsArray
+        The labelled epochs of the last :meth:`record_calibration`.
+    decoder_cv : dict | None
+        After :meth:`fit_decoder`: the decoder's cross-validated
+        ``"accuracy"``, its ``"std"``, the ``"chance"`` level and the
+        ``"n_epochs"`` per class; ``None`` when not cross-validated.
+    nf_data : dict of str to list of float
+        After :meth:`record_main`: each modality's value per window, NaN for a
+        window that was rejected or could not be computed. The combined trace,
+        if any, is under its ``combined_name``.
+    reward_data : dict of str to list of float
+        Per modality with a protocol: the reward magnitude per window, ``0.0``
+        when not rewarded.
+    rewarded_data : dict of str to list of bool
+        Per modality with a protocol: whether each window was rewarded, apart
+        from its magnitude (a rewarded window can have magnitude ``0.0``).
+    threshold_data : dict of str to list of float
+        Per modality with a protocol: the threshold each window was judged
+        against, NaN where the protocol has none (warm-up, no threshold).
+    snr_data : list of float
+        The signal-to-noise ratio of each window in dB, when
+        ``track={"snr": ...}``; empty otherwise.
+    window_onsets, window_durations : list of float
+        Each window's start on the stream's clock and its length, in seconds.
+        :meth:`save` writes the onsets relative to the session's start.
+    window_conditions : list of str | None
+        With a marker stream: the condition each window ended in, the label
+        of the latest marker (from ``marker_id``, or its code as text);
+        ``None`` before the first marker or once a marker's duration has
+        ended. Empty without a marker stream.
+    window_marker_counts : list of int
+        With a marker stream: how many markers arrived during each window.
+    window_gated, window_paused, window_rejected, window_artifact : list of int
+        Per window, 1 when it was outside ``gate_conditions``, paused by the
+        operator, rejected as a bad window, or flagged by the artifact-rate
+        check; 0 otherwise. Each is empty when what it records was off: no
+        marker stream, no ``"operator"`` viewer, ``track`` without
+        ``"bad_windows"`` or without ``"artifact_rate"``.
+    n_total_windows, n_gated_windows, n_paused_windows, n_rejected_windows : int
+        How many windows the run had, and how many of each kind above.
+    artifact_rate : float
+        The fraction of windows flagged by the artifact-rate check.
+    bad_window_rate : float | None
+        The fraction of windows rejected, or ``None`` when bad windows were
+        not tracked.
+    bad_channels_found : dict of str to int | None
+        Channels that looked bad during the run, each with the window it was
+        first seen in; ``None`` when bad channels were not tracked.
+    markers : list of tuple of (float, int)
+        Every marker of the run: its time on the stream's clock and its code.
+    operator_events : list of tuple of (float, str, str)
+        What the operator did in the operator panel: the time, the kind
+        (``"pause"``, ``"resume"``, ``"mark"``, ``"note"`` or ``"end"``) and
+        the mark's label or the note's text.
+    latencies : dict of str to list of float
+        With ``estimate_delays=True``: ``"sample_to_read"`` and
+        ``"sample_to_output"``, how old each window's newest sample was when
+        it was read and when its outputs had been sent, in seconds.
+    acq_delays, artifact_delays : list of float
+        With ``estimate_delays=True``: the time each window spent in
+        acquisition and in artifact correction, in seconds.
+    method_delays : dict of str to list of float
+        With ``estimate_delays=True``: the time each modality took per window,
+        in seconds.
+    run_history : list of dict
+        One entry per run of this session that ended normally with a
+        protocol: its ``"label"`` and its ``"reward_rate"`` per modality with
+        a protocol. The next run's NFPlot shows them beside its own.
+    block_results, block_nf_data : list of dict
+        After :meth:`run_blocks`: each block's results and feature values.
+
     Notes
     -----
-    **Typical workflow**::
+    The acquisition loop runs in a background thread; the viewers refresh
+    from timers on the Qt main thread and read from queues, so drawing never
+    blocks acquisition.
 
-        nf = RTStream("sub01", session="01",
-                        subjects_dir="/data/subjects",
-                        montage="easycap-M1")
-        nf.connect_to_lsl()
-        nf.record_baseline(baseline_duration=120)
-        nf.record_main(duration=600, modality=["sensor_power", "erd_ers"])
+    Examples
+    --------
+    A session on a simulated recording, as it would run on an LSL stream
+    (:meth:`connect_to_lsl` in place of :meth:`connect_to_array`)::
 
-    The main main loop runs M/EEG acquisition in a background daemon thread
-    and drives all visualisation windows (StreamViewer, signal plot,
-    brain plot) from the Qt event loop on the main thread via a 33 ms pump
-    timer, ensuring all three windows are truly parallel and non-blocking.
+        from mne_rt import RTStream, ZScoreProtocol
+
+        nf = RTStream("sub01", session="01", subjects_dir="data",
+                      montage="easycap-M1", bandpass_freq=(1.0, 40.0))
+        nf.connect_to_array(data, info)
+        nf.record_baseline(baseline_duration=60)
+        nf.record_main(
+            duration=300,
+            modality="sensor_power",
+            protocol=ZScoreProtocol(zscore_threshold=1.0),
+            viewers=["nf", "raw"],
+        )
+        nf.nf_data["sensor_power"]       # the value of each window
+        nf.rewarded_data["sensor_power"]  # whether each window was rewarded
+        nf.create_report()
 
     .. versionadded:: 1.0.0
     """
@@ -1396,7 +1651,8 @@ class RTStream(ModalityMixin):
             .. deprecated:: 1.3.0
                Will be removed in a future release.
         bufsize_main : int, default 3
-            LSL buffer size in seconds for main sessions.
+            The stream's buffer in seconds, for the baseline and the session.
+            It must hold a whole window, so ``winsize`` cannot exceed it.
         acquisition_delay : float, default 0.001
             Seconds between acquisition polling attempts.
         timeout : float, default 15.0
@@ -1705,7 +1961,9 @@ class RTStream(ModalityMixin):
         Parameters
         ----------
         stream_name : str | None, default None
-            Connect by stream name.
+            Connect by stream name, as the paradigm (PsychoPy, a stimulus
+            program) publishes its marker outlet. Give it, ``source_id``, or
+            both.
         source_id : str | None, default None
             Connect by source ID.  May be given instead of, or together with,
             ``stream_name``; together they must identify exactly one stream.
@@ -1714,8 +1972,10 @@ class RTStream(ModalityMixin):
             Used to label windows and to interpret ``gate_conditions``.  With
             ``None`` the codes are their own labels.
         bufsize : int, default 200
-            Buffer size **in markers**.  A marker outlet is irregularly
-            sampled, so a duration would carry no meaning.
+            Buffer size **in markers**: how many the stream keeps between two
+            reads (a marker outlet is irregularly sampled, so a duration would
+            carry no meaning). A session reads every window; a fuller buffer
+            overwrites the oldest markers and warns once.
         ch_name : str | None, default None
             Name of the channel carrying the codes.  ``None`` uses the stream's
             first channel.
@@ -1727,6 +1987,7 @@ class RTStream(ModalityMixin):
             Forwarded to :meth:`mne_lsl.stream.StreamLSL.connect`.  The default
             enables ``clocksync`` — see Notes.
         verbose : bool | str | None, default None
+            Override the instance-level verbosity for this call.
 
         Raises
         ------
@@ -1842,7 +2103,9 @@ class RTStream(ModalityMixin):
         Parameters
         ----------
         bufsize : int, default 200
-            Buffer size in markers.
+            How many markers the stream keeps between two reads. A session
+            reads every window; a fuller buffer overwrites the oldest markers
+            and warns once.
         timeout : float, default 10.0
             LSL connection timeout in seconds.
         verbose : bool | str | None, default None
@@ -1931,10 +2194,13 @@ class RTStream(ModalityMixin):
         marker_id : dict | None, default None
             Condition label to marker code.  See :meth:`connect_marker_stream`.
         bufsize : int, default 200
-            Buffer size in markers.
+            How many markers the stream keeps between two reads. A session
+            reads every window; a fuller buffer overwrites the oldest markers
+            and warns once.
         ch_name : str, default "markers"
             Name of the marker channel.
         verbose : bool | str | None, default None
+            Override the instance-level verbosity for this call.
 
         Examples
         --------
@@ -2404,6 +2670,16 @@ class RTStream(ModalityMixin):
         decoder : instance of RTDecode
             The fitted decoder, now attached (see :meth:`set_decoder`).
 
+        Examples
+        --------
+        Calibrate, fit, check, then run the decode modality::
+
+            nf.connect_marker_stream("paradigm", marker_id={"left": 1, "right": 2})
+            nf.record_calibration(duration=120)
+            nf.fit_decoder()
+            nf.decoder_cv["accuracy"], nf.decoder_cv["chance"]
+            nf.record_main(duration=300, modality="decode")
+
         See Also
         --------
         record_calibration, mne_rt.viz.check_decoder
@@ -2521,13 +2797,14 @@ class RTStream(ModalityMixin):
         This is the main closed-loop entry point.  It:
 
         1. Prepares each requested modality (calls ``_<modality>_prep``).
-        2. Opens the selected visualisation windows (StreamViewer, signal
-           plot, brain plot) on the main thread.
-        3. Starts a background daemon thread that continuously fetches data,
-           runs artifact correction, and computes features in parallel via
-           a thread pool.
-        4. Drives all windows from the Qt event loop via a 33 ms pump timer.
-        5. Saves raw data and feature time-series to disk when finished.
+        2. Opens the viewers in ``viewers`` on the main thread.
+        3. Starts a background thread that reads each window, corrects its
+           artifacts and computes the features in parallel, judges them with
+           the protocols and sends the values out.
+        4. Refreshes the viewers from Qt timers, which read from queues.
+        5. Saves the session when it ends, and fills the attributes listed
+           under :class:`RTStream` (:attr:`nf_data`, :attr:`rewarded_data`,
+           :attr:`window_onsets`, ...).
 
         Parameters
         ----------
@@ -2584,7 +2861,12 @@ class RTStream(ModalityMixin):
             name active modalities exactly; where a modality runs as several
             instances, each needs its own protocol *object*, since protocols
             accumulate state and one shared between instances would be fed
-            several different values per window.  On each
+            several different values per window.  A modality's value can also
+            be a ``{condition: protocol}`` dict: each window is then judged by
+            its condition's protocol, as labelled by the marker stream, and a
+            condition with no protocol is not judged (SCP training, say, rewards
+            a negative shift in one condition and a positive one in another).
+            On each
             window the protocol's ``evaluate(value)`` method is called and
             ``(crossed, magnitude)`` is recorded.  Results are accessible via
             :attr:`reward_data` (the magnitudes) and :attr:`rewarded_data` (whether
@@ -3036,7 +3318,19 @@ class RTStream(ModalityMixin):
 
         # Validated before the thread pool and Qt windows exist: record_main has no
         # teardown for them.
-        for _proto in protocol.values() if isinstance(protocol, dict) else [protocol]:
+        _by_condition = {
+            k: v
+            for k, v in (protocol.items() if isinstance(protocol, dict) else ())
+            if isinstance(v, dict)
+        }
+        _all_protos = (
+            [protocol]
+            if not isinstance(protocol, dict)
+            else [
+                p for v in protocol.values() for p in (v.values() if isinstance(v, dict) else [v])
+            ]
+        )
+        for _proto in _all_protos:
             if _proto is not None and needs_two_values(_proto):
                 raise ValueError(
                     f"{type(_proto).__name__} evaluates two values at once (one band up, "
@@ -3059,10 +3353,41 @@ class RTStream(ModalityMixin):
                         "so give each instance its own protocol object rather than sharing "
                         "one between them."
                     )
+                _hint = ""
+                if _key in (getattr(self, "marker_id", {}) or {}):
+                    _hint = (
+                        f" It is a condition: give one protocol per condition as "
+                        f"{{{_valid_keys[0]!r}: {{{_key!r}: protocol, ...}}}}."
+                    )
                 raise ValueError(
                     f"Protocol key {_key!r} does not name an active modality. "
-                    f"Valid keys are {_valid_keys}."
+                    f"Valid keys are {_valid_keys}.{_hint}"
                 )
+
+        if _by_condition:
+            if getattr(self, "marker_stream", None) is None:
+                raise RuntimeError(
+                    "A protocol per condition needs a marker stream to label the windows. "
+                    "Call connect_marker_stream() (or connect_marker_array()) first."
+                )
+            _known = set(getattr(self, "marker_id", {}) or {})
+            for _key, _per in _by_condition.items():
+                if not _known:
+                    # Without a map, a window's label is its marker's code.
+                    _names = [c for c in _per if not str(c).lstrip("-").isdigit()]
+                    if _names:
+                        raise ValueError(
+                            f"Protocol condition(s) {_names} for {_key!r} can never match: "
+                            "the marker stream has no marker_id map, so windows are "
+                            "labelled by their marker's code. Pass marker_id to "
+                            "connect_marker_stream(), or key the protocols by code."
+                        )
+                _unknown = [c for c in _per if c not in _known]
+                if _known and _unknown:
+                    raise ValueError(
+                        f"Protocol condition(s) {_unknown} for {_key!r} are not in the "
+                        f"marker stream's marker_id map, whose labels are {sorted(_known)}."
+                    )
 
         if gate_conditions is not None:
             if getattr(self, "marker_stream", None) is None:
@@ -3116,6 +3441,23 @@ class RTStream(ModalityMixin):
             nf_fns.append(fn)
         # Not the last instance's params, for anything that reads it at window time.
         self.params = None
+        # Reported as their shift since the latest marker: the reference is the first
+        # value after it, so each trial starts from 0.
+        _trial_mods = {
+            s.name
+            for s in specs
+            if s.base == "scp" and self.mod_params_dict[s.name].get("baseline") == "trial"
+        }
+        if _trial_mods and getattr(self, "marker_stream", None) is None:
+            self.executor.shutdown(wait=False)
+            raise RuntimeError(
+                "scp with baseline='trial' measures each trial from its marker, so it needs "
+                "a marker stream. Call connect_marker_stream() (or connect_marker_array()) "
+                "first."
+            )
+        _trial_ref: dict[str, float] = {}
+        # Waiting for a trial's reference: the session's start counts as a trial start.
+        _trial_pending = set(_trial_mods)
         # Computed after the session, which it must neither delay nor change.
         self._baseline_ref, self._baseline_ref_note = None, "the session did not finish"
 
@@ -4026,6 +4368,10 @@ class RTStream(ModalityMixin):
                             _n_in_span,
                         )
                     _op_condition[0] = _condition
+                    if _n_win_markers:
+                        _trial_pending.update(_trial_mods)
+                    # The protocols judging this window: a per-condition entry picks its own.
+                    _active = {m: _protocol_for(p, _condition) for m, p in _proto_map.items()}
                     _in_gate = gate_conditions is None or _condition in gate_conditions
                     if not _in_gate:
                         _n_gated[0] += 1
@@ -4159,6 +4505,17 @@ class RTStream(ModalityMixin):
                             nf_val, m_delay = fut.result()
                             if conn_queue is not None and isinstance(nf_val, EdgeValues):
                                 _conn_snap[m] = _edge_snapshot(nf_val, time.monotonic())
+                            if m in _trial_mods:
+                                # A NaN window cannot be the reference: the next finite one is.
+                                if m in _trial_pending and np.isfinite(nf_val):
+                                    _trial_ref[m] = float(nf_val)
+                                    _trial_pending.discard(m)
+                                    _ema.pop(m, None)  # no smoothing across trials
+                                nf_val = (
+                                    float("nan")
+                                    if m in _trial_pending
+                                    else float(nf_val) - _trial_ref[m]
+                                )
                             nf_val = _apply_zscore(m, float(nf_val))
                             # EMA smoothing: seed on the first window, and again on the first
                             # z-scored one, as the warm-up's values are in native units.
@@ -4174,10 +4531,8 @@ class RTStream(ModalityMixin):
                                 # Per modality: before its zscore_warmup windows the value is still
                                 # in native units and must not meet a z-score threshold.
                                 _m_warm = not zscore_normalize or _z_n[m] >= zscore_warmup
-                                if _feedback_on and _m_warm:
-                                    _crossed, _mag = evaluate_protocol(
-                                        _proto_map[m], nf_val, _t_proto
-                                    )
+                                if _feedback_on and _m_warm and _active[m] is not None:
+                                    _crossed, _mag = evaluate_protocol(_active[m], nf_val, _t_proto)
                                     reward_data[m].append(_mag if _crossed else 0.0)
                                     rewarded_data[m].append(int(bool(_crossed)))
                                     _crossed_map[m] = _crossed
@@ -4219,9 +4574,9 @@ class RTStream(ModalityMixin):
                             if _warm and _snap is not None and nf_plot is not None:
                                 _parts = _combiner_parts(combiner, _snap, mods)
                             nf_data[combined_name].append(_mixed)
-                            if _warm and _feedback_on and combined_name in _proto_map:
+                            if _warm and _feedback_on and _active.get(combined_name) is not None:
                                 _crossed, _mag = evaluate_protocol(
-                                    _proto_map[combined_name], _mixed, _t_proto
+                                    _active[combined_name], _mixed, _t_proto
                                 )
                                 reward_data[combined_name].append(_mag if _crossed else 0.0)
                                 rewarded_data[combined_name].append(int(bool(_crossed)))
@@ -4234,13 +4589,11 @@ class RTStream(ModalityMixin):
                         # The live line shows the level the next window must beat; the
                         # history keeps the one each window was judged against.
                         _threshs = [
-                            getattr(_proto_map[m], "current_threshold", None)
-                            if m in _proto_map
-                            else None
+                            getattr(_active[m], "current_threshold", None) if m in _active else None
                             for m in _display_mods
                         ]
                         _judged = [
-                            judged_threshold(_proto_map[m]) if m in _crossed_map else None
+                            judged_threshold(_active[m]) if m in _crossed_map else None
                             for m in _display_mods
                         ]
                         _rewards = [_crossed_map.get(m) for m in _display_mods]
@@ -4292,7 +4645,7 @@ class RTStream(ModalityMixin):
                     if _track_latency and _t_end > 0.0 and _send:
                         _lat_out.append(_now() - _t_end + _stamp_lead)
                     for m, _thr in threshold_data.items():
-                        _level = judged_threshold(_proto_map[m]) if m in _crossed_map else None
+                        _level = judged_threshold(_active[m]) if m in _crossed_map else None
                         _thr.append(float("nan") if _level is None else float(_level))
                     # The feedback has reached the participant: the window is on record,
                     # whatever the displays do.
@@ -4374,7 +4727,11 @@ class RTStream(ModalityMixin):
                             m: nf_data[m][-1] if nf_data[m] else None for m in _display_mods
                         },
                         "thresholds": {
-                            m: getattr(_proto_map.get(m), "current_threshold", None)
+                            m: getattr(
+                                _protocol_for(_proto_map.get(m), _op_condition[0]),
+                                "current_threshold",
+                                None,
+                            )
                             for m in _display_mods
                         },
                         "reward_rate": rates,
@@ -4566,7 +4923,11 @@ class RTStream(ModalityMixin):
                             n_windows=_n_total_windows[0],
                             values=[nf_data[m][-1] if nf_data[m] else None for m in _display_mods],
                             thresholds=[
-                                getattr(_proto_map.get(m), "current_threshold", None)
+                                getattr(
+                                    _protocol_for(_proto_map.get(m), _op_condition[0]),
+                                    "current_threshold",
+                                    None,
+                                )
                                 for m in _display_mods
                             ],
                             rewards=rewarded_data,
@@ -4775,6 +5136,9 @@ class RTStream(ModalityMixin):
             self._baseline_ref, self._baseline_ref_note = self._baseline_reference(
                 mods, nf_fns, precomps, signal_smoothing, normalized=zscore_normalize
             )
+            if self._baseline_ref:
+                # Shifts from each trial's start, which an absolute level does not describe.
+                self._baseline_ref.update(dict.fromkeys(_trial_mods))
         if abandoned:
             with _commit_lock:
                 _abandoned.set()
@@ -5361,9 +5725,11 @@ class RTStream(ModalityMixin):
     ) -> None:
         """Identify the eye-blink ICA component from baseline EEG.
 
-        Sets ``self.blink_template`` (ndarray) — the spatial template vector
-        for the blink component, used by artifact correction during the main
-        session.
+        Fits ICA on :attr:`raw_baseline` and labels its components with
+        ICLabel. Sets ``self.blink_template``, the blink component's spatial
+        map (``None`` when no component reaches ``iclabel_threshold``), and
+        ``self.blink_template_ch_names``, the channels its rows belong to.
+        ORICA removes the components that match it during the session.
 
         Parameters
         ----------
@@ -5385,6 +5751,18 @@ class RTStream(ModalityMixin):
             Minimum ICLabel probability for a component to be classified as
             ``"eye blink"``.  Lower values are more permissive; higher values
             require stronger confidence.
+
+        Notes
+        -----
+        ICLabel needs onnxruntime or PyTorch installed.
+
+        Examples
+        --------
+        For a session created with ``artifact_correction="orica"``::
+
+            nf.record_baseline(baseline_duration=120)
+            nf.get_blink_template()
+            nf.record_main(duration=300, modality="sensor_power")
         """
         self.blink_template = create_blink_template(
             self.raw_baseline,
@@ -5909,6 +6287,19 @@ class RTStream(ModalityMixin):
         montage); without them only the flat, variance and high-frequency noise
         criteria apply.
 
+        Without a band-pass (``bandpass_freq=None``) it warns first: slow
+        drifts and line noise stay in the windows the detector scores, so a
+        channel can look bad for its drift rather than for being bad.
+
+        Examples
+        --------
+        After the baseline, before the session, on a stream made with
+        ``bandpass_freq=(1.0, 40.0)``::
+
+            nf.record_baseline(baseline_duration=60)
+            bads = nf.find_bad_channels()
+            nf.rec_info["bads"]  # now includes them
+
         .. versionadded:: 1.4.0
         """
         from mne_rt.tools import BadChannelDetector
@@ -5942,6 +6333,16 @@ class RTStream(ModalityMixin):
             raise ValueError(
                 f"The baseline holds {len(windows)} window(s) of {winsize} s; "
                 "find_bad_channels() needs at least 2."
+            )
+        if self.bandpass_freq is None:
+            warn(
+                "find_bad_channels() is running without a band-pass "
+                "(bandpass_freq=None), so slow drifts and line noise stay in "
+                "the windows it scores and can make a channel look bad. Set "
+                "bandpass_freq, for example (1.0, 40.0), to score filtered "
+                "windows instead.",
+                RuntimeWarning,
+                stacklevel=3,
             )
         params = {"history_windows": len(windows), **(detector_params or {})}
         detector = BadChannelDetector(
@@ -6351,7 +6752,8 @@ class RTStream(ModalityMixin):
         Parameters
         ----------
         bufsize : float, default 0.2
-            Display window size (s).
+            The size of the viewer's stream buffer in seconds, passed to
+            mne-lsl's ``StreamViewer.start``.
 
         Raises
         ------
@@ -6517,14 +6919,16 @@ class RTStream(ModalityMixin):
         ----------
         nf_data : bool, default True
             Save feature time-series as
-            ``beh/<stem>_task-neurofeedback_beh.json``.  The JSON contains a
+            ``beh/<stem>_beh.json``.  The JSON contains a
             ``"meta"`` block (subject, modalities, sfreq, duration, artifact
             correction, artifact rate, SNR, start/end timestamps) and a
             ``"data"`` block with per-modality value lists.  When
             ``track`` of :meth:`record_main` included ``"snr"``, the
             per-window SNR series is included in ``"data"`` under the key
-            ``"snr_db"``.  Reward magnitudes delivered by the protocol are
-            saved under ``"reward_<modality>"`` keys (one per modality).
+            ``"snr_db"``.  For each modality with a protocol, ``"data"`` also
+            holds ``"reward_<modality>"`` (the reward magnitude per window),
+            ``"rewarded_<modality>"`` (1 when the window was rewarded) and
+            ``"threshold_<modality>"`` (the threshold it was judged against).
         acq_delay : bool, default True
             Include acquisition-loop timing in the delays file (only
             written when ``estimate_delays=True`` was set in
@@ -6536,12 +6940,13 @@ class RTStream(ModalityMixin):
             file.
         raw_data : bool, default False
             Save the pre-correction M/EEG acquired during the main
-            session as ``eeg/<stem>_task-neurofeedback_eeg.fif``.
+            session as ``eeg/<stem>_eeg.fif``.
         bids_tsv : bool, default False
             Additionally write a BIDS-compliant tab-separated values file
-            ``beh/<stem>_task-neurofeedback_beh.tsv`` alongside the JSON.
-            Columns are: one per modality, ``reward_<modality>`` per
-            modality, and ``snr_db`` when available.  Each row is one
+            ``beh/<stem>_beh.tsv`` alongside the JSON.
+            Columns are: one per modality, the ``reward_``, ``rewarded_`` and
+            ``threshold_`` columns of each modality with a protocol, and
+            ``snr_db`` when available.  Each row is one
             analysis window.  This file passes a BIDS validator and can be
             loaded directly by EEGLAB, Fieldtrip, or any TSV reader.
         format : str, default "json"
@@ -6550,6 +6955,9 @@ class RTStream(ModalityMixin):
         delay_include_trace : bool, default False
             Embed the full per-window delay trace (ms) in the delays JSON
             alongside the summary statistics.  Can be large for long sessions.
+        disconnect : bool, default True
+            Disconnect the stream once saved. ``False`` keeps it open for
+            another :meth:`record_main` call; see Notes.
 
         Returns
         -------
@@ -6576,6 +6984,14 @@ class RTStream(ModalityMixin):
         session.  Note the mock player is *stopped* rather than paused, and
         :meth:`connect_to_lsl` builds a new one, so a disconnected mock session
         cannot be resumed by reconnecting the stream alone.
+
+        Examples
+        --------
+        :meth:`record_main` saves on its own; call this to save again, with
+        other outputs::
+
+            paths = nf.save(raw_data=True, bids_tsv=True, disconnect=False)
+            paths["nf_data"]  # the session JSON
         """
         # Before anything else, so a bad value neither disconnects the stream
         # nor writes a JSON file the caller did not ask for.
@@ -7347,6 +7763,13 @@ class RTStream(ModalityMixin):
         ------
         RuntimeError
             If :meth:`record_baseline` has not been called yet.
+
+        Examples
+        --------
+        ::
+
+            nf.record_main(duration=300, modality="sensor_power", run=1)
+            path = nf.create_report(open_browser=True)
         """
         if getattr(self, "raw_baseline", None) is None:
             raise RuntimeError(

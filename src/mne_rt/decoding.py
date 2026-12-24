@@ -192,7 +192,7 @@ class RTDecode:
         Parameters
         ----------
         X : array, shape (n_epochs, n_channels, n_times)
-            Calibration epochs.
+            Calibration epochs, as :meth:`mne.Epochs.get_data` gives them.
         y : array, shape (n_epochs,)
             Class label per epoch.
         verbose : bool | str | None, default None

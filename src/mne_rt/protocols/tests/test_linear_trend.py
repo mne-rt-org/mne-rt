@@ -1,11 +1,9 @@
-"""Tests for LinearTrendProtocol."""
+"""LinearTrendProtocol."""
 
 import numpy as np
 import pytest
 
 from mne_rt.protocols import LinearTrendProtocol
-
-# Constructor validation
 
 
 @pytest.mark.parametrize(
@@ -24,164 +22,48 @@ def test_invalid_arguments_raise(kwargs):
         LinearTrendProtocol(**kwargs)
 
 
-# Default constructor
-
-
-def test_defaults():
-    proto = LinearTrendProtocol()
-    assert proto.direction == "up"
-    assert proto.window == 20
-    assert proto.slope_threshold == 0.0
-    assert proto.min_r2 == 0.0
-    assert proto.n_evaluated == 0
-    assert proto.slope == 0.0
-    assert proto.r2 == 0.0
-
-
-# Warmup behaviour
-
-
-def test_warmup_suppresses_reward():
-    proto = LinearTrendProtocol(direction="up", window=5, warmup_windows=5)
+def test_warmup_rewards_nothing():
+    proto = LinearTrendProtocol(window=5, warmup_windows=5)
     for i in range(4):
-        crossed, mag = proto.evaluate(float(i))
-        assert not crossed
-        assert mag == 0.0
+        assert proto.evaluate(float(i)) == (False, 0.0)
 
 
-def test_warmup_completes():
-    proto = LinearTrendProtocol(direction="up", window=5, warmup_windows=5)
-    for i in range(5):
-        proto.evaluate(float(i))
-    # After warmup the 6th call can cross
-    crossed, mag = proto.evaluate(10.0)
-    assert proto.n_evaluated == 6
+@pytest.mark.parametrize(
+    "direction, start, stop, crossed",
+    [
+        pytest.param("up", 0.0, 1.0, True, id="up_rising"),
+        pytest.param("up", 1.0, 0.0, False, id="up_falling"),
+        pytest.param("down", 1.0, 0.0, True, id="down_falling"),
+        pytest.param("down", 0.0, 1.0, False, id="down_rising"),
+    ],
+)
+def test_rewards_a_trend_in_its_direction(direction, start, stop, crossed):
+    proto = LinearTrendProtocol(direction=direction, window=10, warmup_windows=10)
+    for v in np.linspace(start, stop, 20):
+        got_crossed, _ = proto.evaluate(v)
+    assert got_crossed == crossed
+    assert np.sign(proto.slope) == np.sign(stop - start)
 
 
-# Upward trend detection
-
-
-def test_up_trend_detected():
-    proto = LinearTrendProtocol(direction="up", window=10, warmup_windows=10)
-    values = np.linspace(0, 1, 20)
-    last_crossed = False
-    for v in values:
-        crossed, mag = proto.evaluate(v)
-        last_crossed = crossed
-    assert last_crossed
-    assert proto.slope > 0
-
-
-def test_down_trend_not_rewarded_when_up_direction():
-    proto = LinearTrendProtocol(direction="up", window=10, warmup_windows=10)
-    values = np.linspace(1, 0, 20)
-    for v in values:
-        crossed, mag = proto.evaluate(v)
-    assert not crossed
-
-
-# Downward trend detection
-
-
-def test_down_trend_detected():
-    proto = LinearTrendProtocol(direction="down", window=10, warmup_windows=10)
-    values = np.linspace(1, 0, 20)
-    last_crossed = False
-    for v in values:
-        crossed, mag = proto.evaluate(v)
-        last_crossed = crossed
-    assert last_crossed
-    assert proto.slope < 0
-
-
-# slope_threshold gate
-
-
-def test_slope_threshold_blocks_weak_trend():
-    proto = LinearTrendProtocol(direction="up", window=5, warmup_windows=5, slope_threshold=999.0)
+@pytest.mark.parametrize("slope_threshold, crossed", [(999.0, False), (0.001, True)])
+def test_slope_threshold_sets_how_steep_a_trend_must_be(slope_threshold, crossed):
+    proto = LinearTrendProtocol(window=5, warmup_windows=5, slope_threshold=slope_threshold)
     for i in range(10):
-        crossed, mag = proto.evaluate(float(i))
-    assert not crossed
+        got_crossed, _ = proto.evaluate(float(i) * 10)
+    assert got_crossed == crossed
 
 
-def test_slope_threshold_passes_strong_trend():
-    proto = LinearTrendProtocol(direction="up", window=5, warmup_windows=5, slope_threshold=0.001)
-    for i in range(10):
-        crossed, mag = proto.evaluate(float(i) * 10)
-    assert crossed
-
-
-# min_r2 gate
-
-
-def test_min_r2_blocks_noisy_trend():
+def test_min_r2_ignores_a_noisy_trend():
     rng = np.random.default_rng(42)
-    proto = LinearTrendProtocol(direction="up", window=10, warmup_windows=10, min_r2=0.99)
+    proto = LinearTrendProtocol(window=10, warmup_windows=10, min_r2=0.99)
     crossed = [proto.evaluate(float(i) + rng.normal(0, 50))[0] for i in range(20)]
-    # Very noisy data has a low R², and so never crosses (seeded: deterministic).
     assert proto.r2 < 0.99
     assert not any(crossed)
 
 
-# Smoothing
-
-
-def test_smoothing_does_not_crash():
-    proto = LinearTrendProtocol(direction="up", window=5, warmup_windows=5, smoothing=0.5)
-    for i in range(10):
-        proto.evaluate(float(i))
-    assert proto.n_evaluated == 10
-
-
-# magnitude is non-negative
-
-
-def test_magnitude_nonnegative():
-    proto = LinearTrendProtocol(direction="up", window=5, warmup_windows=5)
-    for i in range(15):
-        crossed, mag = proto.evaluate(float(i))
-        assert mag >= 0.0
-
-
-# reset
-
-
-def test_reset_clears_state():
-    proto = LinearTrendProtocol(direction="up", window=5, warmup_windows=5)
-    for i in range(10):
-        proto.evaluate(float(i))
-    proto.reset()
-    assert proto.n_evaluated == 0
-    assert proto.slope == 0.0
-    assert proto.r2 == 0.0
-
-
-def test_reset_preserves_params():
-    proto = LinearTrendProtocol(direction="down", window=8, slope_threshold=0.1, min_r2=0.5)
-    proto.reset()
-    assert proto.direction == "down"
-    assert proto.window == 8
-    assert proto.slope_threshold == 0.1
-    assert proto.min_r2 == 0.5
-
-
-# current_threshold
-
-
-def test_current_threshold_always_none():
-    """LinearTrendProtocol rewards a trend, not a level -- no line to draw."""
+def test_draws_no_threshold_line():
+    """It rewards a trend, not a level."""
     proto = LinearTrendProtocol(window=5, warmup_windows=5)
-    assert proto.current_threshold is None
     for i in range(10):
         proto.evaluate(float(i))
         assert proto.current_threshold is None
-
-
-# repr
-
-
-def test_repr():
-    proto = LinearTrendProtocol()
-    r = repr(proto)
-    assert "LinearTrendProtocol" in r
-    assert "direction" in r

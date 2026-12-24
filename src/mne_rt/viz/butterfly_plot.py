@@ -129,6 +129,8 @@ class ButterflyPlot(QMainWindow):
     are drawn as thin lines coloured by scalp region (blue → cyan → green
     → amber → red from frontal to occipital).
 
+    .. versionadded:: 1.0.0
+
     Parameters
     ----------
     ch_names : list of str
@@ -136,29 +138,46 @@ class ButterflyPlot(QMainWindow):
     sfreq : float
         Sampling frequency in Hz.
     tmin : float
-        Epoch start (s).
+        Epoch start in seconds from the event, as the epochs have it
+        (``RTEpochs(tmin=...)``).
     tmax : float
-        Epoch end (s).
+        Epoch end in seconds from the event (``RTEpochs(tmax=...)``).
     event_id : dict[str, int]
         Condition label → marker integer.
-    info : mne.Info or None
+    info : mne.Info or None, default None
         When provided, used for exact scalp positioning via
         :func:`mne.channels.find_layout`.
     montage : str, default ``"standard_1020"``
         Fallback montage when *info* is absent or has no dig points.
     baseline : tuple or None, default ``(None, 0)``
-        Baseline correction interval.
+        The epochs' baseline interval. Kept as ``baseline``; not applied (the
+        epochs come corrected, as :class:`~mne_rt.RTEpochs` gives them) and
+        not drawn.
     window_size : tuple of int, default ``(1440, 900)``
         Initial window size in pixels.
         With the default, the window reopens where it was last closed;
         another size is used every time.
-    verbose : bool, str, or None
-
-    .. versionadded:: 1.0.0
+    verbose : bool, str, or None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
     mne_rt.RTEpochs : Drives this plot via :meth:`update`.
+
+    Examples
+    --------
+    Every channel's average per condition, from the epochs so far:
+
+    >>> info = rt.epochs_stream_.info  # an RTEpochs, connected
+    >>> plot = ButterflyPlot(
+    ...     info.ch_names, info["sfreq"], tmin=rt.tmin, tmax=rt.tmax,
+    ...     event_id=rt.event_id, info=info,
+    ... )
+    >>> plot.show()
+    >>> plot.update(*rt.get_trials())  # all epochs so far, less those marked bad
+
+    :meth:`update` may be called from any thread, e.g. from
+    ``RTEpochs``'s ``on_trial`` after each epoch.
     """
 
     # Emitted from any thread; Qt delivers it to _redraw on the main thread.

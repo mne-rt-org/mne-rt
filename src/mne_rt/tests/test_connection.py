@@ -197,21 +197,17 @@ class TestArrayStream:
             stream.disconnect()
         assert not stream.connected
 
-    def test_pick_reduces_channels_before_connect(self):
+    @pytest.mark.parametrize("picks", [["EEG000", "EEG002"], ["EEG002", "EEG000"]])
+    def test_pick_keeps_the_channels_in_the_order_asked(self, picks):
         stream = _make_array_stream(n_channels=4)
-        stream.pick(["EEG000", "EEG002"])
-        assert stream._info["ch_names"] == ["EEG000", "EEG002"]
+        stream.pick(picks)
+        assert stream._info["ch_names"] == picks
         stream.connect()
         try:
             data, _ = stream.get_data(0.1)
             assert data.shape[0] == 2
         finally:
             stream.disconnect()
-
-    def test_pick_preserves_requested_order(self):
-        stream = _make_array_stream(n_channels=4)
-        stream.pick(["EEG002", "EEG000"])
-        assert stream._info["ch_names"] == ["EEG002", "EEG000"]
 
     def test_pick_after_connect_raises(self):
         stream = _make_array_stream()

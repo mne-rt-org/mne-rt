@@ -30,62 +30,36 @@ def test_every_display_mode_has_a_band():
         assert band is None or band[0] < band[1]
 
 
-def test_view_presets_have_position_focal_up():
+def test_view_presets_and_backgrounds_are_complete():
     for preset in bp_module._VIEW_PRESETS.values():
-        assert set(preset.keys()) == {"position", "focal", "up"}
+        assert set(preset) == {"position", "focal", "up"}
         assert len(preset["position"]) == 3
-
-
-def test_backgrounds_are_hex_pairs():
-    for bot, top in bp_module._BACKGROUNDS.values():
-        assert bot.startswith("#")
-        assert top.startswith("#")
-
-
-def test_default_background_is_valid_key():
+    assert all(c.startswith("#") for pair in bp_module._BACKGROUNDS.values() for c in pair)
     assert bp_module._DEFAULT_BG in bp_module._BACKGROUNDS
 
 
-# Missing optional dependency
-
-
-def test_raises_import_error_when_pyvista_unavailable(monkeypatch):
-    monkeypatch.setattr(bp_module, "_pyvista_available", False)
+@pytest.mark.parametrize("flag", ["_pyvista_available", "_pyvistaqt_available"])
+def test_raises_import_error_when_pyvista_is_missing(monkeypatch, flag):
+    monkeypatch.setattr(bp_module, flag, False)
     with pytest.raises(ImportError, match="pyvista"):
         BrainPlot(subjects_fs_dir="/tmp")
 
 
-def test_raises_import_error_when_pyvistaqt_unavailable(monkeypatch):
-    monkeypatch.setattr(bp_module, "_pyvistaqt_available", False)
-    with pytest.raises(ImportError, match="pyvista"):
-        BrainPlot(subjects_fs_dir="/tmp")
-
-
-# Validation that fires before any pyvista/Qt object is constructed
-# (only reachable when both optional deps are actually importable)
-
-
 @_viz_required
-def test_invalid_cmap_raises():
-    with pytest.raises(ValueError, match="cmap"):
-        BrainPlot(subjects_fs_dir="/tmp", cmap="not_a_cmap")
-
-
-@_viz_required
-def test_invalid_surf_raises():
-    with pytest.raises(ValueError, match="surf"):
-        BrainPlot(subjects_fs_dir="/tmp", surf="not_a_surf")
-
-
-@_viz_required
-@pytest.mark.parametrize("value", [0.0, -0.1, 1.5])
-def test_display_smoothing_outside_0_1_raises(value):
-    """0 weighed every new frame by nothing, freezing the map on the first."""
-    with pytest.raises(ValueError, match="display_smoothing"):
-        BrainPlot(subjects_fs_dir="/tmp", display_smoothing=value)
-
-
-# Full instantiation (requires viz extra + fsaverage; offscreen rendering)
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"cmap": "not_a_cmap"}, "cmap"),
+        ({"surf": "not_a_surf"}, "surf"),
+        # 0 weighed every new frame by nothing, freezing the map on the first.
+        ({"display_smoothing": 0.0}, "display_smoothing"),
+        ({"display_smoothing": -0.1}, "display_smoothing"),
+        ({"display_smoothing": 1.5}, "display_smoothing"),
+    ],
+)
+def test_invalid_arguments_raise(kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        BrainPlot(subjects_fs_dir="/tmp", **kwargs)
 
 
 @pytest.fixture(scope="module")
@@ -104,26 +78,14 @@ def brain(tmp_path_factory, qt_app):
         pytest.skip(f"BrainPlot construction unavailable: {exc}")
 
 
-def test_brain_surf_default(brain):
+def test_brain_display_mode_and_surface(brain):
     assert brain.surf == "inflated"
-
-
-def test_brain_display_mode_default(brain):
     assert brain.display_mode == bp_module._DISPLAY_MODES[0]
-
-
-def test_brain_set_display_mode(brain):
     brain.set_display_mode("Alpha Power  (8–13 Hz)")
     assert brain.display_mode == "Alpha Power  (8–13 Hz)"
     brain.set_display_mode(bp_module._DISPLAY_MODES[0])
-
-
-def test_brain_set_display_mode_invalid_raises(brain):
     with pytest.raises(ValueError, match="mode"):
         brain.set_display_mode("not_a_mode")
-
-
-def test_brain_set_surface_invalid_raises(brain):
     with pytest.raises(ValueError, match="surf"):
         brain.set_surface("not_a_surf")
 

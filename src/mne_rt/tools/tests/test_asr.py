@@ -65,24 +65,14 @@ def test_fit():
     assert "not fitted" not in r  # "fitted" alone also matches "not fitted"
 
 
-# Pre-fit guards
-
-
-def test_thresholds_before_fit():
+def test_nothing_runs_before_fit():
     from mne_rt.tools import ASRDenoiser
 
     a = ASRDenoiser()
     with pytest.raises(RuntimeError):
         _ = a.thresholds
-
-
-def test_transform_before_fit():
-    from mne_rt.tools import ASRDenoiser
-
-    a = ASRDenoiser()
-    data = RNG.standard_normal((N_CH, N_T)) * 1e-6
     with pytest.raises(RuntimeError):
-        a.transform(data)
+        a.transform(RNG.standard_normal((N_CH, N_T)) * 1e-6)
 
 
 # Transform

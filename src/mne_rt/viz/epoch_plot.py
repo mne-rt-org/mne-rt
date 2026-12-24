@@ -206,6 +206,7 @@ class EpochPlot(QMainWindow):
         If provided, used for channel-type detection and right-click sensor
         position.
     verbose : bool | str | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
@@ -226,6 +227,24 @@ class EpochPlot(QMainWindow):
     :meth:`mne_rt.RTEpochs.set_bad_epochs` to leave them out of the epochs,
     the averages and the ERP viewers. Clearing the triggers or the display
     keeps the marks: they are about the epochs, which remain.
+
+    Examples
+    --------
+    On its own:
+
+    >>> from qtpy.QtWidgets import QApplication
+    >>> app = QApplication.instance() or QApplication([])
+    >>> info = mne.create_info(["Fz", "Cz", "Pz", "Oz"], 250.0, "eeg")
+    >>> info.set_montage("standard_1020")
+    >>> plot = EpochPlot(
+    ...     info.ch_names, info["sfreq"], tmin=-0.1, tmax=0.5,
+    ...     event_id={"tone": 1}, info=info,
+    ... )
+    >>> plot.show()
+    >>> plot.push(chunk)  # (n_channels, n_samples), in volts
+    >>> plot.push_trigger(1)  # a "tone" at the end of the data pushed so far
+    >>> plot.bad_epoch_ids  # the epochs clicked bad
+    []
 
     .. versionadded:: 1.1.0
     """
@@ -902,7 +921,8 @@ class EpochPlot(QMainWindow):
         Parameters
         ----------
         data : ndarray, shape (n_channels, n_samples)
-            New raw data chunk.  No-op when paused.
+            New samples, a row per channel of ``ch_names``, in SI units
+            (volts, teslas). Dropped while paused.
         """
         if self._paused:
             return
