@@ -172,6 +172,19 @@ def test_fit_cwl_requires_nonempty_known_picks(tmp_path):
         nf.fit_cwl(reference_picks=["NOT_A_CHANNEL"])
 
 
+def test_cwl_resolves_names_after_bads_shift_acquired_indices(tmp_path):
+    nf = _make_rt_stream(tmp_path, artifact_correction="cwl")
+    nf.raw_baseline = _make_baseline_raw(n_channels=5)
+    nf.rec_info = nf.raw_baseline.info
+    nf.rec_info["bads"] = ["EEG000"]
+    nf.fit_cwl(reference_picks=["EEG001", "EEG002"])
+
+    acquired = nf._acquired_ch_names()
+    assert acquired == ["EEG001", "EEG002", "EEG003", "EEG004"]
+    assert nf._cwl_reference_picks == [0, 1]
+    assert nf._cwl_eeg_picks == [2, 3]
+
+
 def test_fit_cwl_happy_path(tmp_path):
     from mne_rt.tools import CWLReferenceDenoiser
 
