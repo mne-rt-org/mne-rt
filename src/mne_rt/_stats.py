@@ -168,37 +168,61 @@ def welford_std(m2, n, *, ddof=1) -> float:
     return math.sqrt(variance) if variance > 0.0 else 0.0
 
 
-def ema_variance(var, delta, alpha) -> float:
-    """One exponentially-weighted variance update.
+def discounted_welford(weight, mean, m2, ssq, value, alpha):
+    """One Welford step with forgetting, for a steadily drifting stream.
 
     Parameters
     ----------
-    var : float
-        The current variance estimate.
-    delta : float
-        ``value - mean`` using the mean from **before** this sample is folded
-        in.  The same ``delta`` must then be used to advance the mean, so that
-        mean and variance stay on the same step.
+    weight : float
+        Total observation weight ``W`` (``n`` warmup windows at full weight,
+        then discounted by ``1 - alpha`` per step).
+    mean : float
+        Current weighted mean.
+    m2 : float
+        Weighted sum of squared deviations from ``mean`` (Welford's ``M2``).
+    ssq : float
+        Sum of squared weights ``S = Σ w²``.  Tracked alongside ``M2``
+        because discounted weights need it for the unbiased denominator (see
+        :func:`discounted_welford_std`); forgetting it is what biases a plain
+        EMA of squared deviations, whose expectation is ``2/(2-a)`` times the
+        input variance once the mean is moving too (issue #181).
+    value : float
+        The new observation, added with weight 1.
     alpha : float
-        Update rate in [0, 1).
+        Forgetting rate in [0, 1): old weight decays by ``1 - alpha`` per
+        step.  ``0`` is ordinary Welford with no forgetting.
 
     Returns
     -------
-    var : float
-        The updated variance estimate.
-
-    Notes
-    -----
-    An exponentially weighted mean of squared deviations,
-    ``var + a * (delta**2 - var)``, whose fixed point is the true variance.
-    The related form ``(1 - a) * (var + a * delta**2)`` converges to
-    ``(1 - a)`` times the variance instead, which inflates z-scores by
-    ``1 / sqrt(1 - a)`` — 2.6 % at ``a = 0.05`` but 41 % at ``a = 0.5``.
-
-    It tracks a *variance*; a previous implementation exponentially averaged
-    ``abs(delta)`` instead, which is the mean absolute deviation — about
-    0.798 sigma for Gaussian input, so z-scores came out ~25 % too large.
+    weight, mean, m2, ssq : tuple of float
+        The state after folding in ``value``.  Score the *previous* state
+        first, then fold in: updating before scoring caps ``|z|`` at
+        ``(1 - a) / sqrt(a)`` no matter how extreme the window is.
     """
-    alpha = float(alpha)
-    delta = float(delta)
-    return float(var) + alpha * (delta * delta - float(var))
+    lam = 1.0 - float(alpha)
+    new_weight = lam * float(weight) + 1.0
+    delta = float(value) - float(mean)
+    new_mean = float(mean) + delta / new_weight
+    # Same increment as lam * weight / new_weight * delta**2, written via the
+    # new mean as in Welford's algorithm.
+    new_m2 = lam * float(m2) + delta * (float(value) - new_mean)
+    new_ssq = lam * lam * float(ssq) + 1.0
+    return new_weight, new_mean, new_m2, new_ssq
+
+
+def discounted_welford_std(m2, weight, ssq) -> float:
+    """Standard deviation from a discounted Welford state.
+
+    The unbiased denominator for weighted samples is ``W - Σw²/W``: with all
+    weights equal to 1 it reduces to ``W - 1`` (the sample variance), and
+    with discounting it stays exact where ``M2 / (W - 1)`` would not.  Returns
+    ``0.0`` when the denominator carries no information or rounding drove
+    ``m2`` negative, as :func:`welford_std` does.
+    """
+    if weight <= 0:
+        return 0.0
+    denom = float(weight) - float(ssq) / float(weight)
+    if denom <= 0:
+        return 0.0
+    variance = float(m2) / denom
+    return math.sqrt(variance) if variance > 0.0 else 0.0
