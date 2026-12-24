@@ -286,6 +286,7 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- A :ref:`roadmap` page: what is built and the larger goals ahead, as a tree.
 - :class:`~mne_rt.RTStream`'s reference lists what a session fills (``nf_data``, ``rewarded_data``, ``window_onsets``, the latencies, ...), with an example; :meth:`~mne_rt.RTStream.save` documents its saved columns and ``disconnect``.
 - Two examples on source space: why source power separates left and right occipital alpha that every electrode mixes, and how many epochs an evoked response needs before its source estimate stands out from the noise.
 - The references of the live viewers (:class:`~mne_rt.viz.NFPlot`, :class:`~mne_rt.viz.RawPlot`, :class:`~mne_rt.viz.BrainPlot`, ...) each have an example and describe every parameter, and no longer list Qt's event handlers (``closeEvent``, ...) as methods.

@@ -402,6 +402,33 @@ html[data-theme="dark"] .home-flow-label:not(.loop) { fill: var(--home-c1); }
   @keyframes home-flow-run { to { stroke-dashoffset: -18; } }
 }
 .home-rule { margin: 2.5rem 0 1.2rem; opacity: 0.5; }
+
+/* The roadmap's tree: built in the logo's teal, ahead dashed in its lavender. */
+.rm-tree { display: block; width: 100%; height: auto; margin: 1.4rem 0 2rem; }
+.rm-tree text { font-family: var(--pst-font-family-base); }
+.rm-tree a { text-decoration: none !important; }
+.rm-col { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--pst-color-text-muted); }
+.rm-legend { font-size: 12.5px; fill: var(--pst-color-text-muted); }
+.rm-root { fill: url(#rm-brand); }
+.rm-root-text { font-size: 16px; font-weight: 700; fill: #fff; }
+.rm-branch, .rm-group, .rm-leaf { stroke-width: 1.5; transition: stroke 0.2s, fill 0.2s; }
+.rm-branch.built, .rm-group.built { fill: var(--pst-color-surface); stroke: var(--home-c5); }
+.rm-branch.ahead, .rm-group.ahead { fill: var(--pst-color-surface); stroke: var(--home-c2); stroke-dasharray: 5 3; }
+.rm-leaf.built { fill: color-mix(in srgb, var(--home-c5) 10%, var(--pst-color-background)); stroke: var(--home-c5); }
+.rm-leaf.ahead { fill: var(--pst-color-background); stroke: var(--home-c1); stroke-dasharray: 5 3; }
+.rm-tree a:hover .rm-leaf { stroke: var(--home-c4); stroke-dasharray: none; }
+.rm-title { font-size: 15px; font-weight: 650; fill: var(--pst-color-text-base); }
+.rm-title.small { font-size: 13.5px; }
+.rm-sub { font-size: 12px; fill: var(--pst-color-text-muted); }
+.rm-group-text { font-size: 13px; font-weight: 600; fill: var(--pst-color-text-base); }
+.rm-mark { font-size: 13px; font-weight: 700; }
+.rm-mark.built { fill: var(--home-c6); }
+.rm-mark.ahead { fill: var(--home-c2); }
+html[data-theme="dark"] .rm-mark.built { fill: var(--home-c5); }
+html[data-theme="dark"] .rm-mark.ahead { fill: var(--home-c1); }
+.rm-link { fill: none; stroke-width: 1.4; }
+.rm-link.built { stroke: var(--home-c5); opacity: 0.7; }
+.rm-link.ahead { stroke: var(--home-c1); opacity: 0.8; stroke-dasharray: 4 3; }
 .home-credit {
   text-align: center;
   font-size: 0.85rem;
