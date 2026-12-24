@@ -112,6 +112,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- ORICA and single-band GEDAI blink templates now work on a plain install: ``onnxruntime`` is a core
+  dependency, and :func:`~mne_rt.tools.create_blink_template` checks for an ICLabel backend before
+  fitting ICA, failing fast with install instructions if none is present.
 - :func:`~mne_rt.tools.compute_bandpower` sums the spectrum's bins instead of integrating them with Simpson's rule, which gave a band
   holding one bin no power and relative powers above 1 (``sensor_power``, ``band_ratio`` and the others built on it). Absolute values change slightly.
 - :meth:`~mne_rt.RTStream.record_main` no longer passes

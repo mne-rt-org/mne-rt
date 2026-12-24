@@ -50,7 +50,16 @@ dependencies = [
     # exists and `method="imcoh"` raises KeyError.
     "mne-connectivity>=0.8",
     "mne-features>=0.3",
-    "mne-icalabel>=0.5",
+    # 0.5.1 is the first mne-icalabel without a core torch dependency, which
+    # masked the missing backend below in the minimum-deps job.
+    "mne-icalabel>=0.5.1",
+    # The backend mne-icalabel needs to label components: without it,
+    # blink-template creation (ORICA/GEDAI) fails on a plain install. 1.19
+    # is the first onnxruntime built for NumPy 2 (<=1.18 wheels are NumPy-1
+    # ABI). The marker skips the one unsatisfiable combination -- Intel
+    # Macs have no onnxruntime wheel for Python 3.14 -- where the fail-fast
+    # check in create_blink_template asks for torch instead.
+    "onnxruntime>=1.19; sys_platform != 'darwin' or platform_machine != 'x86_64' or python_version < '3.14'",
     # 1.4.2 is the first release that imports against numpy 2.x; earlier ones
     # do `from numpy.core.numeric import ComplexWarning`, removed in numpy 2.0,
     # and 1.4.0/1.4.1 declare numpy<2.0 outright.
