@@ -53,12 +53,11 @@ class TransferProtocol:
     zscore_threshold : float, default 0.5
         Minimum absolute z-score required to issue a reward.  Must be >= 0.
     adapt_rate : float, default 0.0
-        Controls how quickly the running statistics adapt to the new session.
-        Set to ``0.0`` to freeze the prior statistics (pure transfer);
-        higher values let the statistics drift toward the current session.
-        Implemented as an EMA blend between the Welford update and the
-        frozen prior: the effective weight of each new sample is
-        ``adapt_rate`` (must be in ``[0, 1)``).
+        How fast the statistics move to the new session, in ``[0, 1)``: each
+        prior sample counts as one observation and each new value as
+        ``adapt_rate`` of one, so the prior's share of the weight halves after
+        ``n_prior / adapt_rate`` evaluations. ``0.0`` freezes the prior
+        statistics (pure transfer).
     smoothing : float, default 0.0
         EMA smoothing coefficient applied to the raw input before z-scoring.
         Must be in ``[0, 1)``.  ``0.0`` disables smoothing.
@@ -76,16 +75,11 @@ class TransferProtocol:
 
     Notes
     -----
-    The Welford accumulator is initialised with::
-
-        n    = len(prior_data)
-        mean = mean(prior_data)
-        M2   = var(prior_data, ddof=1) * (n - 1)
-
-    so the running ``std_`` on the first call to :meth:`evaluate` equals the
-    prior standard deviation.  When ``adapt_rate > 0`` each new sample
-    contributes weight ``adapt_rate`` to the mean and M2, while the existing
-    accumulator retains weight ``1 - adapt_rate``.
+    The statistics start from the prior samples, each of weight 1, so
+    ``std_`` is the prior's until the session moves it. Each new value is
+    added with weight ``adapt_rate`` by the weighted Welford update: the mean,
+    ``M2`` and the variance's divisor (the total weight minus 1) count the
+    same weights, so a small ``adapt_rate`` stays close to the frozen prior.
 
     Examples
     --------
@@ -178,9 +172,8 @@ class TransferProtocol:
         self._judged: Optional[float] = None
         self._zscore: float = 0.0
 
-        self._welford_n: int = self._n_prior
+        self._welford_weight: float = float(self._n_prior)
         self._welford_mean: float = self._prior_mean
-        # M2 = sample_var * (n - 1)
         self._welford_m2: float = self._prior_std**2 * (self._n_prior - 1)
 
     def evaluate(self, value: float) -> tuple[bool, float]:
@@ -222,21 +215,15 @@ class TransferProtocol:
         smoothed = self._smoothed
         self._n_evaluated += 1
 
+        # Weighted Welford (West, 1979): the same weight in the mean, M2 and
+        # the divisor keeps a small adapt_rate continuous with the frozen prior.
         if self.adapt_rate > 0.0:
-            # Weighted Welford: the new sample has weight adapt_rate relative to the
-            # accumulated mean.
-            old_mean = self._welford_mean
-            old_m2 = self._welford_m2
-            old_n = self._welford_n
-
-            # Standard Welford step (unweighted count)
-            new_n = old_n + 1
-            delta = smoothed - old_mean
-            new_mean = old_mean + (self.adapt_rate * delta) / max(new_n, 1)
-            delta2 = smoothed - new_mean
-            new_m2 = old_m2 + self.adapt_rate * delta * delta2
-
-            self._welford_n = new_n
+            w = self.adapt_rate
+            new_weight = self._welford_weight + w
+            delta = smoothed - self._welford_mean
+            new_mean = self._welford_mean + (w / new_weight) * delta
+            new_m2 = self._welford_m2 + w * delta * (smoothed - new_mean)
+            self._welford_weight = new_weight
             self._welford_mean = new_mean
             self._welford_m2 = max(new_m2, 0.0)
         else:
@@ -267,7 +254,7 @@ class TransferProtocol:
         self._judged = None
         self._zscore = 0.0
 
-        self._welford_n = self._n_prior
+        self._welford_weight = float(self._n_prior)
         self._welford_mean = self._prior_mean
         self._welford_m2 = self._prior_std**2 * (self._n_prior - 1)
 
@@ -310,14 +297,10 @@ class TransferProtocol:
         return self._welford_mean
 
     def _current_std(self) -> float:
-        """Running standard deviation, prior-seeded.
-
-        Single source of truth for :meth:`evaluate` and :attr:`std_`, which
-        previously each carried their own copy of this expression — which is
-        why the same floor had to be fixed twice in this file.
-        """
-        if self._welford_n >= 2:
-            std = welford_std(self._welford_m2, self._welford_n)
+        """Running standard deviation, prior-seeded, for :meth:`evaluate` and
+        :attr:`std_` alike."""
+        if self._welford_weight >= 2:
+            std = welford_std(self._welford_m2, self._welford_weight)
         else:
             std = self._prior_std
         return usable_std(std, self._welford_mean)
