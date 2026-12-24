@@ -105,6 +105,8 @@ class TFRPlot(QMainWindow):
 
     Baseline correction uses dB change: ``10 * log10(power / baseline_mean)``.
 
+    .. versionadded:: 1.0.0
+
     Parameters
     ----------
     ch_names : list of str
@@ -112,20 +114,22 @@ class TFRPlot(QMainWindow):
     sfreq : float
         Sampling frequency in Hz.
     tmin : float
-        Epoch start (s).
+        Epoch start in seconds from the event, as the epochs have it
+        (``RTEpochs(tmin=...)``).
     tmax : float
-        Epoch end (s).
+        Epoch end in seconds from the event (``RTEpochs(tmax=...)``).
     event_id : dict[str, int]
         Condition label → marker integer.
-    freqs : ndarray or None
-        Frequencies of interest (Hz).  Default ``np.arange(4, 50, 2)``.
-    n_cycles : ndarray, float, or None
-        Number of cycles per frequency for Morlet wavelets.  Default
-        ``freqs / 2`` (half-cycle per frequency).
-    channels : list of str or None
-        Channels to display.  When ``None``, up to 4 channels are
-        auto-selected (see :meth:`_auto_channels`).
-    mode : {'induced', 'evoked'}
+    freqs : ndarray or None, default None
+        Frequencies of interest (Hz).  ``None`` gives ``np.arange(4, 50, 2)``.
+    n_cycles : ndarray, float, or None, default None
+        Number of cycles per frequency for Morlet wavelets.  ``None`` gives
+        ``freqs / 2``: every wavelet half a second long.
+    channels : list of str or None, default None
+        Channels to display at startup; the panel's scalp map then picks up
+        to 8. When ``None``, up to 4: those of Cz, Pz, Oz, Fz, C3 and C4
+        found, then the first channels.
+    mode : {'induced', 'evoked'}, default 'induced'
         Computation mode.  ``'induced'`` averages per-epoch TFRs;
         ``'evoked'`` computes the TFR of the trial average.
     baseline : tuple or None, default (None, 0)
@@ -133,19 +137,35 @@ class TFRPlot(QMainWindow):
         normalisation.  ``None`` on either side means epoch edge.
     decim : int, default 4
         Decimation factor applied along the time axis before display.
-    info : mne.Info or None
-        Unused at present; reserved for future layout features.
+    info : mne.Info or None, default None
+        Places the sensors of the scalp map that picks the channels.
+    montage : str, default "standard_1020"
+        Fallback positions for that map, when ``info`` has none.
     window_size : tuple of int, default (1440, 900)
         Initial window size in pixels.
         With the default, the window reopens where it was last closed;
         another size is used every time.
-    verbose : bool, str, or None
-
-    .. versionadded:: 1.0.0
+    verbose : bool, str, or None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
     mne_rt.RTEpochs : Drives this plot via :meth:`update`.
+
+    Examples
+    --------
+    Each condition's time-frequency power at a few channels, from the epochs so far:
+
+    >>> info = rt.epochs_stream_.info  # an RTEpochs, connected
+    >>> plot = TFRPlot(
+    ...     info.ch_names, info["sfreq"], tmin=rt.tmin, tmax=rt.tmax,
+    ...     event_id=rt.event_id, info=info,
+    ... )
+    >>> plot.show()
+    >>> plot.update(*rt.get_trials())  # all epochs so far, less those marked bad
+
+    :meth:`update` may be called from any thread, e.g. from
+    ``RTEpochs``'s ``on_trial`` after each epoch.
     """
 
     # Emitted from the worker thread; Qt delivers it to _redraw on the main

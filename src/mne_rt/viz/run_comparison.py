@@ -100,8 +100,8 @@ class RunComparison(QMainWindow):
         A condition: each run's time is then counted from the start of its
         first block of it, so the runs' blocks line up. ``None`` counts from
         each run's start. A run without the condition keeps its start.
-    verbose : bool | str | int | None
-        Control verbosity of the logging output.
+    verbose : bool | str | int | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
@@ -111,6 +111,16 @@ class RunComparison(QMainWindow):
     Notes
     -----
     .. versionadded:: 1.4.0
+
+    Examples
+    --------
+    A subject's runs, or from the command line ``mne-rt replay <files>``:
+
+    >>> runs = sorted((nf.subject_dir / "beh").glob("*_run-*_beh.json"))
+    >>> win = RunComparison(runs, transfer=["run 4"], reference="baseline")
+    >>> win.show()
+    >>> win.effects()  # each run's task and rest means and Cohen's d
+    >>> win.save_table("runs.csv")
     """
 
     def __init__(
@@ -255,7 +265,13 @@ class RunComparison(QMainWindow):
         return self._modality
 
     def set_modality(self, modality: str) -> None:
-        """Show ``modality`` in every run that has it."""
+        """Show ``modality`` in every run that has it.
+
+        Parameters
+        ----------
+        modality : str
+            One the runs saved, e.g. ``"sensor_power"``.
+        """
         if modality not in self._mods:
             raise ValueError(f"No run has the modality {modality!r}; they have {self._mods}.")
         self._modality = modality
@@ -275,7 +291,14 @@ class RunComparison(QMainWindow):
         return self._rest
 
     def set_conditions(self, task: Optional[str], rest: Optional[str]) -> None:
-        """Compare ``task`` with ``rest`` in the regulation effect."""
+        """Compare ``task`` with ``rest`` in the regulation effect.
+
+        Parameters
+        ----------
+        task, rest : str | None
+            Conditions of the runs; ``None`` leaves that side out, and the
+            effect with it.
+        """
         for c in (task, rest):
             if c is not None and c not in self._cond_colors:
                 raise ValueError(
@@ -302,7 +325,14 @@ class RunComparison(QMainWindow):
         return self._reference
 
     def set_reference(self, reference: str) -> None:
-        """Show the values as recorded, or as the change from each run's baseline."""
+        """Show the values as recorded, or as the change from each run's baseline.
+
+        Parameters
+        ----------
+        reference : {"recorded", "baseline"}
+            ``"baseline"`` shows ``(value - mean) / SD`` of each run's
+            baseline, for runs that saved it (see :meth:`baseline_notes`).
+        """
         if reference not in _REFERENCES:
             raise ValueError(f"reference must be one of {list(_REFERENCES)}, got {reference!r}.")
         self._reference = reference
@@ -317,7 +347,14 @@ class RunComparison(QMainWindow):
         return self._layout
 
     def set_layout(self, layout: str) -> None:
-        """Draw a row per run (``"stacked"``) or every run on one plot (``"overlay"``)."""
+        """Draw a row per run (``"stacked"``) or every run on one plot (``"overlay"``).
+
+        Parameters
+        ----------
+        layout : {"stacked", "overlay"}
+            ``"stacked"``: a row per run; ``"overlay"``: the runs on one plot,
+            a colour each.
+        """
         if layout not in _LAYOUTS:
             raise ValueError(f"layout must be one of {list(_LAYOUTS)}, got {layout!r}.")
         self._layout = layout
@@ -332,7 +369,14 @@ class RunComparison(QMainWindow):
         return self._align
 
     def set_align(self, condition: Optional[str]) -> None:
-        """Count each run's time from its first block of ``condition`` (``None``: its start)."""
+        """Count each run's time from its first block of ``condition`` (``None``: its start).
+
+        Parameters
+        ----------
+        condition : str | None
+            A condition of the runs. A run without it keeps its start (see
+            :meth:`offsets`).
+        """
         if condition is not None and condition not in self._cond_colors:
             raise ValueError(
                 f"No run has the condition {condition!r}; they have {list(self._cond_colors)}."
@@ -352,7 +396,19 @@ class RunComparison(QMainWindow):
         return _runs.offset(run, self._align)
 
     def baseline_notes(self, modality: Optional[str] = None) -> dict[str, str]:
-        """Why a run has no baseline reference for the feature (empty: it has one)."""
+        """Why a run has no baseline reference for the feature (empty: it has one).
+
+        Parameters
+        ----------
+        modality : str | None, default None
+            The feature; ``None`` for the one shown.
+
+        Returns
+        -------
+        notes : dict of str to str
+            By run label: why ``reference="baseline"`` cannot show it, or
+            ``""`` when it can.
+        """
         m = self._modality if modality is None else modality
         return {r.label: _baseline_of(r, m)[1] for r in self._runs}
 
@@ -479,7 +535,14 @@ class RunComparison(QMainWindow):
         return self._t
 
     def seek(self, t: float) -> None:
-        """Move the cursor to ``t`` seconds in every run."""
+        """Move the cursor to ``t`` seconds in every run.
+
+        Parameters
+        ----------
+        t : float
+            Seconds from each run's time origin (see :attr:`align`), kept
+            within the runs.
+        """
         self._t = float(np.clip(t, self._t_min, self._t_max))
         for line in self._cursors:
             line.blockSignals(True)
@@ -493,7 +556,18 @@ class RunComparison(QMainWindow):
             self._rows[0].setXRange(self._t_min, self._t_max, padding=0.01)
 
     def open_run(self, index: int) -> SessionReplay:
-        """Open run ``index`` in :class:`~mne_rt.viz.SessionReplay`, at the cursor."""
+        """Open run ``index`` in :class:`~mne_rt.viz.SessionReplay`, at the cursor.
+
+        Parameters
+        ----------
+        index : int
+            The run's place in :attr:`labels`, from 0.
+
+        Returns
+        -------
+        replay : SessionReplay
+            The window opened, shown at the run's own time of the cursor.
+        """
         run = self._runs[index]
         if run._path is None:
             raise ValueError(f"{run.label} was given as a dict: open it with SessionReplay.")
@@ -536,7 +610,19 @@ class RunComparison(QMainWindow):
         )
 
     def save_table(self, fname, modality: Optional[str] = None) -> Path:
-        """Save :meth:`table` as ``.csv`` or ``.tsv``; empty cells where a run has no value."""
+        """Save :meth:`table` as ``.csv`` or ``.tsv``; empty cells where a run has no value.
+
+        Parameters
+        ----------
+        fname : path-like
+            Ending in ``.csv`` or ``.tsv``.
+        modality : str | None, default None
+            The feature; ``None`` for the one shown.
+
+        Returns
+        -------
+        fname : Path
+        """
         fname = Path(fname)
         if fname.suffix.lower() not in _TABLE_SEP:
             raise ValueError(f"Save the table as .csv or .tsv, not {fname.name!r}.")
@@ -556,7 +642,17 @@ class RunComparison(QMainWindow):
         return fname
 
     def save_figure(self, fname) -> Path:
-        """Save the window as it is drawn, as an image (``.png``, ``.jpg``)."""
+        """Save the window as it is drawn, as an image (``.png``, ``.jpg``).
+
+        Parameters
+        ----------
+        fname : path-like
+            The image file; its suffix chooses the format.
+
+        Returns
+        -------
+        fname : Path
+        """
         fname = Path(fname)
         if not self.centralWidget().grab().save(str(fname)):
             raise ValueError(f"Could not save the figure as {fname.name!r}.")

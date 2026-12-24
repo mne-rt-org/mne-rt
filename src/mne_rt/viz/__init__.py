@@ -125,6 +125,13 @@ def forget_window_positions() -> None:
     :meth:`~mne_rt.RTStream.record_main` tiles them all over the screen.
 
     .. versionadded:: 1.4.0
+
+    Examples
+    --------
+    After moving to another screen, or when a window was left off-screen:
+
+    >>> from mne_rt.viz import forget_window_positions
+    >>> forget_window_positions()
     """
     from mne_rt.viz._layout import forget_window_positions as _forget
 
