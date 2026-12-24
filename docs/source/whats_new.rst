@@ -279,6 +279,7 @@ Documentation
 - Two examples on source space: why source power separates left and right occipital alpha that every electrode mixes, and how many epochs an evoked response needs before its source estimate stands out from the noise.
 - Two study-design examples: a sham-controlled study over two sessions with transfer runs, saved in BIDS and analysed offline, and a crossover comparing a fixed and an adaptive threshold.
 - The references of :class:`~mne_rt.RTEpochs`, :class:`~mne_rt.ArrayStream` and :class:`~mne_rt.MarkerArrayStream` describe every parameter of their methods and what they return, with examples.
+- The references of :class:`~mne_rt.tools.ORICA`, the GEDAI denoisers, the combiners, :func:`~mne_rt.tools.save_as_bids`, :func:`~mne_rt.tools.simulate_nf_session` and :func:`~mne_rt.set_log_level` describe every parameter, with examples, completing the API reference's review.
 - The :ref:`visualization` page is a gallery of the viewers in five groups, each card saying what the viewer shows and when to use it, and each viewer has a page of its own.
 - The references of :class:`~mne_rt.SourceModel`, :class:`~mne_rt.ROI`, :func:`~mne_rt.resolve_rois` and :func:`~mne_rt.list_rois` describe every parameter and what each method returns, with examples.
 - New tutorial :ref:`tut-measure-latency`: a session's loop latency and each modality's time per

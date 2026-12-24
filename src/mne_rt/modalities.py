@@ -200,7 +200,7 @@ class ModalityMixin:
       inside a thread-pool worker.  Decorated with :func:`~mne_rt.tools.timed` so
       it returns ``(value, elapsed_seconds)``.
 
-    .. rubric:: Supported modalities (21 total)
+    .. rubric:: Supported modalities (22 total)
 
 
     **Sensor-space power & time-domain**
@@ -208,7 +208,7 @@ class ModalityMixin:
     ``sensor_power``, ``band_ratio``, ``erd_ers``, ``laterality``,
     ``laterality_erd_ers``, ``hjorth``, ``spectral_centroid``, ``argmax_freq``,
     ``individual_peak_power``, ``entropy``, ``instantaneous_phase``,
-    ``scp``, ``peak_alpha_freq``
+    ``scp``, ``peak_alpha_freq``, ``microstates``
 
     **Sensor-space connectivity & graph**
 
@@ -231,6 +231,16 @@ class ModalityMixin:
     internally by :meth:`~mne_rt.RTStream.record_main`.  To extend MNE-RT with a
     custom modality, sub-class :class:`~mne_rt.RTStream` and add a matching
     ``_<name>_prep`` / ``_<name>`` pair following the same pattern.
+
+    Examples
+    --------
+    A session picks its modalities by name, each with its defaults changed
+    where given:
+
+    >>> nf.record_main(
+    ...     duration=300, modality=["sensor_power", "band_ratio"],
+    ...     modality_params={"sensor_power": {"frange": [10, 12]}},
+    ... )
     """
 
     # Shared helpers
