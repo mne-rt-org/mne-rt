@@ -439,7 +439,7 @@ class AdaptiveMultibandGEDAIDenoiser:
                 return data * kernels_rev[0], buf
             return data[:, :, None] * kernels_rev[:, 0], buf
         x = np.concatenate([buf, data], axis=1)
-        new_buf = x[:, 1 - n_taps :]
+        new_buf = x[:, 1 - n_taps :].copy()
         if n_new <= 128:
             out_shape = (
                 (data.shape[0], n_new)
@@ -669,6 +669,7 @@ class AdaptiveMultibandGEDAIDenoiser:
                 raise ValueError("template_map must be finite, nonconstant, and match n_channels")
 
         data = self._apply_prefilter(data)
+        # Before Parallel so worker threads only read the cached Cholesky factor.
         if self._ref_cov_for_chol is not self._reference_cov:
             self._update_ref_chol()
         if self._broadband is not None:
@@ -741,12 +742,23 @@ class AdaptiveMultibandGEDAIDenoiser:
                     origin = band["origin"]
                     bx = band_data - origin[:, None]
                     dx = drop - origin[:, None]
+                    drop_xx = dx @ dx.T
                     sum_x = band["sum_x"] + bx.sum(axis=1) - dx.sum(axis=1)
-                    sum_xx = band["sum_xx"] + bx @ bx.T - dx @ dx.T
-                    band["sum_x"] = sum_x
-                    band["sum_xx"] = sum_xx
-                    band["mean"] = origin + sum_x / epoch
-                    band["R"] = (sum_xx - np.outer(sum_x, sum_x) / epoch) / max(1, epoch - 1)
+                    sum_xx = band["sum_xx"] + bx @ bx.T - drop_xx
+                    R = (sum_xx - np.outer(sum_x, sum_x) / epoch) / max(1, epoch - 1)
+                    remaining = float(np.trace(R)) * epoch
+                    if (
+                        float(np.trace(drop_xx)) > 1e3 * remaining
+                        or float(np.trace(sum_xx)) > 1e6 * remaining
+                        or np.any(np.diag(R) < 0)
+                    ):
+                        self._reset_cov_state(band, history)
+                        band["pos"] = new_pos
+                    else:
+                        band["sum_x"] = sum_x
+                        band["sum_xx"] = sum_xx
+                        band["mean"] = origin + sum_x / epoch
+                        band["R"] = R
         if refit:
             band["W"], band["A"], band["eigenvalues"] = self._solve_ged(band["R"])
 
