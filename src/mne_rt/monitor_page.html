@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>MNE-RT session</title>
+<style>
+:root {
+  --bg: {{BG}}; --panel: {{PANEL}}; --border: {{BORDER}}; --text: {{TEXT}};
+  --dim: {{DIM}}; --value: {{VALUE}}; --accent: {{ACCENT}};
+  --good: {{GOOD}}; --flat: {{FLAT}}; --noisy: {{NOISY}}; --heading: {{HEADING}};
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 18px 22px 28px; background: var(--bg); color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+h1 { margin: 0; font-size: 19px; font-weight: 650; color: var(--heading); }
+.who { color: var(--dim); }
+.pill {
+  padding: 3px 11px; border-radius: 999px; border: 1px solid currentColor;
+  font-weight: 650; font-size: 12.5px; letter-spacing: 0.3px; text-transform: uppercase;
+}
+.pill.running { color: var(--good); }
+.pill.paused, .pill.waiting { color: var(--flat); }
+.pill.ended { color: var(--dim); }
+.pill.lost { color: var(--noisy); }
+.seen { margin-left: auto; color: var(--dim); font-size: 12.5px; }
+.panel {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 16px; margin-bottom: 12px;
+}
+.label { color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; }
+.progress-row { display: flex; align-items: center; gap: 14px; }
+.clock { font-size: 24px; font-weight: 650; color: var(--heading); font-variant-numeric: tabular-nums; }
+.bar { flex: 1; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width 0.4s; }
+.facts { display: flex; gap: 26px; flex-wrap: wrap; margin-top: 10px; }
+.facts b { display: block; color: var(--value); font-weight: 600; font-size: 15px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.feature { margin: 0; }
+.feature h2 { margin: 0 0 6px; font-size: 15px; color: var(--heading); font-weight: 650; }
+.numbers { display: flex; gap: 24px; flex-wrap: wrap; }
+.numbers b { display: block; white-space: nowrap; font-size: 18px; font-weight: 600; color: var(--value); font-variant-numeric: tabular-nums; }
+svg { display: block; width: 100%; height: 90px; margin-top: 10px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; min-height: 24px; }
+.chip { padding: 1px 8px; border-radius: 6px; border: 1px solid currentColor; font-size: 12.5px; }
+.chip.flat { color: var(--flat); }
+.chip.noisy { color: var(--noisy); }
+.none { color: var(--dim); font-style: italic; }
+ol { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
+li { padding: 3px 0; border-bottom: 1px solid var(--border); }
+li time { color: var(--dim); font-variant-numeric: tabular-nums; margin-right: 8px; }
+li .kind { color: var(--accent); margin-right: 6px; }
+footer { color: var(--dim); font-size: 12px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MNE-RT session</h1>
+  <span class="who" id="who"></span>
+  <span class="pill waiting" id="status">waiting</span>
+  <span class="seen" id="seen"></span>
+</header>
+<section class="panel">
+  <div class="progress-row">
+    <span class="clock" id="clock">00:00</span>
+    <div class="bar"><div id="bar"></div></div>
+    <span class="who" id="total"></span>
+  </div>
+  <div class="facts">
+    <span><span class="label">Condition</span><b id="condition">—</b></span>
+    <span><span class="label">Feedback</span><b id="feedback">—</b></span>
+    <span><span class="label">Windows</span><b id="windows">—</b></span>
+    <span><span class="label">Markers</span><b id="markers">—</b></span>
+    <span><span class="label">Artifact windows</span><b id="artifacts">—</b></span>
+  </div>
+</section>
+<div class="grid" id="features"></div>
+<div class="two">
+  <section class="panel">
+    <span class="label">Channels</span>
+    <div class="chips" id="channels"></div>
+  </section>
+  <section class="panel">
+    <span class="label">Operator's marks and notes</span>
+    <ol id="operator"></ol>
+  </section>
+</div>
+<footer>Read-only: nothing here changes the session. Updated every second.</footer>
+<script>
+"use strict";
+(function () {
+  // The token, if the page was opened with one, goes with each request in a
+  // header and leaves the address bar, so it is not kept in the history. The
+  // tab keeps it for a reload (sessionStorage: this tab only, until it closes).
+  var params = new URLSearchParams(location.search);
+  var token = params.get("token");
+  try {
+    if (token !== null) sessionStorage.setItem("mne-rt-token", token);
+    else token = sessionStorage.getItem("mne-rt-token");
+  } catch (e) { /* storage off: the token lasts until a reload */ }
+  if (params.has("token")) {
+    params.delete("token");
+    var rest = params.toString();
+    history.replaceState(null, "", location.pathname + (rest ? "?" + rest : ""));
+  }
+  var SVG = "http://www.w3.org/2000/svg";
+  var HISTORY = 120; // windows drawn in each feature's trace, as the session serves them
+  var lastOk = 0, cards = {};
+
+  function $(id) { return document.getElementById(id); }
+  function text(id, value) { $(id).textContent = value; }
+  function clock(s) {
+    if (s === null || s === undefined) return "—";
+    s = Math.max(0, Math.floor(s));
+    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+  }
+  function num(v) {
+    if (v === null || v === undefined) return "—";
+    var a = Math.abs(v);
+    return a !== 0 && (a < 1e-2 || a >= 1e4) ? v.toExponential(2) : v.toPrecision(3);
+  }
+  function pct(v) { return v === null || v === undefined ? "—" : Math.round(100 * v) + " %"; }
+  function label(m) { var s = m.replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function el(tag, cls, content) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (content !== undefined) e.textContent = content;
+    return e;
+  }
+
+  function card(m) {
+    if (cards[m]) return cards[m];
+    var box = el("section", "panel feature");
+    box.appendChild(el("h2", null, label(m)));
+    var nums = el("div", "numbers"), parts = {};
+    [["value", "Value"], ["threshold", "Threshold"], ["rate", "Rewarded"]].forEach(function (p) {
+      var span = el("span");
+      span.appendChild(el("span", "label", p[1]));
+      parts[p[0]] = el("b", null, "—");
+      span.appendChild(parts[p[0]]);
+      nums.appendChild(span);
+    });
+    box.appendChild(nums);
+    parts.svg = document.createElementNS(SVG, "svg");
+    parts.svg.setAttribute("preserveAspectRatio", "none");
+    parts.svg.setAttribute("aria-label", label(m) + ", the last windows, with the threshold");
+    box.appendChild(parts.svg);
+    $("features").appendChild(box);
+    cards[m] = parts;
+    return parts;
+  }
+
+  // The last windows: the value as a line, the threshold dashed, and the
+  // rewarded windows shaded. Each series ends at the right edge.
+  function draw(svg, recent) {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    recent = recent || {};
+    var values = recent.values || [], thresholds = recent.thresholds || [];
+    var rewarded = recent.rewarded || [];
+    var vals = values.concat(thresholds).filter(function (v) { return v !== null; });
+    if (vals.length < 2) return;
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (hi === lo) { hi += Math.abs(hi) * 0.05 || 1; lo -= Math.abs(lo) * 0.05 || 1; }
+    var W = 300, H = 90, n = HISTORY;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    var step = W / (n - 1);
+    function x(i, len) { return W - (len - 1 - i) * step; }
+    function y(v) { return H - 4 - (H - 8) * (v - lo) / (hi - lo); }
+    rewarded.forEach(function (on, i) {
+      if (!on) return;
+      var r = document.createElementNS(SVG, "rect");
+      r.setAttribute("x", x(i, rewarded.length) - step / 2);
+      r.setAttribute("y", 0);
+      r.setAttribute("width", step);
+      r.setAttribute("height", H);
+      r.style.fill = "var(--good)";
+      r.style.opacity = "0.16";
+      svg.appendChild(r);
+    });
+    function line(series, color, dash) {
+      var d = "", pen = false;
+      series.forEach(function (v, i) {
+        if (v === null) { pen = false; return; }
+        d += (pen ? "L" : "M") + x(i, series.length).toFixed(1) + " " + y(v).toFixed(1);
+        pen = true;
+      });
+      if (!d) return;
+      var path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", d);
+      path.style.fill = "none";
+      path.style.stroke = color;
+      path.style.strokeWidth = "2";
+      path.setAttribute("vector-effect", "non-scaling-stroke");
+      if (dash) path.setAttribute("stroke-dasharray", "5 4");
+      svg.appendChild(path);
+    }
+    line(thresholds, "var(--flat)", true);
+    line(values, "var(--accent)", false);
+  }
+
+  function render(s) {
+    var status = s.status || "waiting";
+    var fb = s.feedback || {};
+    var shown = status === "running" && fb.paused ? "paused" : status;
+    var pill = $("status");
+    pill.textContent = shown;
+    pill.className = "pill " + shown;
+    var who = [];
+    if (s.subject) who.push("sub-" + s.subject);
+    if (s.session) who.push("ses-" + s.session);
+    if (s.run !== null && s.run !== undefined) who.push("run " + s.run);
+    text("who", who.join(" · "));
+    text("clock", clock(s.elapsed_s));
+    text("total", s.duration_s ? "of " + clock(s.duration_s) : "");
+    $("bar").style.width = s.duration_s ? Math.min(100, 100 * s.elapsed_s / s.duration_s) + "%" : "0";
+    text("condition", fb.condition === null || fb.condition === undefined ? "—" : String(fb.condition));
+    text("feedback", status !== "running" ? "—" : fb.paused ? "paused" : "on");
+    text("windows", s.n_windows === undefined ? "—" : String(s.n_windows));
+    text("markers", s.n_markers === undefined ? "—" : String(s.n_markers));
+    var q = s.quality || {};
+    text("artifacts", pct(q.artifact_rate));
+
+    var mods = s.modalities || [];
+    mods.forEach(function (m) {
+      var c = card(m);
+      var v = (fb.values || {})[m], thr = (fb.thresholds || {})[m];
+      c.value.textContent = num(v);
+      c.threshold.textContent = num(thr);
+      c.rate.textContent = pct((fb.reward_rate || {})[m]);
+      draw(c.svg, (fb.recent || {})[m]);
+    });
+    Object.keys(cards).forEach(function (m) {
+      if (mods.indexOf(m) < 0) { cards[m].svg.parentNode.remove(); delete cards[m]; }
+    });
+
+    var chips = $("channels");
+    chips.replaceChildren();
+    (q.flat || []).forEach(function (ch) { chips.appendChild(el("span", "chip flat", ch + " flat")); });
+    (q.noisy || []).forEach(function (ch) { chips.appendChild(el("span", "chip noisy", ch + " noisy")); });
+    if (!chips.childNodes.length) {
+      chips.appendChild(el("span", "none", status === "running" ? "All channels good" : "—"));
+    }
+
+    var ops = $("operator");
+    ops.replaceChildren();
+    var events = (s.operator || []).slice().reverse();
+    events.forEach(function (e) {
+      var li = el("li");
+      li.appendChild(el("time", null, clock(e.t_s)));
+      li.appendChild(el("span", "kind", e.kind || ""));
+      li.appendChild(document.createTextNode(e.text || ""));
+      ops.appendChild(li);
+    });
+    if (!events.length) ops.appendChild(el("li", "none", "None yet"));
+  }
+
+  function poll() {
+    var headers = token === null ? {} : { Authorization: "Bearer " + token };
+    fetch("state", { headers: headers, cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) {
+          throw new Error(r.status === 401 ? "a token is needed: open this page's address with ?token=..." : "HTTP " + r.status);
+        }
+        return r.json();
+      })
+      .then(function (s) {
+        lastOk = Date.now();
+        render(s);
+        text("seen", "");
+      })
+      .catch(function (err) {
+        var pill = $("status");
+        pill.textContent = "no connection";
+        pill.className = "pill lost";
+        text("seen", lastOk ? "last update " + clock((Date.now() - lastOk) / 1000) + " ago" : String(err.message));
+      })
+      .finally(function () { setTimeout(poll, 1000); });
+  }
+  poll();
+})();
+</script>
+</body>
+</html>

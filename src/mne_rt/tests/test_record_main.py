@@ -291,8 +291,12 @@ def test_microstates_with_individual_maps_fitted_on_the_baseline(tmp_path, array
 # Real time: GEDAI's per-window compute, 10x longer in session time, outran the
 # hop on CI runners and tripped its missing-samples check.
 @pytest.mark.real_time
-def test_causal_gedai_record_main_uses_sensai_and_delayed_windows(tmp_path, array_info):
+# A stall longer than a window (load on a CI runner) once left a gap of samples
+# that causal GEDAI never saw, and it stopped the session.
+@pytest.mark.parametrize("stall", [0.0, 0.8])
+def test_causal_gedai_record_main_uses_sensai_and_delayed_windows(tmp_path, array_info, stall):
     pytest.importorskip("gedai")
+    import time
     from unittest.mock import patch
 
     from mne_rt.tools.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser
@@ -316,9 +320,15 @@ def test_causal_gedai_record_main_uses_sensai_and_delayed_windows(tmp_path, arra
             wavelet_low_cutoff=1,
         ).fit(data[:, :1024], leadfield=np.eye(data.shape[0]))
         nf.blink_template = np.arange(data.shape[0], dtype=float)
-        with patch.object(
-            nf.gedai, "update_and_denoise", wraps=nf.gedai.update_and_denoise
-        ) as update:
+        original, calls = nf.gedai.update_and_denoise, [0]
+
+        def _maybe_stall(chunk):
+            calls[0] += 1
+            if calls[0] == 30:
+                time.sleep(stall)
+            return original(chunk)
+
+        with patch.object(nf.gedai, "update_and_denoise", wraps=_maybe_stall) as update:
             nf.record_main(
                 duration=3.0,
                 winsize=0.5,
@@ -347,18 +357,15 @@ def _make_fitted_decoder(info, n_epochs=20):
     return RTDecode(info=info, n_components=2).fit(X, y, verbose=False)
 
 
-def test_set_decoder_rejects_wrong_type(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    with pytest.raises(TypeError, match="RTDecode"):
-        nf.set_decoder(object())
-
-
-def test_set_decoder_rejects_unfitted_decoder(tmp_path, array_info):
+@pytest.mark.parametrize(
+    "fitted, exc, match", [(None, TypeError, "RTDecode"), (False, RuntimeError, "fit")]
+)
+def test_set_decoder_takes_a_fitted_rtdecode_only(tmp_path, array_info, fitted, exc, match):
     from mne_rt import RTDecode
 
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    with pytest.raises(RuntimeError, match="fit"):
-        nf.set_decoder(RTDecode(info=array_info))
+    with pytest.raises(exc, match=match):
+        nf.set_decoder(object() if fitted is None else RTDecode(info=array_info))
 
 
 def test_decode_modality_without_decoder_raises(tmp_path, array_info):
@@ -575,22 +582,66 @@ def test_a_failing_combiner_does_not_hang_the_session(tmp_path, array_info):
     assert all(v == 0.0 for v in nf.nf_data["combined"])
 
 
-@pytest.mark.parametrize("name", ["snr_db", "entropy", "reward_x"])
-def test_reserved_combined_names_rejected(tmp_path, array_info, name):
-    """The combined trace shares namespaces with scales, labels and saved columns."""
+def _ws(*names):
     from mne_rt import WeightedSumCombiner
 
+    return WeightedSumCombiner(weights=dict.fromkeys(names, 1.0))
+
+
+@pytest.mark.parametrize(
+    "kwargs, exc, match",
+    [
+        # The combined trace shares namespaces with scales, labels and saved columns.
+        *[
+            pytest.param(
+                {"combiner": _ws("sensor_power"), "combined_name": name},
+                ValueError,
+                "already in use",
+                id=f"reserved_{name}",
+            )
+            for name in ("snr_db", "entropy", "reward_x", "rewarded_x", "threshold_x")
+        ],
+        pytest.param(
+            {"combiner": _ws("sensor_power"), "combined_name": "sensor_power"},
+            ValueError,
+            "collides",
+            id="combined_name_collision",
+        ),
+        pytest.param({"combiner": object()}, TypeError, "combine", id="no_combine_method"),
+        pytest.param(
+            {"combiner": _ws("sensor_power", "laterality")},
+            ValueError,
+            "laterality",
+            id="combiner_needs_an_inactive_modality",
+        ),
+        pytest.param(
+            {"modality": ["sensor_power@a", "sensor_power@a"]},
+            ValueError,
+            "listed more than once",
+            id="duplicate_instance",
+        ),
+        # Each malformed form is in test_naming.py; one shows record_main parses.
+        pytest.param(
+            {"modality": ["sensor_power@bad label"]},
+            ValueError,
+            "may only contain",
+            id="malformed_instance",
+        ),
+        pytest.param(
+            {"modality": ["source_connectivity@theta"], "picks": "first_four"},
+            ValueError,
+            "'picks' must be None",
+            id="picks_for_an_instanced_source_modality",
+        ),
+    ],
+)
+def test_record_main_refuses_before_it_starts(tmp_path, array_info, kwargs, exc, match):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=5.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="already in use"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power"],
-            combiner=WeightedSumCombiner(weights={"sensor_power": 1.0}),
-            combined_name=name,
-            viewers=[],
-        )
+    nf.connect_to_array(_make_array_data(array_info, duration=5.0), array_info, n_repeat=np.inf)
+    if kwargs.get("picks") == "first_four":
+        kwargs = {**kwargs, "picks": array_info["ch_names"][:4]}
+    with pytest.raises(exc, match=match):
+        nf.record_main(**{"duration": 1.0, "modality": ["sensor_power"], "viewers": [], **kwargs})
 
 
 def test_combined_trace_can_drive_a_protocol(tmp_path, array_info):
@@ -605,50 +656,6 @@ def test_combined_trace_can_drive_a_protocol(tmp_path, array_info):
     )
     assert "combined" in nf.reward_data
     assert len(nf.reward_data["combined"]) == len(nf.nf_data["combined"])
-
-
-def test_combiner_must_expose_combine(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=5.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(TypeError, match="combine"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power"],
-            combiner=object(),
-            viewers=[],
-        )
-
-
-def test_combined_name_collision_rejected(tmp_path, array_info):
-    from mne_rt import WeightedSumCombiner
-
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=5.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="collides"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power"],
-            combiner=WeightedSumCombiner(weights={"sensor_power": 1.0}),
-            combined_name="sensor_power",
-            viewers=[],
-        )
-
-
-def test_combiner_requiring_an_inactive_modality_is_rejected(tmp_path, array_info):
-    from mne_rt import WeightedSumCombiner
-
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info, duration=5.0)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="laterality"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power"],
-            combiner=WeightedSumCombiner(weights={"sensor_power": 1.0, "laterality": 1.0}),
-            viewers=[],
-        )
 
 
 def test_combiner_without_zscore_warns_about_scale(tmp_path, array_info):
@@ -742,48 +749,6 @@ def test_base_params_are_shared_across_instances(tmp_path, array_info):
 def test_plain_and_instanced_names_coexist(tmp_path, array_info):
     nf = _run_instanced(tmp_path, array_info, ["sensor_power", "sensor_power@theta"])
     assert set(nf.nf_data) == {"sensor_power", "sensor_power@theta"}
-
-
-def test_duplicate_instance_names_rejected(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="listed more than once"):
-        nf.record_main(
-            duration=1.0,
-            modality=["sensor_power@a", "sensor_power@a"],
-            viewers=[],
-        )
-
-
-@pytest.mark.parametrize(
-    "name, match",
-    [
-        ("sensor_power@a@b", "more than one"),
-        ("@alpha", "empty base"),
-        ("sensor_power@", "empty instance label"),
-        ("sensor_power@bad label", "may only contain"),
-    ],
-)
-def test_malformed_instance_names_rejected(tmp_path, array_info, name, match):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match=match):
-        nf.record_main(duration=1.0, modality=[name], viewers=[])
-
-
-def test_picks_rejected_for_instanced_source_modality(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
-    data = _make_array_data(array_info)
-    nf.connect_to_array(data, array_info, n_repeat=np.inf)
-    with pytest.raises(ValueError, match="'picks' must be None"):
-        nf.record_main(
-            duration=1.0,
-            modality=["source_connectivity@theta"],
-            picks=array_info["ch_names"][:4],
-            viewers=[],
-        )
 
 
 def test_picks_allowed_when_only_the_label_says_source(tmp_path, array_info):
@@ -1492,7 +1457,9 @@ def test_the_spectrogram_gets_every_window_with_its_time(tmp_path, monkeypatch):
     assert len(pushed) == len(nf.window_onsets)  # every window, not the latest only
     assert all(s == (4, 256) for s, _ in pushed)
     steps = np.diff([t for _, t in pushed])[:-1]  # the session's last window can be short
-    assert np.all((steps > 0.3) & (steps < 0.8))  # a hop apart, on the stream's clock
+    # A hop apart on the stream's clock (the 10x test clock would give 0.05 s); a
+    # loop that falls behind on a slow machine reads a window late, never early.
+    assert np.all((steps > 0.3) & (steps < 1.5))
 
 
 @pytest.mark.parametrize("viewer", ["psd", "spectrogram"])
@@ -1541,6 +1508,8 @@ def test_latency_on_a_live_stream_is_measured_and_saved(tmp_path, short_mock_fif
     out = np.asarray(nf.latencies["sample_to_output"])
     assert out.size >= 5
     assert np.median(out) < 0.25  # chunks of 10 samples at 256 Hz, plus the loop
+    # The player stamps a chunk ahead; without allowing for it, down to -38 ms.
+    assert np.min(nf.latencies["sample_to_read"]) > -0.005
     latency = json.loads(saved["delays"].read_text())["latency"]
     assert latency["sample_to_output"]["n"] == out.size
 
@@ -1728,7 +1697,9 @@ def test_a_pause_hides_the_combined_trace_too(tmp_path, monkeypatch, array_info)
     class _Spy(viz.OperatorPanel):
         def update(self, *, elapsed, **kw):
             super().update(elapsed=elapsed, **kw)
-            if elapsed > 2.0 and not self._paused:
+            # Its refresh is 2.5 s of session time on the 10x test clock: a pause
+            # well before the end leaves windows after it on a slow machine too.
+            if elapsed > 1.0 and not self._paused:
                 self._toggle_pause()
 
     monkeypatch.setattr(viz, "NFPlot", _NF)
@@ -1737,7 +1708,7 @@ def test_a_pause_hides_the_combined_trace_too(tmp_path, monkeypatch, array_info)
         tmp_path,
         array_info,
         WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 1.0}),
-        duration=6.0,
+        duration=10.0,
         viewers=["nf", "operator"],
     )
     assert np.isfinite(pushed[0]).any()
@@ -1842,3 +1813,73 @@ def test_an_interrupted_run_is_not_kept_for_comparison(tmp_path, monkeypatch):
     finally:
         nf._disconnect()
     assert nf.run_history == []
+
+
+@pytest.mark.parametrize(
+    "viewer, cls", [("topo", "TopomapPlot"), ("psd", "PSDPlot"), ("spectrogram", "SpectrogramPlot")]
+)
+def test_a_viewer_that_fails_to_update_warns_once_and_the_session_goes_on(
+    tmp_path, monkeypatch, caplog, viewer, cls
+):
+    """An exception in a Qt timer slot aborts the process under PyQt6."""
+    import logging
+
+    import mne
+
+    def _fail(self, *a, **k):
+        raise RuntimeError("drawing failed")
+
+    monkeypatch.setattr(getattr(viz, cls), "push", _fail)
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, duration=20.0), info, n_repeat=np.inf)
+    logging.getLogger("mne_rt").addHandler(caplog.handler)  # it does not propagate
+    try:
+        # Up to five windows: three show it went on, on a slow machine too.
+        nf.record_main(duration=3.0, winsize=1.0, modality="sensor_power", viewers=[viewer])
+    finally:
+        logging.getLogger("mne_rt").removeHandler(caplog.handler)
+        nf._disconnect()
+    assert len(nf.window_onsets) >= 3
+    assert sum("update failed" in r.getMessage() for r in caplog.records) == 1
+
+
+def test_nfplot_history_gets_the_judged_threshold_and_the_live_line_the_next(tmp_path, monkeypatch):
+    """A staircase moves after comparing: the two differ by a step, every window."""
+    import mne
+
+    from mne_rt.protocols import UpDownStaircaseProtocol
+
+    seen = {"history": [], "live": []}
+
+    class _NF(viz.NFPlot):
+        def add_window(self, rewards, thresholds, *a, **kw):
+            seen["history"].append(thresholds[0])
+            super().add_window(rewards, thresholds, *a, **kw)
+
+        def push(self, new_vals, thresholds=None, *a, **kw):
+            seen["live"].append(thresholds[0])
+            super().push(new_vals, thresholds, *a, **kw)
+
+    monkeypatch.setattr(viz, "NFPlot", _NF)
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    data = _make_array_data(info, duration=60.0)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(data, info, n_repeat=np.inf)
+    proto = UpDownStaircaseProtocol(1e-10, n_up=1, n_down=1, step_size=1e-11)
+    block = dict(duration=6.0, winsize=1.0, modality="sensor_power", protocol=proto, viewers=["nf"])
+    nf.run_blocks([block, block], rest_duration=0)
+    results = nf.block_results
+    nf.save()
+    judged = nf.threshold_data["sensor_power"]
+    assert seen["history"][-len(judged) :] == pytest.approx(judged)
+    assert proto.current_threshold != judged[-1]  # moved on after the last window
+    # The live line shows levels the history never had: the ones not yet judged.
+    every = [v for r in results for v in r["threshold_data"]["sensor_power"]]
+    live = {round(v / 1e-11) for v in seen["live"] if v is not None}
+    assert live and live <= {round(v / 1e-11) for v in [*every, proto.current_threshold]}
+    assert None not in seen["live"][len(seen["live"]) // 2 :]
+    assert [len(r["threshold_data"]["sensor_power"]) for r in results] == [
+        len(r["reward_data"]["sensor_power"]) for r in results
+    ]
+    assert results[0]["threshold_data"] != results[1]["threshold_data"]

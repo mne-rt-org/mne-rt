@@ -127,7 +127,9 @@ class CompareEvoked(QMainWindow):
 
     Channels are chosen interactively via a clickable mini scalp-topomap
     in the sidebar: click any electrode dot to add or remove it from the
-    display (up to :data:`_MAX_DISP_CH` channels simultaneously).
+    display.
+
+    .. versionadded:: 1.0.0
 
     Parameters
     ----------
@@ -136,31 +138,49 @@ class CompareEvoked(QMainWindow):
     sfreq : float
         Sampling frequency in Hz.
     tmin : float
-        Epoch start (s).
+        Epoch start in seconds from the event, as the epochs have it
+        (``RTEpochs(tmin=...)``).
     tmax : float
-        Epoch end (s).
+        Epoch end in seconds from the event (``RTEpochs(tmax=...)``).
     event_id : dict[str, int]
         Condition label → marker integer.
-    channels : list of str or None
-        Channels shown on startup.  If ``None``, auto-selects from
-        ``['Cz','Pz','Oz','Fz','FCz','CPz']`` or the first 3 channels.
-    info : mne.Info or None
+    channels : list of str or None, default None
+        Channels shown on startup.  If ``None``, the first three of Cz, Pz,
+        Oz, Fz, FCz and CPz found (in any case), or else the first three
+        channels.
+    info : mne.Info or None, default None
         Used for unit/scale detection and scalp layout.
     montage : str, default ``"standard_1020"``
         Fallback montage for electrode positions when *info* has no dig.
     baseline : tuple or None, default ``(None, 0)``
-        Baseline correction interval (informational only).
+        The epochs' baseline interval. Kept as ``baseline``; not applied (the
+        epochs come corrected, as :class:`~mne_rt.RTEpochs` gives them) and
+        not drawn.
     window_size : tuple of int, default ``(1200, 800)``
         Initial window size in pixels.
         With the default, the window reopens where it was last closed;
         another size is used every time.
-    verbose : bool, str, or None
-
-    .. versionadded:: 1.0.0
+    verbose : bool, str, or None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
     mne_rt.RTEpochs : Drives this plot via :meth:`update`.
+
+    Examples
+    --------
+    The conditions' averages at a few channels, from the epochs so far:
+
+    >>> info = rt.epochs_stream_.info  # an RTEpochs, connected
+    >>> plot = CompareEvoked(
+    ...     info.ch_names, info["sfreq"], tmin=rt.tmin, tmax=rt.tmax,
+    ...     event_id=rt.event_id, info=info,
+    ... )
+    >>> plot.show()
+    >>> plot.update(*rt.get_trials())  # all epochs so far, less those marked bad
+
+    :meth:`update` may be called from any thread, e.g. from
+    ``RTEpochs``'s ``on_trial`` after each epoch.
     """
 
     # Emitted from any thread; Qt delivers it to _redraw on the main thread.
@@ -224,14 +244,12 @@ class CompareEvoked(QMainWindow):
         # Index in ch_names for each displayed channel
         self._disp_idx: list[int] = [self.ch_names.index(ch) for ch in self._disp_channels]
 
-        # Unit / scale
         self._unit_label, self._unit_scale = _detect_unit(info, self.ch_names)
 
         # Epoch buffer (always over all conditions)
         self._epoch_buf: dict[str, list[np.ndarray]] = {c: [] for c in self._conditions}
         self._n_per: dict[str, int] = {c: 0 for c in self._conditions}
 
-        # Display state
         self._yscale = 1.0
         self._show_sem = True
         self._show_peak = True
@@ -474,10 +492,8 @@ class CompareEvoked(QMainWindow):
         ly.setContentsMargins(6, 6, 6, 6)
         outer = ly
 
-        # CHANNEL SELECTOR (topomap)
         ly = _panel.group(outer, "Channels")
 
-        # Hint: how many selected / max
         self._sel_lbl = QLabel(", ".join(self._disp_channels))
         self._sel_lbl.setStyleSheet(f"color:{_ACCENT}; font-size:10px; font-weight:600;")
         self._sel_lbl.setWordWrap(True)

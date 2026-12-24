@@ -132,7 +132,6 @@ docs = [
     "sphinx-gallery>=0.17",  # its `parallel` option
     "numpydoc>=1.6",
     "sphinx-autodoc-typehints>=1.25",
-    "sphinx-tabs>=3.4",
     "sphinxcontrib-bibtex>=2.6",
     "seaborn>=0.12",
     "pyriemann>=0.7",  # the artifact tutorials run RiemannianPotatoDetector
@@ -164,7 +163,6 @@ full = [
     "sphinx-gallery>=0.17",  # its `parallel` option
     "numpydoc>=1.6",
     "sphinx-autodoc-typehints>=1.25",
-    "sphinx-tabs>=3.4",
     "sphinxcontrib-bibtex>=2.6",
     "seaborn>=0.12",
 ]
@@ -190,6 +188,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "mne_rt" = [
     "config_methods.yml",   # bundled default NF modality config
+    "monitor_page.html",    # SessionMonitor's browser page
 ]
 
 # Ruff (linter / formatter)

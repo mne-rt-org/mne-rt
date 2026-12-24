@@ -60,7 +60,15 @@ def test_epochs_are_labelled_by_the_cue_running(tmp_path):
     counts = {c: len(epochs[c]) for c in epochs.event_id}
     # A 4 s block, 0.5 s discarded, 1 s epochs every 0.5 s: at most 6 per block.
     assert all(n >= 10 for n in counts.values()), counts
-    assert abs(counts["right"] - counts["left"]) <= 6
+    # Labelled by its own cue's block, by the signal, not by how many each cue
+    # got (a busy runner can lose a block's epochs): during "right" the mu rhythm
+    # over C3 is the weaker of the two, during "left" over C4. Nearly every epoch:
+    # one late cue can leave an epoch over two blocks, which noise then decides.
+    freqs = np.fft.rfftfreq(int(SFREQ), 1 / SFREQ)
+    mu = (freqs >= 9) & (freqs <= 13)
+    for cue, weak, strong in (("right", "C3", "C4"), ("left", "C4", "C3")):
+        power = (np.abs(np.fft.rfft(epochs[cue].get_data(picks=[weak, strong]))) ** 2)[..., mu]
+        assert np.mean(power[:, 0].sum(-1) < power[:, 1].sum(-1)) >= 0.9, cue
     assert epochs is nf.calibration_epochs
     raw = mne.io.read_raw_fif(
         next(tmp_path.rglob("*_task-calibration_run-01_eeg.fif")), verbose=False
@@ -100,7 +108,9 @@ def test_fit_decoder_scores_and_attaches(tmp_path):
     assert sorted(decoder.classes_) == ["left", "right"]
     assert decoder.n_times_ == int(SFREQ)
     assert nf.decoder_cv["accuracy"] > 0.8, nf.decoder_cv
-    assert nf.decoder_cv["chance"] == pytest.approx(0.5, abs=0.1)
+    # The larger class's share, of the epochs it got: a busy runner can lose a block's.
+    n = nf.decoder_cv["n_epochs"]
+    assert nf.decoder_cv["chance"] == pytest.approx(max(n.values()) / sum(n.values()))
 
 
 def test_fit_decoder_with_picks_fits_those_channels(tmp_path):

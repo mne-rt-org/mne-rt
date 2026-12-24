@@ -15,9 +15,9 @@ Typical workflow
     rt.connect_to_lsl()
     rt.run(n_trials=80, viewers=["erp"])
 
-Events may instead arrive on a separate LSL marker stream -- what a PsychoPy
-paradigm publishes -- in which case ``event_channels`` names a channel of
-*that* stream::
+Events may instead arrive on a separate LSL marker stream, such as the one a
+PsychoPy paradigm publishes, in which case ``event_channels`` names a channel
+of *that* stream::
 
     rt = RTEpochs(event_id={"go": 1}, event_channels="markers")
     rt.connect_to_lsl(stream_name="ANT", event_stream_name="psychopy_markers")
@@ -68,7 +68,7 @@ class RTEpochs:
         Channel(s) carrying the event codes.  Without an event stream these
         must be ``"stim"``-type channels of the M/EEG stream itself (e.g.
         ``"STI 014"``).  When :meth:`connect_to_lsl` is given an event stream
-        they name channels of *that* stream instead -- see its Notes.
+        they name channels of *that* stream instead (see its Notes).
     tmin : float, default -0.2
         Epoch start in seconds relative to the event.
     tmax : float, default 0.8
@@ -93,6 +93,8 @@ class RTEpochs:
         ``event_code`` is its integer marker and ``condition`` the matching
         ``event_id`` label.
     verbose : bool or str or None, default None
+        The log level, as :func:`mne_rt.set_log_level` takes it; ``None``
+        keeps the current one.
 
     Attributes
     ----------
@@ -104,7 +106,8 @@ class RTEpochs:
         one.  ``None`` when the events come from a stim channel of the M/EEG
         stream.
     n_accepted_ : int
-        Running count of accepted epochs since :meth:`run` started.
+        Accepted epochs so far in the current or last :meth:`run`; each
+        :meth:`run` starts again from 0.
     bad_epochs : list of int
         The accepted epochs marked bad (see :meth:`set_bad_epochs`).
 
@@ -190,17 +193,21 @@ class RTEpochs:
 
         Parameters
         ----------
-        stream_name : str or None
-            LSL stream name.  ``None`` picks the first available stream.
-        mock_lsl : bool
-            Replay ``fname`` via :class:`~mne_lsl.player.PlayerLSL`.
-        fname : str or None
-            Path to a ``.fif`` file (required when ``mock_lsl=True``).
-        timeout : float
-            LSL connection timeout in seconds.
+        stream_name : str or None, default None
+            The M/EEG stream's LSL name. ``None`` connects to the only stream
+            on the network and refuses when there are several. Leave it
+            ``None`` with ``mock_lsl=True``: the mock player names its own.
+        mock_lsl : bool, default False
+            Replay ``fname`` on a :class:`~mne_lsl.player.PlayerLSL` and
+            connect to it, for a session without hardware.
+        fname : str or None, default None
+            Path to a raw ``.fif`` file to replay; required when
+            ``mock_lsl=True``.
+        timeout : float, default 10.0
+            Seconds to wait for the stream (and the event stream) to appear.
         event_stream_name : str or None, default None
-            Name of a separate LSL stream carrying the event codes -- the
-            marker outlet of a PsychoPy paradigm, for instance.  Leaving both
+            Name of a separate LSL stream carrying the event codes, such as
+            the marker outlet of a PsychoPy paradigm.  Leaving both
             this and ``event_source_id`` as ``None`` keeps the events on a
             stim channel of the M/EEG stream itself, which is the behaviour of
             earlier versions.
@@ -214,8 +221,9 @@ class RTEpochs:
         processing_flags : str or sequence of str or None, default None
             Forwarded to :meth:`mne_lsl.stream.StreamLSL.connect` for every
             stream opened here.  ``None`` selects ``"all"`` when an event
-            stream is requested, and no flags otherwise -- see Notes.
-        verbose : bool or str or None
+            stream is requested, and no flags otherwise (see Notes).
+        verbose : bool or str or None, default None
+            The log level for this call; ``None`` keeps the current one.
 
         Returns
         -------
@@ -236,7 +244,7 @@ class RTEpochs:
 
         - it must be **numeric**.  mne-lsl refuses string streams outright, and
           ``channel_format="string"`` is what most PsychoPy marker examples
-          use -- publish ``"int32"`` instead;
+          use; publish ``"int32"`` instead;
         - it should **label its channel**, since an outlet that does not is
           exposed as ``"0"``, ``"1"``, ... and ``event_channels`` has to match;
         - the codes must be positive integers no greater than 32767, matching
@@ -605,13 +613,13 @@ class RTEpochs:
         An :class:`~mne_rt.viz.EpochPlot` marks them by a click on an epoch
         (see :attr:`~mne_rt.viz.EpochPlot.bad_epochs_changed`).
 
+        .. versionadded:: 1.4.0
+
         Parameters
         ----------
         bad_epochs : iterable of int
             Indices of accepted epochs, in acceptance order from 0. An empty
             iterable clears the marks.
-
-        .. versionadded:: 1.4.0
         """
         bad = frozenset(int(i) for i in bad_epochs)
         unknown = sorted(i for i in bad if not 0 <= i < self.n_accepted_)
@@ -626,7 +634,10 @@ class RTEpochs:
 
         For ``update(data, conditions)`` of :class:`~mne_rt.viz.ButterflyPlot`,
         :class:`~mne_rt.viz.CompareEvoked`, :class:`~mne_rt.viz.TFRPlot` and
-        :class:`~mne_rt.viz.TopoPlot`, typically from :attr:`on_trial`.
+        :class:`~mne_rt.viz.TopoPlot`, typically from the ``on_trial``
+        callback.
+
+        .. versionadded:: 1.4.0
 
         Parameters
         ----------
@@ -639,8 +650,6 @@ class RTEpochs:
             The epochs. With none marked bad, a view of the buffer, not a copy.
         conditions : list of str
             Each epoch's condition.
-
-        .. versionadded:: 1.4.0
         """
         # One snapshot of what run() may be changing on its thread: it writes
         # an epoch and its condition before counting it.
@@ -675,7 +684,7 @@ class RTEpochs:
         Raises
         ------
         RuntimeError
-            If called before :meth:`connect_to_lsl`.
+            If :meth:`run` has not started yet.
 
         Examples
         --------
@@ -709,7 +718,7 @@ class RTEpochs:
         return epochs
 
     def get_evoked(self) -> "dict[str, mne.EvokedArray]":
-        """Return per-condition grand-average as :class:`mne.EvokedArray` objects.
+        """Return each condition's average as an :class:`mne.EvokedArray`.
 
         Useful for immediate offline analysis, plotting with
         :func:`mne.viz.plot_evoked`, or source localisation via
@@ -738,11 +747,10 @@ class RTEpochs:
         return result
 
     def save(self, path: str, overwrite: bool = False) -> None:
-        """Save accumulated epochs to a ``-epo.fif`` file mid-run.
+        """Save the accepted epochs to a ``-epo.fif`` file, during or after a run.
 
-        The file can be reloaded offline with
-        ``mne.read_epochs(path)`` and the full MNE analysis pipeline
-        applied.
+        What :meth:`get_epochs` returns: the epochs marked bad are dropped,
+        and the drop log says so. Read it back with :func:`mne.read_epochs`.
 
         Parameters
         ----------

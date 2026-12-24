@@ -10,13 +10,15 @@ reports, in ms:
 - output → received: the outlet-to-inlet transport;
 - sample → received: the whole loop, as a stimulator listening on LSL sees it.
 
-It also times each feature method on its own, on a replayed 64-channel
-recording, as the session's per-window compute time.
+It also times each feature method and each artifact correction on its own, on
+a replayed 64-channel recording, as the session's per-window compute time, and
+each live viewer's frame, from new data to painted, on this screen.
 
 Run from the repository::
 
     python benchmarks/latency.py
     python benchmarks/latency.py --channels 32 64 128 --chunk-size 1 10 --duration 60
+    python benchmarks/latency.py --viewers 32 64 128 --channels --methods --corrections
     python benchmarks/latency.py --json results.json --plot figures/
     python benchmarks/latency.py --from-json results.json --plot figures/
 
@@ -150,6 +152,15 @@ SOURCE_METHODS = [
     ("source_graph", "source_graph", {}),
 ]
 
+#: Artifact corrections, as (label, artifact_correction, fit after the baseline).
+CORRECTIONS = [
+    ("ASR", "asr", lambda nf: nf.fit_asr()),
+    ("LMS", "lms", lambda nf: None),
+    ("ORICA", "orica", lambda nf: nf.get_blink_template()),
+    ("GEDAI", "gedai", lambda nf: (nf.get_blink_template(), nf.fit_gedai())),
+    ("GEDAI multiband", "gedai", lambda nf: nf.fit_gedai(multiband="causal")),
+]
+
 #: Each method's family, for the figure's colours.
 FAMILIES = {
     "band power": (
@@ -161,6 +172,7 @@ FAMILIES = {
         "sensor_connectivity connectivity_ratio cfc_sensor sensor_graph"
     ).split(),
     "source space": [label for label, _, _ in SOURCE_METHODS],
+    "artifact correction": [label for label, _, _ in CORRECTIONS],
 }
 
 
@@ -213,6 +225,112 @@ def time_methods(methods, duration, winsize, tmp, *, raw, montage=None):
             f"n={times[label].size}, setup {setup[label]:.1f} s"
         )
     return times, setup
+
+
+def time_corrections(corrections, duration, winsize, tmp, *, raw):
+    """Each artifact correction's time per window, in a sensor_power session."""
+    times = {}
+    for label, correction, fit in corrections:
+        nf = RTStream(
+            subject_id="bench",
+            session="01",
+            subjects_dir=tmp / "out",
+            montage=None,
+            data_type="eeg",
+            artifact_correction=correction,
+        )
+        nf.connect_to_array(raw.get_data(), raw.info, n_repeat=np.inf)
+        try:
+            nf.record_baseline(baseline_duration=10.0)
+            fit(nf)
+            nf.record_main(
+                duration=duration,
+                modality="sensor_power",
+                winsize=winsize,
+                viewers=[],
+                save=(),
+                estimate_delays=True,
+            )
+            vals = np.asarray(nf.artifact_delays)
+            if not vals.size:
+                raise RuntimeError("no window was corrected")
+            times[label] = vals
+        except Exception as err:
+            print(f"  {label:<24} skipped: {type(err).__name__}: {err}")
+            continue
+        finally:
+            nf._disconnect()
+        print(f"  {label:<24} {1e3 * np.median(vals):>7.2f} ms median, n={vals.size}")
+    return times
+
+
+#: Viewers timed by --viewers, and how often a session refreshes each (Hz).
+VIEWERS = {"RawPlot": 30, "NFPlot": 30, "PSDPlot": 2, "TopomapPlot": 2, "SpectrogramPlot": 2}
+
+
+def time_viewers(channels, frames=60):
+    """Each viewer's frame on this screen: new data in, then painted.
+
+    A frame is ``push`` (RawPlot: its 30 Hz flush) and the event loop's paint,
+    as a session's timers run them. Simulated EEG on a BioSemi montage.
+    """
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt.viz import NFPlot, PSDPlot, RawPlot, SpectrogramPlot, TopomapPlot
+
+    app = QApplication.instance() or QApplication([])
+    sfreq, rng, rows = 512.0, np.random.default_rng(0), []
+    for n_ch in channels:
+        info = mne.create_info(
+            mne.channels.make_standard_montage(f"biosemi{n_ch}").ch_names, sfreq, "eeg"
+        )
+        info.set_montage(f"biosemi{n_ch}")
+        window = lambda: 20e-6 * rng.standard_normal((n_ch, int(sfreq)))  # noqa: E731
+        makers = {
+            "RawPlot": lambda: RawPlot(info.ch_names, sfreq=sfreq, info=info),
+            "NFPlot": lambda: NFPlot(["sensor_power"], {"sensor_power": 1.0}, 30.0),
+            "PSDPlot": lambda: PSDPlot(info),
+            "TopomapPlot": lambda: TopomapPlot(info, sfreq),
+            "SpectrogramPlot": lambda: SpectrogramPlot(info, step=0.5),
+        }
+        for name, make in makers.items():
+            w = make()
+            w.show()
+            for _ in range(10):
+                app.processEvents()
+            if name == "RawPlot":
+                w.push(window()[:, : int(sfreq) // 2])  # fill a little before timing
+                chunk = 20e-6 * rng.standard_normal((n_ch, int(sfreq / 30)))
+                step = lambda: (w.push(chunk), w._flush_data_queue())  # noqa: E731
+            elif name == "NFPlot":
+                step = lambda: w.push([float(rng.standard_normal())])  # noqa: E731
+            else:
+                data = window()
+                step = lambda: w.push(data)  # noqa: E731
+            ms = []
+            for k in range(frames + 5):
+                t0 = time.perf_counter()
+                step()
+                app.processEvents()
+                if k >= 5:  # the first frames lay the window out
+                    ms.append(1e3 * (time.perf_counter() - t0))
+            w.close()
+            app.processEvents()
+            ms = np.asarray(ms)
+            rows.append(
+                dict(
+                    viewer=name,
+                    channels=n_ch,
+                    median=float(np.median(ms)),
+                    p95=float(np.percentile(ms, 95)),
+                    values_ms=[round(float(v), 3) for v in ms],
+                )
+            )
+            print(
+                f"  {name:<16} {n_ch:>4} ch  {rows[-1]['median']:>6.1f} ms median, "
+                f"{rows[-1]['p95']:>6.1f} p95 (refreshed at {VIEWERS[name]} Hz in a session)"
+            )
+    return rows
 
 
 #: The figures' inks and series, light and dark (each validated for its surface).
@@ -418,6 +536,21 @@ def main():
         action="store_true",
         help="Also time the source-space methods on fsaverage (fetched on first use, ~700 MB).",
     )
+    p.add_argument(
+        "--corrections",
+        nargs="*",
+        default=[label for label, _, _ in CORRECTIONS],
+        help="Artifact corrections to time (none: skip). GEDAI needs the gedai extra, "
+        "ORICA's blink template onnxruntime or torch.",
+    )
+    p.add_argument(
+        "--viewers",
+        type=int,
+        nargs="*",
+        default=[],
+        help="Also time each viewer's frame, in windows on this screen, at these channel "
+        "counts (32, 64 or 128: BioSemi montages).",
+    )
     p.add_argument("--method-duration", type=float, default=30.0)
     p.add_argument("--json", type=Path, help="Also write the results to this file.")
     p.add_argument("--from-json", type=Path, help="Plot results saved with --json; run nothing.")
@@ -433,8 +566,12 @@ def main():
     print(f"{platform.platform()}, {platform.processor() or platform.machine()}")
     print(f"{args.modality}, {args.sfreq:g} Hz, {args.winsize:g} s windows\n")
     print(f"{'channels':>8} {'chunk':>5}  {'step':<20} {'median':>7} {'p95':>7} {'max':>7}")
-    loop = []
+    loop, viewers = [], []
     methods = {}
+    if args.viewers:
+        print("Each viewer's frame, from new data to painted:")
+        viewers = time_viewers(args.viewers)
+        print()
     with tempfile.TemporaryDirectory() as tmp:
         for n_ch in args.channels:
             for chunk in args.chunk_size:
@@ -474,6 +611,19 @@ def main():
             )
             methods.update(times)
             setup_s.update(setup)
+        if args.corrections:
+            from mne_rt.tools import simulate_nf_session
+
+            print(f"\nArtifact correction per window, each alone, {args.winsize:g} s windows:")
+            # Causal multiband GEDAI shows nothing for its filters' delay (17 s).
+            raw, _ = simulate_nf_session(duration=args.method_duration + 40.0)
+            info = raw.info
+            wanted = [c for c in CORRECTIONS if c[0] in args.corrections]
+            times = time_corrections(
+                wanted, args.method_duration + 20.0, args.winsize, Path(tmp), raw=raw
+            )
+            methods.update(times)
+            setup_s.update(dict.fromkeys(times, 0.0))
         if args.source:
             from mne_rt.tools import simulate_raw
 
@@ -504,6 +654,7 @@ def main():
     results = {
         "machine": f"{platform.platform()}, {platform.processor() or platform.machine()}",
         "loop": loop,
+        "viewers": viewers,
         "methods": {
             m: {"values_ms": [round(1e3 * float(v), 4) for v in t], "setup_s": round(setup_s[m], 2)}
             for m, t in methods.items()

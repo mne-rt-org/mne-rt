@@ -13,6 +13,40 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.record_main` takes one protocol per condition (``protocol={"scp": {"negativity": ...,
+  "positivity": ...}}``), and ``scp`` with ``baseline="trial"`` gives each window's shift from the trial's start, for
+  SCP training; see the :ref:`SCP training example <sphx_glr_auto_examples_neurofeedback_ex_scp_training.py>`.
+- :class:`~mne_rt.viz.RunComparison` shows each run's block averages and its regulation effect (task minus rest, as
+  Cohen's d) over the runs with its slope, marks transfer runs, and can show each run as its change from its baseline.
+- :class:`~mne_rt.viz.RunComparison` can overlay the runs on one plot, align them on their first block of a condition,
+  open every run of a subject (:meth:`~mne_rt.viz.RunComparison.from_subject`), and save its figure and table.
+- :meth:`~mne_rt.RTStream.create_report` adds the subject's neurofeedback runs so far, each run's reward rate and
+  regulation effect with their slope over the runs, when there are earlier runs (``include_runs=False`` leaves it out).
+- A session saves each feature's mean and SD on the baseline, the reference
+  :class:`~mne_rt.viz.RunComparison` compares runs on different days with.
+- :class:`~mne_rt.SessionMonitor` (``outputs=[SessionMonitor(8765)]``, ``mne-rt run --monitor 8765``) serves a
+  session's state read-only over HTTP, and a page that shows it in a browser, for an operator outside the
+  shielded room; it needs no new dependency.
+- :class:`~mne_rt.viz.RunComparison` (``mne-rt replay run-01_beh.json run-02_beh.json ...``) stacks several saved runs
+  on one time axis, with each run's reward rate overall and in each condition.
+- :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF
+  (:meth:`~mne_rt.viz.SessionReplay.export`, *Export clip*, ``mne-rt replay --export``).
+- :class:`~mne_rt.viz.TopomapPlot` builds each map's interpolation once and redraws only the maps: 23 ms a frame
+  instead of 45.
+- The viewers draw their grid behind the data instead of in their axes, which no longer repaint with each frame:
+  :class:`~mne_rt.viz.NFPlot` takes 12 ms a frame instead of 28 on a HiDPI screen, RawPlot 8 instead of 12.
+- The :ref:`latency` page times each artifact correction and each viewer's frame (``benchmarks/latency.py --viewers``).
+- :class:`~mne_rt.viz.SessionReplay` shows the values sent to the participant's display, as bars against their
+  thresholds, and takes debrief notes (:meth:`~mne_rt.viz.SessionReplay.add_note`), saved in the session's file.
+- :class:`~mne_rt.viz.RawPlot` draws all 306 MEG channels at 1 to 4 kHz in about a frame (30 ms), and a page of 20 in
+  4 ms; it and :class:`~mne_rt.viz.PSDPlot` report their frame time (``frame_ms``) and say in the log when they cannot keep up.
+- :class:`~mne_rt.viz.SessionReplay` (``mne-rt replay``) scrubs or plays through a saved session: its
+  raw signal, features with the threshold each window was judged against, rewards, markers,
+  operator events and signal quality, in step; *Analyse window* shows the window under the
+  cursor's spectrum against the baseline's, and its topomap.
+- The session JSON records the stream's band-pass and notch, and whether the baseline was
+  recorded through them (``bandpass_hz``, ``notch_hz``, ``baseline_filtered``).
+- The session JSON marks each window over the artifact limit (``windows["artifact"]``).
 - :class:`~mne_rt.viz.NFPlot` shows the session's history under the traces: the reward rate over the last
   30 s and since the start, the threshold, and this run's reward rate beside earlier runs'
   (:attr:`RTStream.run_history <mne_rt.RTStream.run_history>`).
@@ -38,7 +72,8 @@ Enhancements
   cross-validates and attaches a decoder; :func:`mne_rt.viz.check_decoder` shows the
   result with buttons to start feedback or calibrate again.
 - **Bad channels and windows in a session.** :meth:`~mne_rt.RTStream.find_bad_channels`
-  leaves channels found bad on the baseline out of the session, and ``record_main``'s
+  leaves channels found bad on the baseline out of the session (it warns without a
+  band-pass, where drift and line noise can make a channel look bad), and ``record_main``'s
   ``track`` takes ``"bad_windows"`` (windows outside a Riemannian potato get no
   feedback and are saved as ``n/a``) and ``"bad_channels"`` (channels going bad are
   reported). Missing values are now written as ``null`` in the JSON and ``n/a`` in
@@ -70,19 +105,41 @@ Enhancements
   one theme and one stylesheet.
 - The viewers reopen where they were last closed, at the same size;
   :func:`mne_rt.viz.forget_window_positions` forgets those places.
+- Each window is saved with the threshold it was judged against
+  (``threshold_<modality>``), from the protocols' new ``judged_threshold``; NFPlot's
+  history strip and the report draw it as it moved.
 
 Bug fixes
 ^^^^^^^^^
 
+- A rewarded window whose reward magnitude was 0 (a protocol's first window, say) was read as not rewarded in the saved files, the session replay, the run comparison, the report and the operator panel.
+  Sessions now save whether each window was rewarded, as ``rewarded_<modality>`` and ``nf.rewarded_data``.
+- ``connect_to_lsl(mock_lsl=True)`` and :meth:`~mne_rt.RTStream.connect_mock_markers` no longer time out at random:
+  they look the player's streams up by name alone, and give up an opening that hangs for a new one.
+- :meth:`~mne_rt.RTStream.record_baseline` called right after connecting no longer saves seconds of zeros from the
+  stream's empty buffer, which lowered everything fitted on the baseline. It and
+  :meth:`~mne_rt.RTStream.record_calibration` keep each sample that arrives after the call once, and say what they missed.
+- :class:`~mne_rt.viz.TopomapPlot`'s maps no longer depend on the data's units: at EEG band powers MNE's interpolation
+  stopped early and drew them a few percent off.
+- The operator panel's End button no longer reads "Click again to end" once the session has ended.
+- NFPlot's history strip showed an adaptive protocol's threshold after it moved, not
+  the one the window was judged against.
+- A session on :meth:`~mne_rt.RTStream.connect_to_array` filters causally, as a live
+  stream does, so its features have a live session's delay.
+- The topomap, PSD and raw viewers get the session's last windows: a short session
+  could end before they were drawn.
+- ``cfc_sensor`` no longer prints pactools' progress bar to the terminal on every window.
+- Latencies measured on the mock player (``mock_lsl=True``) are no longer up to a chunk too short: it
+  stamps each chunk ahead of time.
+- Causal multiband GEDAI no longer stops the session when a window takes longer than the window
+  itself: it gets every sample since the last it cleaned.
+- An error drawing the topomap no longer ends the session: it is logged once, as for the other viewers.
 - The baseline that ASR, GEDAI, ORICA and the bad-channel and bad-window detectors are
   fitted on is filtered exactly as the session's windows are: notch included, without a
   start-up transient, and not twice when recorded after a session. ``notch_freq`` accepts
   any sequence, such as a tuple or an array.
 - :meth:`~mne_rt.RTStream.fit_gedai` warns when multiband GEDAI is used with a session
   filter narrower than 4-30 Hz, where its calibration was not checked.
-- :meth:`~mne_rt.RTStream.find_bad_channels` warns when it runs without a band-pass
-  (``bandpass_freq=None``), so slow drifts and line noise in the scored windows do not
-  quietly make a channel look bad.
 - :func:`~mne_rt.tools.simulate_nf_session` with 128 or 256 channels puts alpha at the
   back and blinks at the front, choosing those channels by position, and no longer
   changes MNE's log level.
@@ -171,6 +228,11 @@ Bug fixes
   peak-to-peak amplitude, as documented, so rates can be higher than in 1.3 at the
   same threshold. EOG, ECG, stim and other non-brain channels are no longer counted,
   and MEG uses MNE's usual limits rather than the µV threshold.
+- The raw file saved with ``save=("raw",)`` held each sample twice, the session's
+  overlapping windows end to end; it is now the recording once, with any stretch the
+  session did not read marked ``BAD_ACQ_SKIP``.
+- With ``track={"snr": ...}``, one flat channel made every window's SNR n/a; flat
+  channels are left out of it.
 
 API changes
 ^^^^^^^^^^^
@@ -214,6 +276,17 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- :class:`~mne_rt.RTStream`'s reference lists what a session fills (``nf_data``, ``rewarded_data``, ``window_onsets``, the latencies, ...), with an example; :meth:`~mne_rt.RTStream.save` documents its saved columns and ``disconnect``.
+- Two examples on source space: why source power separates left and right occipital alpha that every electrode mixes, and how many epochs an evoked response needs before its source estimate stands out from the noise.
+- The references of the live viewers (:class:`~mne_rt.viz.NFPlot`, :class:`~mne_rt.viz.RawPlot`, :class:`~mne_rt.viz.BrainPlot`, ...) each have an example and describe every parameter, and no longer list Qt's event handlers (``closeEvent``, ...) as methods.
+- Two study-design examples: a sham-controlled study over two sessions with transfer runs, saved in BIDS and analysed offline, and a crossover comparing a fixed and an adaptive threshold.
+- The references of :class:`~mne_rt.viz.SessionReplay`, :class:`~mne_rt.viz.RunComparison` and the ERP viewers (:class:`~mne_rt.viz.ButterflyPlot`, :class:`~mne_rt.viz.TFRPlot`, ...) describe every parameter, with examples, and no longer say the ERP viewers draw ``baseline``.
+- The references of :class:`~mne_rt.RTEpochs`, :class:`~mne_rt.ArrayStream` and :class:`~mne_rt.MarkerArrayStream` describe every parameter of their methods and what they return, with examples.
+- The references of :class:`~mne_rt.tools.ORICA`, the GEDAI denoisers, the combiners, :func:`~mne_rt.tools.save_as_bids`, :func:`~mne_rt.tools.simulate_nf_session` and :func:`~mne_rt.set_log_level` describe every parameter, with examples, completing the API reference's review.
+- The :ref:`visualization` page is a gallery of the viewers in five groups, each card saying what the viewer shows and when to use it, and each viewer has a page of its own.
+- The references of :class:`~mne_rt.SourceModel`, :class:`~mne_rt.ROI`, :func:`~mne_rt.resolve_rois` and :func:`~mne_rt.list_rois` describe every parameter and what each method returns, with examples.
+- The front page's cards are what MNE-RT is used for, and a diagram of a session, from the baseline to the replay, replaces the install and quick-start blocks; a button in the top bar switches between light and dark.
+- Each page of the API reference ends with the tutorials and examples that use the object, and the names in their code link to the reference.
 - New tutorial :ref:`tut-measure-latency`: a session's loop latency and each modality's time per
   window, measured and plotted.
 - The :ref:`latency` page shows the distribution of the loop's latency for each chunk size and

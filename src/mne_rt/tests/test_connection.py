@@ -9,6 +9,7 @@ import time
 import numpy as np
 import pytest
 
+from mne_rt._logging import logger
 from mne_rt.tests._helpers import _make_array_data, _make_rt_stream
 
 pytestmark = pytest.mark.usefixtures("fast_clock")
@@ -24,7 +25,7 @@ def test_connect_to_lsl_and_record_baseline(tmp_path, short_mock_fif):
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
         assert nf.raw_baseline is not None
         assert nf.raw_baseline.info["sfreq"] == pytest.approx(256.0)
-        assert nf.raw_baseline.n_times >= int(1.0 * 256.0)
+        assert nf.raw_baseline.n_times == 256
     finally:
         nf.save()  # disconnects the stream / mock player
 
@@ -78,7 +79,7 @@ def test_connect_to_array_and_record_baseline(tmp_path, array_info):
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
         assert nf.raw_baseline is not None
         assert nf.raw_baseline.info["sfreq"] == pytest.approx(256.0)
-        assert nf.raw_baseline.n_times >= int(1.0 * 256.0)
+        assert nf.raw_baseline.n_times == 256
     finally:
         nf.save()  # disconnects the stream
 
@@ -196,21 +197,17 @@ class TestArrayStream:
             stream.disconnect()
         assert not stream.connected
 
-    def test_pick_reduces_channels_before_connect(self):
+    @pytest.mark.parametrize("picks", [["EEG000", "EEG002"], ["EEG002", "EEG000"]])
+    def test_pick_keeps_the_channels_in_the_order_asked(self, picks):
         stream = _make_array_stream(n_channels=4)
-        stream.pick(["EEG000", "EEG002"])
-        assert stream._info["ch_names"] == ["EEG000", "EEG002"]
+        stream.pick(picks)
+        assert stream._info["ch_names"] == picks
         stream.connect()
         try:
             data, _ = stream.get_data(0.1)
             assert data.shape[0] == 2
         finally:
             stream.disconnect()
-
-    def test_pick_preserves_requested_order(self):
-        stream = _make_array_stream(n_channels=4)
-        stream.pick(["EEG002", "EEG000"])
-        assert stream._info["ch_names"] == ["EEG002", "EEG000"]
 
     def test_pick_after_connect_raises(self):
         stream = _make_array_stream()
@@ -312,3 +309,166 @@ def test_a_mock_session_refuses_a_stream_identifier(tmp_path, kwarg):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     with pytest.raises(ValueError, match="mock_lsl=True"):
         nf.connect_to_lsl(mock_lsl=True, **kwarg)
+
+
+def _ramp_fif(tmp_path, seconds=30.0):
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    ramp = np.arange(int(seconds * 256.0), dtype=float) + 1  # no sample is 0
+    fname = tmp_path / "ramp-raw.fif"
+    mne.io.RawArray(np.tile(ramp * 1e-9, (4, 1)), info, verbose=False).save(fname)
+    return fname, info, ramp
+
+
+@pytest.mark.parametrize("kind", ["array", "lsl"])
+def test_a_baseline_right_after_connecting_holds_each_sample_once(tmp_path, kind):
+    """It used to read the stream before its buffer had filled: seconds of zeros."""
+    fname, info, ramp = _ramp_fif(tmp_path)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    try:
+        if kind == "array":
+            nf.connect_to_array(np.tile(ramp * 1e-9, (4, 1)), info, n_repeat=np.inf)
+        else:
+            nf.connect_to_lsl(mock_lsl=True, fname=str(fname), timeout=15.0)
+        nf.record_baseline(baseline_duration=3.0, winsize=1.0)
+        samples = np.round(nf.raw_baseline.get_data()[0] * 1e9)
+    finally:
+        nf.save()
+    assert samples.size == 3 * 256
+    assert np.all(samples > 0)  # not one sample of the empty buffer
+    # A busy runner may wake too late and skip samples (with a warning), never
+    # repeat one.
+    assert np.all(np.diff(samples) >= 1)
+
+
+def _counted_reads(n_ch, arrivals, clock_back_at=None):
+    """A fake ``_read_new``: a ramp stream that receives ``arrivals[k]`` samples
+    before read ``k`` (0 once they run out), with timestamps that jump back an
+    hour at sample ``clock_back_at``."""
+    state = {"k": 0, "end": 0}
+
+    def read(winsize):
+        k = state["k"]
+        state["k"] += 1
+        n_new = arrivals[k] if k < len(arrivals) else 0
+        state["end"] += n_new
+        idx = np.arange(state["end"] - 256, state["end"]) + 1.0
+        ts = idx / 256.0
+        if clock_back_at is not None:
+            ts = np.where(idx > clock_back_at, ts - 3600.0, ts)
+        data = np.where(idx > 0, idx, 0.0) * 1e-9
+        return np.tile(data, (n_ch, 1)), np.where(idx > 0, ts, 0.0), n_new
+
+    return read
+
+
+@pytest.mark.parametrize(
+    "arrivals, clock_back_at, n_expected, warned",
+    [
+        ([300] + [128] * 20, None, 768, None),  # before the call: not the baseline's
+        ([0] + [128] * 3 + [640] + [128] * 20, None, 768, "1.50 s of the stream were not read"),
+        ([0] + [128] * 2, None, 256, "sent 1.0 s of the 3.0 s baseline"),
+        ([0] + [128] * 20, 400, 768, None),  # the stream's clock went back
+    ],
+    ids=["from-the-call", "read-too-late", "stream-stops", "clock-back"],
+)
+def test_a_baseline_keeps_each_new_sample_once(
+    tmp_path, array_info, monkeypatch, caplog, arrivals, clock_back_at, n_expected, warned
+):
+    from mne_rt import rt_stream
+
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
+    n_ch = len(array_info["ch_names"])
+    monkeypatch.setattr(nf, "_read_new", _counted_reads(n_ch, arrivals, clock_back_at))
+    monkeypatch.setattr(rt_stream, "_BASELINE_GRACE", 0.5)
+    logger.addHandler(caplog.handler)  # the package logger does not propagate
+    try:
+        with caplog.at_level("WARNING", logger="mne_rt"):
+            nf.record_baseline(baseline_duration=3.0, winsize=1.0)
+    finally:
+        logger.removeHandler(caplog.handler)
+        nf.save()
+    samples = np.round(nf.raw_baseline.get_data()[0] * 1e9)
+    assert samples.size == n_expected
+    assert samples[0] == arrivals[0] + 1  # the first sample after the call
+    assert np.all(np.diff(samples) >= 1)  # none twice
+    if warned is None:
+        assert np.all(np.diff(samples) == 1) and "were not read" not in caplog.text
+    else:
+        assert warned in caplog.text
+
+
+def test_a_baseline_from_a_stream_that_sends_nothing_is_refused(tmp_path, array_info, monkeypatch):
+    from mne_rt import rt_stream
+
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
+    monkeypatch.setattr(nf, "_read_new", _counted_reads(len(array_info["ch_names"]), []))
+    monkeypatch.setattr(rt_stream, "_BASELINE_GRACE", 0.5)
+    try:
+        with pytest.raises(RuntimeError, match="sent no samples"):
+            nf.record_baseline(baseline_duration=0.5, winsize=1.0)
+    finally:
+        nf.save()
+
+
+@pytest.mark.parametrize(
+    "error, n_hung, opens",
+    [
+        (TimeoutError, 2, True),
+        (TimeoutError, 99, False),
+        # Not found yet, which mne-lsl raises as a RuntimeError: waited for too.
+        (RuntimeError("... 0 were found: []."), 2, True),
+    ],
+)
+def test_a_hung_open_of_the_mocks_own_stream_is_given_up_for_a_new_one(
+    monkeypatch, error, n_hung, opens
+):
+    from mne_rt import rt_stream
+
+    monkeypatch.setattr(rt_stream, "_OPEN_ATTEMPT", 0.2)
+    made = []
+
+    destroyed = []
+
+    class _Inlet:
+        def _del(self):
+            destroyed.append(self)
+
+    class _Stream:
+        name = "mock"
+
+        def __init__(self):
+            made.append(self)
+            self._inlet = _Inlet()
+
+        def connect(self, timeout, **kwargs):
+            if len(made) <= n_hung:
+                time.sleep(timeout)
+                raise error
+
+    if opens:
+        assert rt_stream._connect_own_stream(_Stream, 5.0) is made[-1]
+        assert len(made) == 3
+        # Each hung one destroyed before the next was made.
+        assert destroyed == [m._inlet for m in made[:2]]
+    else:  # never opens: given up with too little time left for an attempt, not before
+        t0 = time.monotonic()
+        with pytest.raises(TimeoutError):
+            rt_stream._connect_own_stream(_Stream, 2.0)
+        assert time.monotonic() - t0 >= 1.5 and len(made) <= 8
+
+
+def test_an_error_other_than_not_found_is_not_retried():
+    from mne_rt import rt_stream
+
+    class _Stream:
+        name = "mock"
+
+        def connect(self, timeout, **kwargs):
+            raise RuntimeError("The Stream class is designed for numerical types.")
+
+    with pytest.raises(RuntimeError, match="numerical"):
+        rt_stream._connect_own_stream(_Stream, 5.0)

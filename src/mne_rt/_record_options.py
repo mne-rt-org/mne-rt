@@ -263,15 +263,20 @@ def resolve(
     for old in ("osc_sender", "lsl_sender"):
         if deprecated.get(old) is not None:
             senders.append(deprecated[old])
-    osc, lsl = [], []
+    from mne_rt.monitor import SessionMonitor
+
+    osc, lsl, monitors = [], [], []
     for s in {id(s): s for s in senders}.values():  # once each
-        if hasattr(s, "send_all"):
+        if isinstance(s, SessionMonitor):
+            monitors.append(s)
+        elif hasattr(s, "send_all"):
             osc.append(s)
         elif hasattr(s, "push"):
             lsl.append(s)
         else:
             raise TypeError(
-                f"outputs takes OSCSender and LSLSender objects; {type(s).__name__} is neither."
+                "outputs takes OSCSender, LSLSender and SessionMonitor objects; "
+                f"{type(s).__name__} is none of them."
             )
 
     # Files
@@ -290,5 +295,6 @@ def resolve(
         track=tracked,
         osc=osc,
         lsl=lsl,
+        monitors=monitors,
         save=files,
     )

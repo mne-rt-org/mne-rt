@@ -178,3 +178,7 @@ Examples in `examples/` are executed by sphinx-gallery, so they must run
 end-to-end without hardware. They run in parallel worker processes, without
 `conf.py`'s mocks, which is why a Qt binding is needed. A pull request's docs
 build skips them and fails on any warning.
+
+Once the examples have run, a second build skips those that did not change,
+and with them which API objects they use: the API pages it rebuilds then lose
+their "Examples using ..." sections. Run `make clean` first when checking them.

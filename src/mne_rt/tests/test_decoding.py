@@ -35,113 +35,74 @@ def _make_window(n_channels=N_CHANNELS, n_times=N_TIMES, seed=1):
     return rng.standard_normal((n_channels, n_times))
 
 
-# Construction
+def test_default_is_csp_logistic_regression(info):
+    from sklearn.linear_model import LogisticRegression
+
+    d = RTDecode(info=info)
+    assert d.spatial_filter == "csp"
+    assert isinstance(d.estimator, LogisticRegression)
+    assert not d.fitted
+    assert "not fitted" in repr(d)
 
 
-class TestRTDecodeConstruction:
-    def test_default_is_csp_logistic_regression(self, info):
-        from sklearn.linear_model import LogisticRegression
-
-        d = RTDecode(info=info)
-        assert d.spatial_filter == "csp"
-        assert isinstance(d.estimator, LogisticRegression)
-        assert not d.fitted
-
-    def test_invalid_spatial_filter_raises(self, info):
-        with pytest.raises(ValueError, match="spatial_filter"):
-            RTDecode(info=info, spatial_filter="bogus")
-
-    def test_scaler_without_info_raises(self):
-        with pytest.raises(ValueError, match="info"):
-            RTDecode(spatial_filter="scaler")
-
-    def test_repr_reflects_fitted_state(self, info):
-        X, y = _make_calibration_data()
-        d = RTDecode(info=info, n_components=2)
-        assert "not fitted" in repr(d)
-        d.fit(X, y, verbose=False)
-        assert "not fitted" not in repr(d)
-        assert "fitted" in repr(d)
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [({"spatial_filter": "bogus"}, "spatial_filter"), ({"spatial_filter": "scaler"}, "info")],
+)
+def test_invalid_arguments_raise(info, kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        RTDecode(**({"info": info} if match != "info" else {}), **kwargs)
 
 
-# fit() validation
+def test_fit_returns_self_with_its_classes_and_channels(info):
+    X, y = _make_calibration_data()
+    d = RTDecode(info=info, n_components=2)
+    assert d.n_channels_ is None
+    assert d.fit(X, y, verbose=False) is d
+    np.testing.assert_array_equal(d.classes_, [0, 1])
+    assert d.n_channels_ == N_CHANNELS
+    assert "not fitted" not in repr(d) and "fitted" in repr(d)
 
 
-class TestRTDecodeFit:
-    def test_fit_returns_self_with_its_classes_and_channels(self, info):
-        X, y = _make_calibration_data()
-        d = RTDecode(info=info, n_components=2)
-        assert d.n_channels_ is None
-        assert d.fit(X, y, verbose=False) is d
-        np.testing.assert_array_equal(d.classes_, [0, 1])
-        assert d.n_channels_ == N_CHANNELS
-
-    def test_fit_rejects_non_3d_input(self, info):
-        d = RTDecode(info=info, n_components=2)
-        with pytest.raises(ValueError, match="3D"):
-            d.fit(np.zeros((N_EPOCHS, N_CHANNELS)), np.zeros(N_EPOCHS))
-
-    def test_fit_rejects_mismatched_labels(self, info):
-        X, _ = _make_calibration_data()
-        d = RTDecode(info=info, n_components=2)
-        with pytest.raises(ValueError, match="epochs"):
-            d.fit(X, np.zeros(5))
+@pytest.mark.parametrize(
+    "X, y, match",
+    [
+        (np.zeros((N_EPOCHS, N_CHANNELS)), np.zeros(N_EPOCHS), "3D"),
+        (np.zeros((N_EPOCHS, N_CHANNELS, N_TIMES)), np.zeros(5), "epochs"),
+    ],
+)
+def test_fit_refuses_misshapen_data(info, X, y, match):
+    with pytest.raises(ValueError, match=match):
+        RTDecode(info=info, n_components=2).fit(X, y)
 
 
-# predict() / predict_proba() — csp path
+@pytest.mark.parametrize("method", ["predict", "predict_proba"])
+def test_predicting_before_fit_raises(info, method):
+    d = RTDecode(info=info, n_components=2)
+    with pytest.raises(RuntimeError, match="fit"):
+        getattr(d, method)(_make_window())
 
 
-class TestRTDecodeCSP:
-    @pytest.mark.parametrize("method", ["predict", "predict_proba"])
-    def test_predicting_before_fit_raises(self, info, method):
-        d = RTDecode(info=info, n_components=2)
-        with pytest.raises(RuntimeError, match="fit"):
-            getattr(d, method)(_make_window())
-
-    def test_predict_returns_known_class(self, info):
-        X, y = _make_calibration_data()
-        d = RTDecode(info=info, n_components=2).fit(X, y, verbose=False)
-        label = d.predict(_make_window())
-        assert label in (0, 1)
-
-    def test_predict_proba_sums_to_one(self, info):
-        X, y = _make_calibration_data()
-        d = RTDecode(info=info, n_components=2).fit(X, y, verbose=False)
-        proba = d.predict_proba(_make_window())
-        assert proba.shape == (2,)
-        assert np.sum(proba) == pytest.approx(1.0, abs=1e-6)
-
-    def test_predict_rejects_non_2d_window(self, info):
-        X, y = _make_calibration_data()
-        d = RTDecode(info=info, n_components=2).fit(X, y, verbose=False)
-        with pytest.raises(ValueError, match="2D"):
-            d.predict(np.zeros((1, N_CHANNELS, N_TIMES)))
+@pytest.mark.parametrize(
+    "kwargs", [{"n_components": 2}, {"spatial_filter": "scaler"}], ids=["csp", "scaler"]
+)
+def test_a_window_gives_a_class_and_probabilities(info, kwargs):
+    X, y = _make_calibration_data()
+    d = RTDecode(info=info, **kwargs).fit(X, y, verbose=False)
+    assert d.predict(_make_window()) in (0, 1)
+    proba = d.predict_proba(_make_window())
+    assert proba.shape == (2,)
+    assert np.sum(proba) == pytest.approx(1.0, abs=1e-6)
+    with pytest.raises(ValueError, match="2D"):
+        d.predict(np.zeros((1, N_CHANNELS, N_TIMES)))
 
 
-# predict() / predict_proba() — scaler + vectorizer path
+def test_predict_proba_raises_without_support(info):
+    from sklearn.svm import LinearSVC
 
-
-class TestRTDecodeScaler:
-    def test_scaler_pipeline_fits_and_predicts(self, info):
-        X, y = _make_calibration_data()
-        d = RTDecode(info=info, spatial_filter="scaler").fit(X, y, verbose=False)
-        assert d.predict(_make_window()) in (0, 1)
-        proba = d.predict_proba(_make_window())
-        assert proba.shape == (2,)
-        assert np.sum(proba) == pytest.approx(1.0, abs=1e-6)
-
-
-# predict_proba() without a probabilistic estimator
-
-
-class TestRTDecodeNonProbabilisticEstimator:
-    def test_predict_proba_raises_without_support(self, info):
-        from sklearn.svm import LinearSVC
-
-        X, y = _make_calibration_data()
-        d = RTDecode(info=info, estimator=LinearSVC(), n_components=2)
-        d.fit(X, y, verbose=False)
-        with pytest.raises(AttributeError, match="predict_proba"):
-            d.predict_proba(_make_window())
-        # predict() still works since LinearSVC supports it natively.
-        assert d.predict(_make_window()) in (0, 1)
+    X, y = _make_calibration_data()
+    d = RTDecode(info=info, estimator=LinearSVC(), n_components=2)
+    d.fit(X, y, verbose=False)
+    with pytest.raises(AttributeError, match="predict_proba"):
+        d.predict_proba(_make_window())
+    assert d.predict(_make_window()) in (0, 1)

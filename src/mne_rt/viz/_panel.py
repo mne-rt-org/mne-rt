@@ -14,6 +14,10 @@ DIM = "#8888aa"  # counts and secondary values
 HINT = "#7a7a9a"
 VALUE = "#7ec8e3"  # the value a control sets
 ACCENT = "#4fc3f7"  # selected sensors
+# A channel's signal quality, and the session's state: running, paused.
+GOOD = "#81c784"
+FLAT = "#ffb74d"
+NOISY = "#e57373"
 
 QSS = """
 QMainWindow, QWidget {

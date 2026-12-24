@@ -225,7 +225,11 @@ class ConnectivityPlot(QMainWindow):
     rate : float, default 2.0
         Updates per second, one per analysis hop: sizes the kept history.
     verbose : bool | str | None, default None
-        Logging level.
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
+
+    See Also
+    --------
+    mne_rt.viz.NFPlot : Each modality's value over time.
 
     Notes
     -----
@@ -233,6 +237,30 @@ class ConnectivityPlot(QMainWindow):
     include ``"connectivity"`` and feeds it every window. It shows the
     configured pairs only: computing every pair would cost the real-time loop
     more than the feedback does.
+
+    Examples
+    --------
+    A session opens and feeds it with ``viewers=["connectivity"]``, showing
+    the pairs of each connectivity modality that runs:
+
+    >>> nf.record_main(
+    ...     duration=300, modality=["sensor_connectivity"],
+    ...     viewers=["nf", "connectivity"],
+    ... )
+
+    On its own, one window of one modality, as :meth:`push` takes it:
+
+    >>> from qtpy.QtWidgets import QApplication
+    >>> app = QApplication.instance() or QApplication([])
+    >>> info = mne.create_info(["Fz", "Cz", "Pz", "Oz"], 250.0, "eeg")
+    >>> info.set_montage("standard_1020")
+    >>> plot = ConnectivityPlot(ch_names=info.ch_names, info=info)
+    >>> plot.show()
+    >>> plot.push({"sensor_connectivity": {
+    ...     "value": 0.6, "edges": np.array([0.6]), "labels": [("Fz", "Oz")],
+    ...     "metric": "coh", "signed": False, "space": "sensor", "nodes": None,
+    ...     "time": 0.0,
+    ... }})
 
     .. versionadded:: 1.3.0
     """
@@ -384,7 +412,7 @@ class ConnectivityPlot(QMainWindow):
         glw = pg.GraphicsLayoutWidget()
         glw.setBackground(_BG)
         self._trend = glw.addPlot(row=0, col=0)
-        self._trend.showGrid(x=True, y=True, alpha=0.12)
+        self._trend_grid = _theme.show_grid(self._trend, alpha=0.12)
         self._trend.setMouseEnabled(x=False, y=False)
         self._trend.setMenuEnabled(False)
         self._trend.hideButtons()
@@ -442,6 +470,7 @@ class ConnectivityPlot(QMainWindow):
 
     def _rebuild_trend(self, series: _Series) -> None:
         self._trend.clear()
+        self._trend.addItem(self._trend_grid, ignoreBounds=True)  # clear() removes it
         self._legend.clear()
         _theme.axis_label(self._trend, "left", series.metric)
         self._curves = []
@@ -541,7 +570,7 @@ class ConnectivityPlot(QMainWindow):
         values : dict
             ``{modality name: snapshot}``, each snapshot a dict with ``value``
             (the modality's value), ``edges`` (one value per pair), ``labels``
-            (the pairs, as names), ``metric``, ``signed``, ``space``
+            (the pairs, as ``(name, name)`` tuples), ``metric``, ``signed``, ``space``
             (``"sensor"`` or ``"source"``), ``nodes`` (a source modality's
             ROIs), ``sides`` (their hemispheres, where the names do not say)
             and ``time`` (seconds, for the time axis).
@@ -615,10 +644,8 @@ class ConnectivityPlot(QMainWindow):
         signed = lo < 0
         cmap = colormaps["RdBu_r" if signed else "viridis"]
         norm = Normalize(lo, hi)
-        # The head or circle is drawn when what it shows changes; every window
-        # only recolours and resizes the edges.
-        # Each key is set once its drawing succeeded: one that failed is tried
-        # again at the next window.
+        # The head or circle is redrawn only when it changes; each window recolours
+        # the edges. A key is set once its drawing succeeded, so a failure is retried.
         key = (self._current, tuple(series.visible), self._show_names)
         if series.space == "source":
             if key != self._circle_for:

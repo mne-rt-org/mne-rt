@@ -105,9 +105,8 @@ def sensor_positions(
                 tmp = mne.create_info(ch_names, sfreq=1.0, ch_types="eeg", verbose=False)
                 mont = make_standard_montage(montage)
                 tmp.set_montage(mont, on_missing="ignore", verbose=False)
-                # Through the info branch, which sets aside channels the montage
-                # does not place; find_layout refuses them, and a direct call
-                # here fell back to the circle as soon as there was one.
+                # Through the info branch, which sets aside channels the montage does not
+                # place: find_layout refuses them.
                 return sensor_positions(ch_names, tmp, montage=None)
             except Exception as exc:
                 logger.debug("Sensor layout from montage %r failed: %s", montage, exc)

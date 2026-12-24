@@ -111,6 +111,7 @@ class ThresholdProtocol:
         self._history: collections.deque[bool] = collections.deque(maxlen=history_len)
         self._values_history: collections.deque[float] = collections.deque(maxlen=history_len)
         self._smoothed: Optional[float] = None
+        self._judged: Optional[float] = None
         self._n_evaluated: int = 0
 
     def evaluate(self, value: float) -> tuple[bool, float]:
@@ -150,6 +151,7 @@ class ThresholdProtocol:
 
         smoothed = self._smoothed
 
+        self._judged = float(self._threshold)  # before the adaptive step moves it
         if self.direction == "up":
             crossed = smoothed > self._threshold
         else:
@@ -159,9 +161,8 @@ class ThresholdProtocol:
         self._values_history.append(smoothed)
         self._n_evaluated += 1
 
-        # No floor, in either branch. A substituted 1.0 would be 1.0 in the
-        # feature's own units -- twelve orders of magnitude off for band power --
-        # and it feeds the adaptive step directly below.
+        # No floor: a substitute 1.0, in the feature's units (twelve orders off
+        # for band power), would drive the adaptive step below.
         _vals = list(self._values_history)
         running_std = (
             usable_std(float(np.std(_vals, ddof=1)), float(np.mean(_vals)))
@@ -176,9 +177,8 @@ class ThresholdProtocol:
             else:
                 self._threshold -= step * (self.hit_rate - self.target_hit_rate)
 
-        # `running_std` was already vetted against the data's own mean above.
-        # Re-testing it against the threshold would zero the magnitude whenever
-        # the threshold is set on a different scale from the feature.
+        # The std is vetted against the data's mean, not the threshold, whose
+        # scale can differ.
         if crossed and running_std > 0.0:
             magnitude = abs(smoothed - self._threshold) / running_std
         else:
@@ -196,6 +196,7 @@ class ThresholdProtocol:
         self._history.clear()
         self._values_history.clear()
         self._smoothed = None
+        self._judged = None
         self._n_evaluated = 0
 
     @property
@@ -223,6 +224,18 @@ class ThresholdProtocol:
             New threshold value.
         """
         self._threshold = float(val)
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """The level the last :meth:`evaluate` compared the value against.
+
+        ``None`` before the first comparison and for a window it did not
+        compare (warmup). Unlike :attr:`current_threshold`, which an adaptive
+        protocol has already moved on for the next window.
+
+        .. versionadded:: 1.4.0
+        """
+        return self._judged
 
     @property
     def current_threshold(self) -> float:

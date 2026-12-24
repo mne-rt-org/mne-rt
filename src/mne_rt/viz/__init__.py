@@ -25,6 +25,12 @@ PSDPlot
 SpectrogramPlot
     Live spectrogram: each window's spectrum as a scrolling column, in dB or
     relative to the baseline's (Qt + pyqtgraph).
+SessionReplay
+    Scrub or play through a saved session: raw data, features, rewards,
+    markers and operator events in step.
+RunComparison
+    Several saved runs stacked on one time axis, with each run's reward rate
+    in each condition.
 TopoPlot
     Live-updating scalp-layout ERP display — one mini-plot per electrode.
 TFRPlot
@@ -64,6 +70,8 @@ _VIEWERS = {
     "PSDPlot": "psd_plot",
     "SpectrogramPlot": "spectrogram_plot",
     "RawPlot": "raw_plot",
+    "SessionReplay": "session_replay",
+    "RunComparison": "run_comparison",
     "TFRPlot": "tfr_plot",
     "TopoPlot": "topo_plot",
     "TopomapPlot": "topomap_plot",
@@ -117,6 +125,13 @@ def forget_window_positions() -> None:
     :meth:`~mne_rt.RTStream.record_main` tiles them all over the screen.
 
     .. versionadded:: 1.4.0
+
+    Examples
+    --------
+    After moving to another screen, or when a window was left off-screen:
+
+    >>> from mne_rt.viz import forget_window_positions
+    >>> forget_window_positions()
     """
     from mne_rt.viz._layout import forget_window_positions as _forget
 
@@ -137,6 +152,8 @@ __all__ = [
     "PSDPlot",
     "SpectrogramPlot",
     "OperatorPanel",
+    "SessionReplay",
+    "RunComparison",
     "TopoPlot",
     "TFRPlot",
     "ButterflyPlot",

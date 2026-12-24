@@ -206,6 +206,7 @@ class EpochPlot(QMainWindow):
         If provided, used for channel-type detection and right-click sensor
         position.
     verbose : bool | str | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
@@ -226,6 +227,24 @@ class EpochPlot(QMainWindow):
     :meth:`mne_rt.RTEpochs.set_bad_epochs` to leave them out of the epochs,
     the averages and the ERP viewers. Clearing the triggers or the display
     keeps the marks: they are about the epochs, which remain.
+
+    Examples
+    --------
+    On its own:
+
+    >>> from qtpy.QtWidgets import QApplication
+    >>> app = QApplication.instance() or QApplication([])
+    >>> info = mne.create_info(["Fz", "Cz", "Pz", "Oz"], 250.0, "eeg")
+    >>> info.set_montage("standard_1020")
+    >>> plot = EpochPlot(
+    ...     info.ch_names, info["sfreq"], tmin=-0.1, tmax=0.5,
+    ...     event_id={"tone": 1}, info=info,
+    ... )
+    >>> plot.show()
+    >>> plot.push(chunk)  # (n_channels, n_samples), in volts
+    >>> plot.push_trigger(1)  # a "tone" at the end of the data pushed so far
+    >>> plot.bad_epoch_ids  # the epochs clicked bad
+    []
 
     .. versionadded:: 1.1.0
     """
@@ -266,7 +285,6 @@ class EpochPlot(QMainWindow):
         self._page_start = 0
         self._paused = False
 
-        # Stream state
         self._total_pushed: int = 0
         n_pts = max(int(sfreq * time_window), 30)
         self._time_axis = np.linspace(0.0, time_window, n_pts)
@@ -285,9 +303,8 @@ class EpochPlot(QMainWindow):
         # used to hit-test left-clicks against the visible epoch spans.
         self._visible_epoch_spans: list[tuple[int, float, float]] = []
 
-        # Thread-safe pending queue: ('data', ndarray) | ('trigger', int)
-        # push()/push_trigger() enqueue here (any thread); _process_pending()
-        # drains it in the main Qt thread at 30 Hz via a QTimer.
+        # Thread-safe: push() and push_trigger() add from any thread; _process_pending()
+        # drains it on the Qt thread at 30 Hz.
         self._pending: deque = deque()
 
         # Build colour map: event_code → colour string
@@ -296,7 +313,6 @@ class EpochPlot(QMainWindow):
             self._code_colors[code] = _EVENT_COLORS[i % len(_EVENT_COLORS)]
         self._default_color = _EVENT_COLORS[0]
 
-        # Per-channel colours
         self._ch_colors = [_TRACE_COLORS[i % len(_TRACE_COLORS)] for i in range(self._n_ch)]
 
         pg.setConfigOptions(antialias=True, foreground="#c0c0d8", background="#0d0d1a")
@@ -349,7 +365,7 @@ class EpochPlot(QMainWindow):
         vb = self._pi.getViewBox()
         vb.setMouseEnabled(x=False, y=False)
         vb.setMenuEnabled(False)
-        self._pi.showGrid(x=True, y=False, alpha=0.25)
+        self._grid = _theme.show_grid(self._pi, y=False, alpha=0.25)
 
         # The shared look; the traces keep their 1 px pens, as many channels
         # drawn at a wider width cost frame time.
@@ -457,9 +473,7 @@ class EpochPlot(QMainWindow):
         lay.addLayout(row)
         chk_grid = QCheckBox("Show grid")
         chk_grid.setChecked(True)
-        chk_grid.toggled.connect(
-            lambda on: self._pi.showGrid(x=on, y=False, alpha=0.25 if on else 0.0)
-        )
+        chk_grid.toggled.connect(lambda on: self._grid.setVisible(on))
         lay.addWidget(chk_grid)
         return grp
 
@@ -813,7 +827,6 @@ class EpochPlot(QMainWindow):
             color = self._BAD_EPOCH_COLOR if is_bad else self._trigger_color(code)
             self._visible_epoch_spans.append((epoch_id, x_lo, x_hi))
 
-            # solid trigger line at t=0
             trig_line = pg.InfiniteLine(
                 pos=x0,
                 angle=90,
@@ -822,7 +835,6 @@ class EpochPlot(QMainWindow):
             self._pi.addItem(trig_line)
             self._epoch_overlay_items.append(trig_line)
 
-            # shaded epoch region
             if self._show_epoch_region:
                 r, g, b = self._hex_to_rgb(color)
                 region = pg.LinearRegionItem(
@@ -834,7 +846,6 @@ class EpochPlot(QMainWindow):
                 self._pi.addItem(region)
                 self._epoch_overlay_items.append(region)
 
-            # dashed epoch boundary lines
             if self._show_epoch_bounds:
                 for x_bnd in (x_lo, x_hi):
                     if 0 <= x_bnd <= self._time_window:
@@ -910,7 +921,8 @@ class EpochPlot(QMainWindow):
         Parameters
         ----------
         data : ndarray, shape (n_channels, n_samples)
-            New raw data chunk.  No-op when paused.
+            New samples, a row per channel of ``ch_names``, in SI units
+            (volts, teslas). Dropped while paused.
         """
         if self._paused:
             return

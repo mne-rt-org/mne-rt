@@ -1,5 +1,7 @@
 """Tests for the mne-rt command-line interface (parser only, no I/O)."""
 
+import socket
+
 import pytest
 
 from mne_rt.cli import _build_parser, _build_protocol_from_args
@@ -17,133 +19,102 @@ def parser():
     return _build_parser()
 
 
-def test_version_flag(parser):
-    args = parser.parse_args(["--version"])
-    assert args.version is True
+_RUN = _SESSION["run"]
+_ZSCORE = ["--zscore-threshold", "1.5", "--zscore-warmup", "10", "--zscore-min-std", "1e-15"]
 
 
-def test_info_subcommand(parser):
-    args = parser.parse_args(["info"])
-    assert args.command == "info"
-
-
-def test_demo_defaults(parser):
-    args = parser.parse_args(["demo"])
-    assert args.command == "demo"
-    assert args.duration == 120.0
-    assert "sensor_power" in args.modality
-    assert args.winsize == 1.0
-    assert args.no_nf is False
-    assert args.no_raw is False
-    assert args.no_brain is False
-
-
-def test_demo_custom(parser):
-    args = parser.parse_args(
-        [
-            "demo",
-            "--duration",
-            "30",
-            "--modality",
-            "sensor_power",
-            "band_ratio",
-            "--winsize",
-            "2.0",
-            "--no-nf",
-        ]
-    )
-    assert args.duration == 30.0
-    assert args.modality == ["sensor_power", "band_ratio"]
-    assert args.winsize == 2.0
-    assert args.no_nf is True
-
-
-def test_demo_decode_defaults(parser):
-    args = parser.parse_args(["demo-decode"])
-    assert args.command == "demo-decode"
-    assert args.subject == 1
-    assert args.n_test_epochs == 10
-    assert args.winsize == 2.0
-    assert args.n_components == 4
-    assert args.no_nf is False
-    assert args.no_save is False
-
-
-def test_demo_decode_custom(parser):
-    args = parser.parse_args(
-        [
-            "demo-decode",
-            "--subject",
-            "3",
-            "--n-test-epochs",
-            "5",
-            "--winsize",
-            "1.5",
-            "--n-components",
-            "6",
-            "--no-nf",
-            "--no-save",
-        ]
-    )
-    assert args.subject == 3
-    assert args.n_test_epochs == 5
-    assert args.winsize == 1.5
-    assert args.n_components == 6
-    assert args.no_nf is True
-    assert args.no_save is True
-
-
-@pytest.mark.parametrize("argv, brain", [([], False), (["--brain"], True)])
-def test_demo_erp_brain_is_opt_in(parser, argv, brain):
-    """EvokedBrainPlot needs pyvista, which the other epoch viewers do not."""
-    args = parser.parse_args(["demo-erp", *argv])
-    assert args.brain is brain
+@pytest.mark.parametrize(
+    "argv, expected",
+    [
+        pytest.param(["--version"], {"version": True}, id="version"),
+        pytest.param(["info"], {"command": "info"}, id="info"),
+        pytest.param(
+            ["demo"],
+            {"duration": 120.0, "winsize": 1.0, "no_nf": False, "no_raw": False, "no_brain": False},
+            id="demo",
+        ),
+        pytest.param(
+            ["demo", "--duration", "30", "--modality", "sensor_power", "band_ratio"]
+            + ["--winsize", "2.0", "--no-nf"],
+            {"duration": 30.0, "modality": ["sensor_power", "band_ratio"], "winsize": 2.0},
+            id="demo_custom",
+        ),
+        pytest.param(
+            ["demo-decode"],
+            {
+                "subject": 1,
+                "n_test_epochs": 10,
+                "winsize": 2.0,
+                "n_components": 4,
+                "no_save": False,
+            },
+            id="demo_decode",
+        ),
+        pytest.param(
+            ["demo-decode", "--subject", "3", "--n-test-epochs", "5", "--winsize", "1.5"]
+            + ["--n-components", "6", "--no-nf", "--no-save"],
+            {"subject": 3, "n_test_epochs": 5, "winsize": 1.5, "n_components": 6, "no_save": True},
+            id="demo_decode_custom",
+        ),
+        # EvokedBrainPlot needs pyvista, which the other epoch viewers do not.
+        pytest.param(["demo-erp"], {"brain": False}, id="demo_erp"),
+        pytest.param(["demo-erp", "--brain"], {"brain": True}, id="demo_erp_brain"),
+        pytest.param(
+            ["baseline", "--subject", "sub01", "--subjects-dir", "/tmp"],
+            {"subject": "sub01", "subjects_dir": "/tmp", "duration": 120.0, "mock": False},
+            id="baseline",
+        ),
+        pytest.param(_RUN, {"command": "run", "duration": 60.0}, id="run"),
+        pytest.param(
+            _RUN + ["--osc-host", "192.168.1.10", "--osc-port", "9001", "--osc-prefix", "/nf"],
+            {"osc_host": "192.168.1.10", "osc_port": 9001, "osc_prefix": "/nf"},
+            id="run_osc",
+        ),
+        *[
+            pytest.param(
+                _RUN + ["--artifact-correction", m], {"artifact_correction": m}, id=f"run_{m}"
+            )
+            for m in ("lms", "orica", "gedai")
+        ],
+        *[
+            pytest.param(["demo", "--surf", surf], {"surf": surf}, id=f"surf_{surf}")
+            for surf in ("inflated", "pial", "white", "sphere", "flat")
+        ],
+        pytest.param(_RUN + ["--surf", "flat"], {"surf": "flat"}, id="run_surf_flat"),
+        *[
+            pytest.param(
+                _SESSION[c]
+                + ["--protocol", "threshold", "--threshold", "0.5"]
+                + ["--threshold-direction", "down"],
+                {"protocol": "threshold", "threshold": 0.5, "threshold_direction": "down"},
+                id=f"{c}_threshold",
+            )
+            for c in _SESSION
+        ],
+        *[
+            pytest.param(
+                _SESSION[c] + ["--protocol", "zscore", *_ZSCORE],
+                {"protocol": "zscore", "zscore_threshold": 1.5, "zscore_warmup": 10}
+                | {"zscore_min_std": 1e-15},
+                id=f"{c}_zscore",
+            )
+            for c in _SESSION
+        ],
+    ],
+)
+def test_arguments_are_parsed(parser, argv, expected):
+    args = parser.parse_args(argv)
+    assert {k: getattr(args, k) for k in expected} == expected
 
 
 @pytest.mark.parametrize("command", list(_SESSION))
 def test_protocol_defaults(parser, command):
+    """Unset protocol values stay absent, so a protocol is inferred only from what was given."""
     args = parser.parse_args(_SESSION[command])
     assert args.protocol is None
-    assert not hasattr(args, "threshold")
     assert args.threshold_direction == "up"
-    assert not hasattr(args, "zscore_threshold")
-    assert not hasattr(args, "zscore_warmup")
-    assert not hasattr(args, "zscore_min_std")
-
-
-@pytest.mark.parametrize("command", list(_SESSION))
-def test_protocol_threshold_custom(parser, command):
-    args = parser.parse_args(
-        _SESSION[command]
-        + ["--protocol", "threshold", "--threshold", "0.5", "--threshold-direction", "down"]
-    )
-    assert args.protocol == "threshold"
-    assert args.threshold == 0.5
-    assert args.threshold_direction == "down"
-
-
-@pytest.mark.parametrize("command", list(_SESSION))
-def test_protocol_zscore_custom(parser, command):
-    args = parser.parse_args(
-        _SESSION[command]
-        + [
-            "--protocol",
-            "zscore",
-            "--zscore-threshold",
-            "1.5",
-            "--zscore-warmup",
-            "10",
-            "--zscore-min-std",
-            "1e-15",
-            "--threshold-direction",
-            "down",
-        ]
-    )
-    assert args.protocol == "zscore"
-    assert args.zscore_threshold == 1.5
-    assert args.zscore_warmup == 10
-    assert args.zscore_min_std == 1e-15
-    assert args.threshold_direction == "down"
+    for name in ("threshold", "zscore_threshold", "zscore_warmup", "zscore_min_std"):
+        assert not hasattr(args, name)
 
 
 @pytest.mark.parametrize(
@@ -158,10 +129,8 @@ def test_protocol_zscore_custom(parser, command):
         pytest.param(
             ["run", "--subject", "sub01", "--subjects-dir", "/tmp"], id="run_missing_duration"
         ),
-        pytest.param(_SESSION["run"] + ["--protocol", "staircase"], id="run_invalid_protocol"),
-        pytest.param(
-            _SESSION["run"] + ["--threshold-direction", "sideways"], id="run_invalid_direction"
-        ),
+        pytest.param(_RUN + ["--protocol", "staircase"], id="run_invalid_protocol"),
+        pytest.param(_RUN + ["--threshold-direction", "sideways"], id="run_invalid_direction"),
     ],
 )
 def test_invalid_arguments_exit(parser, argv):
@@ -170,162 +139,54 @@ def test_invalid_arguments_exit(parser, argv):
         parser.parse_args(argv)
 
 
-def test_baseline_required_args(parser):
-    args = parser.parse_args(
-        [
-            "baseline",
-            "--subject",
-            "sub01",
-            "--subjects-dir",
-            "/tmp",
-        ]
-    )
-    assert args.command == "baseline"
-    assert args.subject == "sub01"
-    assert args.subjects_dir == "/tmp"
-    assert args.duration == 120.0
-    assert args.mock is False
+@pytest.mark.parametrize(
+    "argv, cls, attrs",
+    [
+        pytest.param(
+            ["--protocol", "threshold", "--threshold", "0.3", "--threshold-direction", "down"],
+            ThresholdProtocol,
+            {"threshold": 0.3, "direction": "down"},
+            id="threshold",
+        ),
+        pytest.param(
+            ["--protocol", "zscore", *_ZSCORE, "--threshold-direction", "down"],
+            ZScoreProtocol,
+            {"zscore_threshold": 1.5, "warmup_windows": 10, "min_std": 1e-15, "direction": "down"},
+            id="zscore",
+        ),
+        pytest.param(
+            ["--threshold", "2e-13"],
+            ThresholdProtocol,
+            {"threshold": 2e-13, "direction": "up"},
+            id="threshold_inferred",
+        ),
+        # No floor by default: the z-score follows the feature's own scale.
+        pytest.param(
+            ["--zscore-threshold", "1.2"],
+            ZScoreProtocol,
+            {"zscore_threshold": 1.2, "min_std": None},
+            id="zscore_inferred",
+        ),
+        pytest.param(
+            ["--zscore-min-std", "1e-15"],
+            ZScoreProtocol,
+            {"min_std": 1e-15},
+            id="zscore_inferred_from_min_std",
+        ),
+    ],
+)
+def test_build_protocol_from_args(parser, capsys, argv, cls, attrs):
+    protocol = _build_protocol_from_args(parser.parse_args(["demo", *argv]))
+    assert isinstance(protocol, cls)
+    assert {k: getattr(protocol, k) for k in attrs} == attrs
+    assert cls.__name__ in capsys.readouterr().out
 
 
-def test_run_required_args(parser):
-    args = parser.parse_args(
-        [
-            "run",
-            "--subject",
-            "sub01",
-            "--subjects-dir",
-            "/tmp",
-            "--duration",
-            "300",
-        ]
-    )
-    assert args.command == "run"
-    assert args.duration == 300.0
-
-
-def test_run_osc_args(parser):
-    args = parser.parse_args(
-        [
-            "run",
-            "--subject",
-            "sub01",
-            "--subjects-dir",
-            "/tmp",
-            "--duration",
-            "60",
-            "--osc-host",
-            "192.168.1.10",
-            "--osc-port",
-            "9001",
-            "--osc-prefix",
-            "/nf",
-        ]
-    )
-    assert args.osc_host == "192.168.1.10"
-    assert args.osc_port == 9001
-    assert args.osc_prefix == "/nf"
-
-
-def test_run_artifact_correction(parser):
-    for method in ("lms", "orica", "gedai"):
-        args = parser.parse_args(
-            [
-                "run",
-                "--subject",
-                "sub01",
-                "--subjects-dir",
-                "/tmp",
-                "--duration",
-                "60",
-                "--artifact-correction",
-                method,
-            ]
-        )
-        assert args.artifact_correction == method
-
-
-def test_build_protocol_from_args_none(parser):
-    args = parser.parse_args(["demo"])
-    assert _build_protocol_from_args(args) is None
-
-
-def test_build_protocol_from_args_threshold(parser, capsys):
-    args = parser.parse_args(
-        ["demo", "--protocol", "threshold", "--threshold", "0.3", "--threshold-direction", "down"]
-    )
-    protocol = _build_protocol_from_args(args)
-    assert isinstance(protocol, ThresholdProtocol)
-    assert protocol.threshold == 0.3
-    assert protocol.direction == "down"
-    assert "ThresholdProtocol" in capsys.readouterr().out
-
-
-def test_build_protocol_from_args_zscore(parser, capsys):
-    args = parser.parse_args(
-        [
-            "demo",
-            "--protocol",
-            "zscore",
-            "--zscore-threshold",
-            "1.2",
-            "--zscore-warmup",
-            "15",
-            "--zscore-min-std",
-            "1e-15",
-            "--threshold-direction",
-            "down",
-        ]
-    )
-    protocol = _build_protocol_from_args(args)
-    assert isinstance(protocol, ZScoreProtocol)
-    assert protocol.zscore_threshold == 1.2
-    assert protocol.warmup_windows == 15
-    assert protocol.min_std == 1e-15
-    assert protocol.direction == "down"
-    assert "ZScoreProtocol" in capsys.readouterr().out
-
-
-def test_build_protocol_from_args_threshold_inferred(parser, capsys):
-    args = parser.parse_args(["demo", "--threshold", "2e-13", "--threshold-direction", "up"])
-    assert args.protocol is None
-    protocol = _build_protocol_from_args(args)
-    assert isinstance(protocol, ThresholdProtocol)
-    assert protocol.threshold == 2e-13
-    assert protocol.direction == "up"
-    assert "ThresholdProtocol" in capsys.readouterr().out
-
-
-def test_build_protocol_from_args_zscore_inferred(parser, capsys):
-    args = parser.parse_args(["demo", "--zscore-threshold", "1.2"])
-    assert args.protocol is None
-    protocol = _build_protocol_from_args(args)
-    assert isinstance(protocol, ZScoreProtocol)
-    assert protocol.zscore_threshold == 1.2
-    # No floor by default -- the z-score follows the feature's own scale.
-    assert protocol.min_std is None
-    assert "ZScoreProtocol" in capsys.readouterr().out
-
-
-def test_build_protocol_from_args_ambiguous_raises(parser):
+def test_build_protocol_from_args_none_or_ambiguous(parser):
+    assert _build_protocol_from_args(parser.parse_args(["demo"])) is None
     args = parser.parse_args(["demo", "--threshold", "0.3", "--zscore-threshold", "1.0"])
     with pytest.raises(SystemExit):
         _build_protocol_from_args(args)
-
-
-def test_build_protocol_from_args_zscore_min_std_alone_infers_protocol(parser, capsys):
-    args = parser.parse_args(["demo", "--zscore-min-std", "1e-15"])
-    assert args.protocol is None
-    protocol = _build_protocol_from_args(args)
-    assert isinstance(protocol, ZScoreProtocol)
-    assert protocol.min_std == 1e-15
-    assert "ZScoreProtocol" in capsys.readouterr().out
-
-
-def test_surf_choices(parser):
-    for surf in ("inflated", "pial", "white", "sphere", "flat"):
-        args = parser.parse_args(["demo", "--surf", surf])
-        assert args.surf == surf
-    assert parser.parse_args(_SESSION["run"] + ["--surf", "flat"]).surf == "flat"
 
 
 @pytest.mark.parametrize(
@@ -521,3 +382,190 @@ def test_run_exits_cleanly_when_calibration_gives_nothing_to_fit(monkeypatch, tm
     assert "calibration failed" in capsys.readouterr().err
     assert "disconnect" in calls
     assert calls[0]["processing_flags"] == "all"  # the marker stream's clock too
+
+
+def test_replay_passes_the_raw_and_the_baseline(parser, monkeypatch):
+    pytest.importorskip("qtpy")
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt import cli, viz
+
+    made = {}
+
+    class _Replay:
+        def __init__(self, session, **kw):
+            made.update(session=session, **kw)
+
+        def show(self):
+            pass
+
+    monkeypatch.setattr(viz, "SessionReplay", _Replay)
+    monkeypatch.setattr(QApplication, "exec", lambda self: 0)
+    args = parser.parse_args(
+        ["replay", "s_beh.json", "--raw", "r.fif", "--baseline", "b.fif", "--speed", "2"]
+    )
+    cli._cmd_replay(args)
+    assert made == {"session": "s_beh.json", "raw": "r.fif", "baseline": "b.fif", "speed": 2.0}
+
+
+def test_replay_exports_a_clip_and_exits(parser, monkeypatch, capsys):
+    pytest.importorskip("qtpy")
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt import cli, viz
+
+    calls = []
+
+    class _Replay:
+        def __init__(self, session, **kw):
+            pass
+
+        def show(self):
+            pass
+
+        def export(self, *args, **kw):
+            calls.append((args, kw))
+            return args[0]
+
+        def close(self):
+            calls.append("close")
+
+    monkeypatch.setattr(viz, "SessionReplay", _Replay)
+    monkeypatch.setattr(QApplication, "exec", lambda self: pytest.fail("opened the window"))
+    args = parser.parse_args(
+        [
+            "replay",
+            "s_beh.json",
+            "--export",
+            "c.mp4",
+            "--start",
+            "5",
+            "--stop",
+            "20",
+            "--width",
+            "800",
+        ]
+    )
+    cli._cmd_replay(args)
+    assert calls == [(("c.mp4", 5.0, 20.0), {"fps": None, "width": 800}), "close"]
+    assert "Clip written: c.mp4" in capsys.readouterr().out
+
+
+def test_replay_export_errors_are_one_line(parser, monkeypatch):
+    pytest.importorskip("qtpy")
+    from mne_rt import cli, viz
+
+    closed = []
+
+    class _Replay:
+        def __init__(self, session, **kw):
+            pass
+
+        def show(self):
+            pass
+
+        def export(self, *args, **kw):
+            raise ValueError("fname must end in .mp4 or .gif, got 'c.avi'.")
+
+        def close(self):
+            closed.append(1)
+
+    monkeypatch.setattr(viz, "SessionReplay", _Replay)
+    args = parser.parse_args(["replay", "s_beh.json", "--export", "c.avi"])
+    with pytest.raises(SystemExit, match="could not be written: fname must end"):
+        cli._cmd_replay(args)
+    assert closed
+
+
+def test_run_serves_the_session_state_with_monitor(monkeypatch, tmp_path):
+    from mne_rt import RTStream, cli
+    from mne_rt.monitor import SessionMonitor
+
+    seen = {}
+
+    def record_main(self, **kw):
+        seen["outputs"] = kw.get("outputs")
+        seen["serving"] = seen["outputs"][0]._thread.is_alive()
+
+    for name in ("connect_to_lsl", "record_baseline", "save", "_disconnect"):
+        monkeypatch.setattr(RTStream, name, lambda self, *a, **k: None)
+    monkeypatch.setattr(RTStream, "record_main", record_main)
+    with socket.socket() as s:  # a free port
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    run = ["run", "--subject", "s", "--subjects-dir", str(tmp_path), "--duration", "1"]
+    try:
+        cli.main(run + ["--monitor", str(port), "--monitor-token", "t"])
+    except SystemExit as exc:
+        pytest.fail(f"exited: {exc}")
+    (monitor,) = seen["outputs"]
+    assert isinstance(monitor, SessionMonitor) and seen["serving"]
+    assert monitor.port == port and monitor._token == "t"
+    assert not monitor._thread.is_alive()  # closed at the end
+
+
+def test_run_refuses_a_monitor_port_in_use(capsys, monkeypatch, tmp_path):
+    from mne_rt import RTStream, cli
+
+    for name in ("connect_to_lsl", "record_baseline", "save", "_disconnect"):
+        monkeypatch.setattr(RTStream, name, lambda self, *a, **k: None)
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        run = ["run", "--subject", "s", "--subjects-dir", str(tmp_path), "--duration", "1"]
+        with pytest.raises(SystemExit) as exc:
+            cli.main(run + ["--monitor", str(busy.getsockname()[1])])
+    assert exc.value.code == 1
+    assert "--monitor" in capsys.readouterr().err
+
+
+def test_replay_of_several_sessions_compares_them(parser, monkeypatch, tmp_path):
+    pytest.importorskip("qtpy")
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt import cli, viz
+
+    made = {}
+
+    class _Runs:
+        def __init__(self, fnames, **kw):
+            made.clear()
+            made.update(fnames=fnames, **kw)
+
+        @classmethod
+        def from_subject(cls, path, **kw):
+            return cls(("subject", path), **kw)
+
+        def show(self):
+            pass
+
+    monkeypatch.setattr(viz, "RunComparison", _Runs)
+    monkeypatch.setattr(QApplication, "exec", lambda self: 0)
+    cli._cmd_replay(parser.parse_args(["replay", "run-01_beh.json", "run-02_beh.json"]))
+    assert made == {
+        "fnames": ["run-01_beh.json", "run-02_beh.json"],
+        "task": None,
+        "rest": None,
+        "transfer": None,
+        "reference": "recorded",
+        "layout": "stacked",
+        "align": None,
+    }
+    files = ["run-01_beh.json", "run-02_beh.json", "run-03_beh.json"]
+    extra = ["--task", "up", "--rest", "rest", "--reference", "baseline"]
+    cli._cmd_replay(parser.parse_args(["replay", *files, *extra, "--transfer", files[2], "run 2"]))
+    assert made["transfer"] == [2, "run 2"]  # a file is its position
+    assert (made["task"], made["rest"], made["reference"]) == ("up", "rest", "baseline")
+    with pytest.raises(SystemExit, match="take one session"):
+        cli._cmd_replay(parser.parse_args(["replay", "a.json", "b.json", "--export", "c.mp4"]))
+    with pytest.raises(SystemExit, match="compare runs"):
+        cli._cmd_replay(parser.parse_args(["replay", "a.json", "--task", "up"]))
+    with pytest.raises(SystemExit, match="compare runs"):
+        cli._cmd_replay(parser.parse_args(["replay", "a.json", "--layout", "overlay"]))
+    with pytest.raises(SystemExit, match="give its folder"):
+        cli._cmd_replay(parser.parse_args(["replay", "a.json", "b.json", "--bids-task", "nf"]))
+    # A subject's folder: every run of it, overlaid and aligned as asked.
+    args = ["replay", str(tmp_path), "--bids-task", "nf", "--layout", "overlay", "--align", "up"]
+    cli._cmd_replay(parser.parse_args(args))
+    assert made["fnames"] == ("subject", str(tmp_path)) and made["bids_task"] == "nf"
+    assert (made["layout"], made["align"]) == ("overlay", "up")

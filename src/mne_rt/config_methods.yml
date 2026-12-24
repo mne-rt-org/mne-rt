@@ -91,6 +91,7 @@ NF_modality:
     highpass: 0.0           # Hz — 0.0 means no high-pass (DC-coupled)
     lowpass: 1.0            # Hz — upper cutoff for SCP extraction
     reference: "mean"       # "mean" | "median" channel reference
+    baseline: null          # null: the level itself | "trial": its shift from the level at the latest marker
 
   entropy:
     # Signal entropy within frange. Higher = more irregular / less synchronised.

@@ -3,7 +3,7 @@
 CLI
 ===
 
-MNE-RT provides an ``mne-rt`` shell command with six sub-commands.
+MNE-RT provides an ``mne-rt`` shell command with seven sub-commands.
 
 .. code-block:: text
 
@@ -15,6 +15,7 @@ MNE-RT provides an ``mne-rt`` shell command with six sub-commands.
     mne-rt demo-decode  [options]
     mne-rt baseline     --subject ID --subjects-dir DIR [options]
     mne-rt run          --subject ID --subjects-dir DIR --duration N [options]
+    mne-rt replay       SESSION_BEH_JSON [options]
 
 Global options:
 
@@ -316,6 +317,11 @@ and live visualisation.
     mne-rt run --subject sub01 --subjects-dir /data --duration 600 \
                  --modality sensor_power --lsl-output
 
+    # The session's state for an operator at another computer
+    mne-rt run --subject sub01 --subjects-dir /data --duration 600 \
+                 --modality sensor_power --monitor 8765 --monitor-host 0.0.0.0 \
+                 --monitor-token "$TOKEN"
+
     # From a mock file with artifact correction
     mne-rt run --subject sub01 --subjects-dir /data --duration 300 \
                  --mock --fname /data/sub01/session.fif \
@@ -485,10 +491,86 @@ Options (inherits all ``baseline`` flags above, plus):
    * - ``--lsl-stream-name``
      - MNE_RT
      - LSL stream name (only with ``--lsl-output``)
+   * - ``--monitor``
+     - —
+     - Serve the session read-only, as a page at ``http://HOST:PORT/`` and
+       its state at ``/state`` (:class:`~mne_rt.SessionMonitor`), for an
+       operator outside the room
+   * - ``--monitor-host``
+     - 127.0.0.1
+     - With ``--monitor``: the address to listen on; ``0.0.0.0`` for every
+       network the machine is on
+   * - ``--monitor-token``
+     - —
+     - With ``--monitor``: a token each request must carry (``?token=...``)
    * - ``--smoothing``
      - 0.25
      - EMA smoothing factor applied to each feature value (``1.0`` = no smoothing,
        ``0.1`` = heavy smoothing)
+
+``mne-rt replay``
+-----------------
+
+Scrub or play through a saved session in :class:`~mne_rt.viz.SessionReplay`:
+its features, rewards, markers and operator events, and its raw
+signal when the session saved it (``--save raw``). Given several sessions, or a
+subject's folder, it compares them in :class:`~mne_rt.viz.RunComparison`.
+
+.. code-block:: console
+
+    $ mne-rt replay /data/sub-sub01/ses-01/beh/sub-sub01_ses-01_task-neurofeedback_beh.json
+    $ mne-rt replay session_beh.json --raw moved/session_eeg.fif --speed 2
+    $ mne-rt replay session_beh.json --export clip.mp4 --start 60 --stop 90 --speed 2
+    $ mne-rt replay beh/*_run-*_beh.json
+    $ mne-rt replay beh/*_run-*_beh.json --task up --rest rest --transfer "run 4" --reference baseline
+    $ mne-rt replay /data/sub-sub01 --bids-task neurofeedback --layout overlay --align up
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 15 60
+
+   * - Option
+     - Default
+     - Description
+   * - ``--raw``
+     - beside it
+     - The raw file the session saved, if moved from ``eeg/<stem>_eeg.fif`` next to its ``beh`` folder
+   * - ``--baseline``
+     - beside it
+     - The session's baseline, drawn under the analysed window's spectrum, if moved from ``eeg/sub-<id>_ses-<id>_task-baseline_eeg.fif``
+   * - ``--speed``
+     - 1
+     - Playback speed: 0.5, 1, 2, 4 or 8, and the clip's with ``--export``
+   * - ``--export``
+     - none
+     - Write the replay to this ``.mp4`` or ``.gif`` instead of opening it, then exit
+   * - ``--start``, ``--stop``
+     - the session
+     - With ``--export``: the seconds the clip starts and stops at
+   * - ``--fps``
+     - 30 (GIF 10)
+     - With ``--export``: the clip's frames per second (a GIF's divides 100)
+   * - ``--width``
+     - the window's (GIF 800)
+     - With ``--export``: the clip's width in pixels
+   * - ``--task``, ``--rest``
+     - guessed
+     - With several runs: the conditions the regulation effect compares (by default a condition named like ``rest``, and the first other one)
+   * - ``--transfer``
+     - none
+     - With several runs: the transfer runs (no feedback), by label (``"run 4"``) or file; marked, and left out of the learning curve's slope
+   * - ``--reference``
+     - recorded
+     - With several runs: ``baseline`` shows each run as its change from its baseline, in the baseline's SDs
+   * - ``--layout``
+     - stacked
+     - With several runs: ``overlay`` draws every run on one plot, later runs brighter
+   * - ``--align``
+     - run start
+     - With several runs: count each run's time from its first block of this condition, so the blocks line up
+   * - ``--bids-task``
+     - the one there
+     - With a subject's folder: the BIDS task whose runs to compare, if it has several
 
 Available feature modalities
 -----------------------------

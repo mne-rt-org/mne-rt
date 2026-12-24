@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import pathlib
+import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -537,3 +539,501 @@ def test_the_timeline_stays_on_the_session_and_without_the_features(tmp_path):
         plt.close(fig)
     html = nf.create_report(include_nf_signal=False).read_text(encoding="utf-8")
     assert "Session timeline" in html
+
+
+def test_the_saved_raw_is_the_recording_once_not_the_overlapping_windows(tmp_path):
+    """Windows overlap by half: kept whole, each sample was saved twice."""
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    ramp = np.arange(1, int(30 * 256.0) + 1, dtype=float)
+    data = np.tile(ramp * 1e-9, (4, 1))  # each sample's index from 1, on every channel
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(data, info, n_repeat=np.inf)
+    try:
+        nf.record_main(duration=4.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    raw = mne.io.read_raw_fif(saved["raw"], verbose=False)
+    samples = np.round(raw.get_data()[0] * 1e9)
+    skipped = np.zeros(samples.size, bool)
+    for a in raw.annotations:
+        start = int(round(a["onset"] * 256.0))
+        skipped[start : start + int(round(a["duration"] * 256.0))] = True
+    # One sample after the other, but where the session did not read (marked).
+    steps = np.diff(samples)[~(skipped[1:] | skipped[:-1])]
+    assert np.all(steps == 1)
+    # The stream's samples, none of the unfilled buffer's zeros.
+    assert np.all(samples[~skipped] >= 1)
+    # From its first sample to the last window's end, on the stream's clock.
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    last_end = nf.window_onsets[-1] + 1.0 - 1 / 256.0
+    assert raw.times[-1] == pytest.approx(last_end - meta["raw_t0_lsl"], abs=1.5 / 256.0)
+    assert meta["raw_t1_lsl"] == pytest.approx(last_end, abs=1.5 / 256.0)
+
+
+def test_samples_the_session_did_not_read_are_marked_in_the_saved_raw(tmp_path):
+
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    ramp = np.arange(int(60 * 256.0), dtype=float)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(np.tile(ramp * 1e-9, (4, 1)), info, n_repeat=np.inf)
+    original, calls = nf._sensor_power, [0]
+
+    def _slow_once(*a, **k):
+        calls[0] += 1
+        if calls[0] == 3:
+            # Held until the stream has run 3 s past it, longer than a window:
+            # a sleep can pass with the stream starved of time too.
+            t = nf.stream._last_sample_timestamp
+            deadline = time.monotonic() + 10.0
+            while nf.stream._last_sample_timestamp < t + 3.0 and time.monotonic() < deadline:
+                time.sleep(0.005)
+        return original(*a, **k)
+
+    nf._sensor_power = _slow_once
+    try:
+        # Long enough that windows follow the gap however late it comes.
+        nf.record_main(duration=20.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    raw = mne.io.read_raw_fif(saved["raw"], verbose=False)
+    (skip,) = raw.annotations
+    assert skip["description"] == "BAD_ACQ_SKIP" and skip["duration"] > 0.5
+    samples = np.round(raw.get_data()[0] * 1e9)
+    after = int(round((skip["onset"] + skip["duration"]) * 256.0))
+    # The samples after the gap are where they were in the stream.
+    assert samples[after] - samples[int(round(skip["onset"] * 256.0)) - 1] == pytest.approx(
+        after - int(round(skip["onset"] * 256.0)) + 1, abs=1
+    )
+
+
+def test_a_saved_session_replays_with_its_raw_in_step(tmp_path):
+    pytest.importorskip("qtpy")
+    import mne
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt.viz import SessionReplay
+    from mne_rt.viz.tests._helpers import tear_down_widgets
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_main(duration=4.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    app = QApplication.instance() or QApplication([])
+    try:
+        w = SessionReplay(saved["nf_data"])  # finds the raw beside it
+        assert w._raw is not None
+        n = len(nf.window_onsets)
+        assert w.window_at(w._t_max)["index"] == n - 1
+        # The raw's last sample is the last window's.
+        last = w._raw_offset + (w._raw_data.shape[1] - 1) / 256.0
+        assert last == pytest.approx(w._win_t1[-1] - 1 / 256.0, abs=1.5 / 256.0)
+        w.close()
+    finally:
+        tear_down_widgets(app)
+
+
+@pytest.mark.parametrize(
+    "true_rate, stall, back, n_zeros",
+    [
+        (256.05, 0.0, False, 0),  # an amplifier a little fast: no gap from drift
+        (256.0, 90.0, False, 90 * 256),  # a long stall: filled, later samples in place
+        (256.0, 0.0, True, 0),  # a clock that goes back: nothing to fill
+        (256.0, 3600.0, False, 0),  # a jump longer than the session: the clock's
+    ],
+)
+def test_the_saved_raw_fills_real_gaps_only(tmp_path, true_rate, stall, back, n_zeros):
+    nf = _make_rt_stream(tmp_path)
+    nf._sfreq = 256.0
+    nf.duration = 300.0
+    chunks, starts, ends, t = [], [], [], 100.0
+    for k in range(40):
+        if k == 20:
+            t += stall - (1.0 if back else 0.0)
+        chunks.append(np.full((2, 128), float(k)))
+        starts.append(t)
+        ends.append(t + 127 / true_rate)
+        t += 128 / true_rate
+    nf._raw_chunks, nf._raw_starts, nf._raw_ends = chunks, starts, ends
+    data, t0, skips = nf._continuous_raw()
+    assert t0 == 100.0
+    assert data.shape[1] == 40 * 128 + n_zeros
+    assert sum(round(d * 256) for _, d in skips) == n_zeros
+    if n_zeros:
+        ((onset, _),) = skips
+        assert onset == 20 * 128 / 256.0
+        assert data[0, 20 * 128 + n_zeros] == 20  # the piece after the stall
+
+
+@pytest.mark.real_time
+def test_a_clock_that_goes_back_loses_no_raw(tmp_path):
+    """A sender that restarts stamps from an earlier time: nothing is new by time.
+
+    On the real clock: at 10x, a 0.2 s stall of a busy runner is a whole window,
+    and samples no window held are lost whatever the session counts.
+    """
+    import logging
+
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    ramp = np.arange(int(60 * 256.0), dtype=float)
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(np.tile(ramp * 1e-9, (4, 1)), info, n_repeat=np.inf)
+    read, calls = nf._read_window, [0]
+
+    def _back_after_five(*a, **k):
+        from mne_rt import rt_stream
+
+        calls[0] += 1
+        if calls[0] == 6:
+            rt_stream._sleep(0.2)  # read late, as on a busy machine: more than a hop is new
+        win, ts = read(*a, **k)
+        if calls[0] == 5:
+            rt_stream._sleep(0.4)  # a stall after a read: the clock alone would miss it
+        return win, (ts - 5.0 if calls[0] > 5 else ts)
+
+    nf._read_window = _back_after_five
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logging.getLogger("mne_rt").addHandler(handler)  # it does not propagate
+    try:
+        # 2 s windows: the late read, a hop and two stalls, still fits in one.
+        nf.record_main(duration=8.0, winsize=2.0, modality="sensor_power", viewers=[])
+    finally:
+        logging.getLogger("mne_rt").removeHandler(handler)
+        saved = nf.save(raw_data=True)
+    assert sum("went back" in r.getMessage() for r in records) == 1
+    samples = np.round(mne.io.read_raw_fif(saved["raw"], verbose=False).get_data()[0] * 1e9)
+    # In order and once, but at the jump: the stream's times cannot tell how far
+    # it got, its count of new samples can, but for those arriving during a read
+    # (a step of 1 - k is k samples kept twice).
+    steps = np.diff(samples)
+    assert np.sum(steps != 1) <= 1
+    assert -32 < steps.min() and steps.max() < 64
+
+
+def test_each_window_is_saved_with_the_threshold_it_was_judged_against(tmp_path):
+    """A staircase moves after comparing: the level read after evaluate() is the next."""
+    import mne
+
+    from mne_rt.protocols import UpDownStaircaseProtocol
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    first = None
+    try:
+        nf.record_main(duration=6.0, winsize=1.0, modality="sensor_power", viewers=[])
+        first = float(np.median(nf.nf_data["sensor_power"]))
+    finally:
+        nf.save()
+    proto = UpDownStaircaseProtocol(first, n_up=1, n_down=1, step_size=0.2 * first)
+    nf = _make_rt_stream(tmp_path, session="02", montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=6.0, winsize=1.0, modality="sensor_power", viewers=[], protocol=proto
+        )
+    finally:
+        saved = nf.save(bids_tsv=True)
+    values = np.array(nf.nf_data["sensor_power"])
+    thr = np.array(nf.threshold_data["sensor_power"])
+    rewarded = np.array(nf.reward_data["sensor_power"]) > 0
+    assert len(thr) == len(values) and np.isfinite(thr).all()
+    assert np.ptp(thr) > 0  # it moved
+    assert np.array_equal(rewarded, values > thr)
+    payload = json.loads(saved["nf_data"].read_text())
+    assert payload["data"]["threshold_sensor_power"] == pytest.approx(thr.tolist())
+    assert "threshold_sensor_power" in payload["columns"]
+    header = saved["nf_tsv"].read_text().splitlines()[0].split("\t")
+    assert "threshold_sensor_power" in header
+
+
+def test_a_rewarded_window_is_saved_as_rewarded_whatever_its_magnitude(tmp_path):
+    """ThresholdProtocol's first window has no spread yet: rewarded, magnitude 0."""
+    import mne
+
+    from mne_rt._runs import load_session
+    from mne_rt.protocols import ThresholdProtocol
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=6.0,
+            winsize=1.0,
+            modality="sensor_power",
+            viewers=[],
+            protocol=ThresholdProtocol(threshold=-1.0),  # every window crosses it
+        )
+    finally:
+        saved = nf.save(bids_tsv=True)
+    magnitude = nf.reward_data["sensor_power"]
+    assert magnitude[0] == 0.0 and len(magnitude) > 3
+    assert nf.rewarded_data["sensor_power"] == [True] * len(magnitude)
+    payload = json.loads(saved["nf_data"].read_text())
+    assert payload["data"]["rewarded_sensor_power"] == [1] * len(magnitude)
+    assert payload["columns"]["rewarded_sensor_power"]["Levels"] == {
+        "0": "not rewarded",
+        "1": "rewarded",
+    }
+    rows = [r.split("\t") for r in saved["nf_tsv"].read_text().splitlines()]
+    col = rows[0].index("rewarded_sensor_power")
+    assert {r[col] for r in rows[1:]} == {"1"}
+    ns = SimpleNamespace()
+    load_session(ns, payload)
+    assert ns._rewarded["sensor_power"].all()
+    # A file saved before 1.4 has the magnitudes only.
+    del payload["data"]["rewarded_sensor_power"]
+    load_session(ns, payload)
+    assert not ns._rewarded["sensor_power"][0] and ns._rewarded["sensor_power"][1:].all()
+    # reward_data replaced by hand: its magnitudes, not the session's flags.
+    nf.reward_data = {"sensor_power": [0.0, 1.0, 1.0, 0.0]}
+    payload = json.loads(nf.save()["nf_data"].read_text())
+    assert "rewarded_sensor_power" not in payload["data"]
+
+
+def test_a_saved_session_says_how_its_baseline_compares_and_replays_with_it(tmp_path):
+    pytest.importorskip("qtpy")
+    import mne
+    from qtpy.QtWidgets import QApplication
+
+    from mne_rt.viz import SessionReplay
+    from mne_rt.viz.tests._helpers import tear_down_widgets
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1", bandpass_freq=(1.0, 40.0), notch_freq=50.0)
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_baseline(baseline_duration=3)  # before the stream's filters
+        nf.record_main(duration=3.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save(raw_data=True)
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    assert meta["bandpass_hz"] == [1.0, 40.0] and meta["notch_hz"] == [50.0]
+    assert meta["baseline_filtered"] is False
+    app = QApplication.instance() or QApplication([])
+    try:
+        w = SessionReplay(saved["nf_data"])
+        assert w._baseline is not None and w._baseline.shape[0] == len(w._raw.ch_names)
+        w.close()
+        nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+        try:
+            nf.record_baseline(baseline_duration=3)  # overwrites the file
+        finally:
+            nf._disconnect()
+        w = SessionReplay(saved["nf_data"])
+        assert w._baseline is None  # not the one the session ran with
+        w.close()
+    finally:
+        tear_down_widgets(app)
+
+
+@pytest.mark.parametrize("lsl, outputs", [(False, []), (True, ["lsl"])])
+def test_the_session_file_says_where_the_values_went(tmp_path, array_info, lsl, outputs):
+    """A replay tells a display's values from values nothing received."""
+    import uuid
+
+    from mne_rt.lsl_output import LSLSender
+
+    name = f"test-{uuid.uuid4().hex[:8]}"
+    outs = [LSLSender(stream_name=name, source_id=name, n_channels=1)] if lsl else None
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=30.0), array_info, n_repeat=np.inf)
+    nf.record_main(duration=2.0, winsize=1.0, modality="sensor_power", viewers=[], outputs=outs)
+    saved = json.loads(nf.save()["nf_data"].read_text())["meta"]
+    assert saved["feedback_outputs"] == outputs
+
+
+@pytest.mark.parametrize(
+    "baseline, kw, note",
+    [
+        (True, {}, None),
+        (False, {}, "no baseline was recorded"),
+        (True, {"normalize": True}, "z-scores"),
+    ],
+)
+def test_each_feature_on_the_baseline_is_saved_as_the_runs_reference(
+    tmp_path, fast_clock, baseline, kw, note
+):
+    """RunComparison shows a run as its change from this reference."""
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    if baseline:
+        nf.record_baseline(baseline_duration=4.0, winsize=1.0)
+    try:
+        nf.record_main(duration=4.0, winsize=1.0, modality="sensor_power", viewers=[], **kw)
+    finally:
+        saved = nf.save()
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    if note is not None:
+        assert meta["baseline_reference"] is None and note in meta["baseline_reference_note"]
+        return
+    ref = meta["baseline_reference"]["sensor_power"]
+    assert meta["baseline_reference_note"] is None
+    assert 2 <= ref["n_windows"] <= 7 and ref["mean"] > 0 and ref["sd"] > 0
+
+
+def test_the_baseline_reference_is_computed_after_the_session(tmp_path, fast_clock, monkeypatch):
+    """It neither delays the session's first window nor stops a session it cannot read."""
+    import mne
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    nf.record_baseline(baseline_duration=4.0, winsize=1.0)
+    calls = []
+    real = nf._sensor_power
+    monkeypatch.setattr(
+        nf, "_sensor_power", lambda data, **k: (calls.append(1), real(data, **k))[1]
+    )
+
+    def unreadable():
+        raise ValueError("Cz is not in the baseline")
+
+    monkeypatch.setattr(nf, "_filtered_baseline", unreadable)
+    try:
+        nf.record_main(duration=3.0, winsize=1.0, modality="sensor_power", viewers=[])
+    finally:
+        saved = nf.save()
+    assert len(calls) == len(nf.nf_data["sensor_power"])  # the session's windows only
+    meta = json.loads(saved["nf_data"].read_text())["meta"]
+    assert meta["baseline_reference"] is None
+    assert "Cz is not in the baseline" in meta["baseline_reference_note"]
+
+
+def test_a_slow_feature_gets_a_bounded_reference(tmp_path, monkeypatch):
+    from mne_rt import rt_stream
+
+    nf = _make_rt_stream(tmp_path)
+    nf.raw_baseline = _make_baseline_raw(n_channels=2, duration=40.0)
+    nf.artifact_correction = None
+    nf.window_size_s = 256
+    nf._filtered_baseline = lambda: nf.raw_baseline.get_data()
+    monkeypatch.setattr(rt_stream, "_BASELINE_REF_SECONDS", 0.05)
+    # A clock of its own: each window takes 0.02 s, however busy the machine.
+    clock = [0.0]
+    monkeypatch.setattr(rt_stream, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
+
+    def slow(data):
+        clock[0] += 0.02
+        return float(np.var(data)), 0.0
+
+    ref, _ = nf._baseline_reference(["f"], [slow], [{}], 1.0, normalized=False)
+    assert ref["f"]["n_windows"] == 3  # past 0.05 s after the third, of the 60 it could use
+
+
+def test_the_baseline_reference_leaves_a_features_state_alone(tmp_path):
+    """individual_peak_power's running estimate is the session's own, untouched."""
+    nf = _make_rt_stream(tmp_path)
+    nf.raw_baseline = _make_baseline_raw(n_channels=2, duration=4.0)
+    nf.artifact_correction = None
+    nf.window_size_s = 256
+    nf._filtered_baseline = lambda: nf.raw_baseline.get_data()
+    cell = [10.0]
+
+    def feature(data, *, _state):
+        _state[0] += 1.0
+        return float(np.var(data)), 0.0
+
+    ref, why = nf._baseline_reference(["f"], [feature], [{"_state": cell}], 1.0, normalized=False)
+    assert cell == [10.0]
+    # Windows of 1 s every 0.5 s, as the session's.
+    data = nf.raw_baseline.get_data()
+    var = [np.var(data[:, s : s + 256]) for s in range(0, data.shape[1] - 255, 128)]
+    assert why is None and ref["f"]["n_windows"] == len(var) == 7
+    assert ref["f"]["mean"] == pytest.approx(np.mean(var))
+    assert ref["f"]["sd"] == pytest.approx(np.std(var, ddof=1))
+
+
+def _saved_run(nf, run, start, rewarded=True, d=1.0):
+    """A neurofeedback run saved under the subject, rest then task in 4-window blocks."""
+    n = 32
+    cond = [("rest", "task")[(k // 4) % 2] for k in range(n)]
+    rng = np.random.default_rng(run)
+    values = [float(c == "task") * d + 0.3 * rng.standard_normal() for c in cond]
+    data = {"sensor_power": values}
+    if rewarded:
+        data["reward_sensor_power"] = [float(k % 3 == 0) for k in range(n)]
+        data["threshold_sensor_power"] = [0.5] * n
+    payload = {
+        "meta": {"modalities": ["sensor_power"], **({"start_time": start} if start else {})},
+        "data": data,
+        "windows": {"onset": [0.5 * k for k in range(n)], "duration": [1.0] * n, "condition": cond},
+    }
+    beh = nf.subject_dir / "beh"
+    beh.mkdir(parents=True, exist_ok=True)
+    f = beh / f"sub-sub01_ses-01_task-neurofeedback_run-{run:02d}_beh.json"
+    f.write_text(json.dumps(payload))
+    return f
+
+
+def test_the_report_compares_the_runs_so_far(tmp_path):
+    import datetime as dt
+
+    nf = _report_ready(_make_rt_stream(tmp_path))
+    _saved_run(nf, 1, "2026-01-01T10:00:00+00:00", d=0.2)
+    _saved_run(nf, 2, "2026-01-01T10:10:00+00:00", rewarded=False)  # no feedback
+    _saved_run(nf, 3, "2026-01-01T10:20:00+00:00", d=2.0)
+    _saved_run(nf, 4, "2026-01-01T10:30:00+00:00")  # after this one: not so far
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback_run-03"
+    html = nf.create_report().read_text(encoding="utf-8")
+    assert "Runs so far" in html and "Task − rest (d)" in html
+    assert "run 2 (no feedback)" in html and "run 3 ← this run" in html
+    assert "run 4" not in html
+    assert "left out of the slope" in html  # run 2 has no feedback
+
+    # Not saved yet: the runs recorded before it, none marked as this one.
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback_run-05"
+    nf._session_start_time = dt.datetime(2026, 1, 1, 10, 25, tzinfo=dt.timezone.utc)
+    html = nf.create_report().read_text(encoding="utf-8")
+    assert "run 3" in html and "run 4" not in html and "this run" not in html
+    assert "Runs so far" not in nf.create_report(include_runs=False).read_text(encoding="utf-8")
+
+
+def test_the_runs_so_far_by_time_not_by_count(tmp_path):
+    import datetime as dt
+
+    nf = _report_ready(_make_rt_stream(tmp_path))
+    _saved_run(nf, 1, None)  # saved before 1.4: no start time
+    _saved_run(nf, 2, None)
+    _saved_run(nf, 3, "2026-01-01T10:30:00+00:00")
+    _saved_run(nf, 4, "2026-01-01T10:40:00+00:00")
+    _saved_run(nf, 6, "2026-01-01T11:00:00+00:00")  # after this one
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback_run-05"
+    nf._session_start_time = dt.datetime(2026, 1, 1, 10, 50, tzinfo=dt.timezone.utc)
+    html = nf.create_report().read_text(encoding="utf-8")
+    assert all(f">run {k}<" in html for k in (1, 2, 3, 4)) and "run 6" not in html
+
+
+def test_an_earlier_recording_under_the_same_name_is_not_this_run(tmp_path):
+    import datetime as dt
+
+    nf = _report_ready(_make_rt_stream(tmp_path))
+    first = _saved_run(nf, 1, "2026-01-01T10:00:00+00:00")
+    first.rename(first.with_name("sub-sub01_ses-01_task-neurofeedback_beh.json"))  # no run=
+    _saved_run(nf, 2, "2026-01-01T10:10:00+00:00")
+    # A second recording without run=, its report made before it is saved.
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback"
+    nf._session_start_time = dt.datetime(2026, 1, 1, 10, 20, tzinfo=dt.timezone.utc)
+    html = nf.create_report().read_text(encoding="utf-8")
+    assert "Runs so far" in html and "this run" not in html and ">run 2<" in html
+
+
+def test_one_run_is_not_compared(tmp_path):
+    nf = _report_ready(_make_rt_stream(tmp_path))
+    _saved_run(nf, 1, "2026-01-01T10:00:00+00:00")
+    nf._session_stem = "sub-sub01_ses-01_task-neurofeedback_run-01"
+    assert "Runs so far" not in nf.create_report().read_text(encoding="utf-8")

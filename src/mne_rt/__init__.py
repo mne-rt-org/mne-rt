@@ -66,6 +66,7 @@ from mne_rt.combiners import (  # noqa: F401 — public API
 )
 from mne_rt.decoding import RTDecode
 from mne_rt.lsl_output import LSLSender
+from mne_rt.monitor import SessionMonitor
 from mne_rt.osc import OSCSender
 from mne_rt.protocols import (
     LinearTrendProtocol,
@@ -144,6 +145,7 @@ __all__ = [
     "BadChannelDetector",
     "OSCSender",
     "LSLSender",
+    "SessionMonitor",
     "FeatureCombiner",
     "WeightedSumCombiner",
     "GeometricMeanCombiner",

@@ -105,6 +105,8 @@ class TFRPlot(QMainWindow):
 
     Baseline correction uses dB change: ``10 * log10(power / baseline_mean)``.
 
+    .. versionadded:: 1.0.0
+
     Parameters
     ----------
     ch_names : list of str
@@ -112,20 +114,22 @@ class TFRPlot(QMainWindow):
     sfreq : float
         Sampling frequency in Hz.
     tmin : float
-        Epoch start (s).
+        Epoch start in seconds from the event, as the epochs have it
+        (``RTEpochs(tmin=...)``).
     tmax : float
-        Epoch end (s).
+        Epoch end in seconds from the event (``RTEpochs(tmax=...)``).
     event_id : dict[str, int]
         Condition label → marker integer.
-    freqs : ndarray or None
-        Frequencies of interest (Hz).  Default ``np.arange(4, 50, 2)``.
-    n_cycles : ndarray, float, or None
-        Number of cycles per frequency for Morlet wavelets.  Default
-        ``freqs / 2`` (half-cycle per frequency).
-    channels : list of str or None
-        Channels to display.  When ``None``, up to 4 channels are
-        auto-selected (see :meth:`_auto_channels`).
-    mode : {'induced', 'evoked'}
+    freqs : ndarray or None, default None
+        Frequencies of interest (Hz).  ``None`` gives ``np.arange(4, 50, 2)``.
+    n_cycles : ndarray, float, or None, default None
+        Number of cycles per frequency for Morlet wavelets.  ``None`` gives
+        ``freqs / 2``: every wavelet half a second long.
+    channels : list of str or None, default None
+        Channels to display at startup; the panel's scalp map then picks up
+        to 8. When ``None``, up to 4: those of Cz, Pz, Oz, Fz, C3 and C4
+        found, then the first channels.
+    mode : {'induced', 'evoked'}, default 'induced'
         Computation mode.  ``'induced'`` averages per-epoch TFRs;
         ``'evoked'`` computes the TFR of the trial average.
     baseline : tuple or None, default (None, 0)
@@ -133,19 +137,35 @@ class TFRPlot(QMainWindow):
         normalisation.  ``None`` on either side means epoch edge.
     decim : int, default 4
         Decimation factor applied along the time axis before display.
-    info : mne.Info or None
-        Unused at present; reserved for future layout features.
+    info : mne.Info or None, default None
+        Places the sensors of the scalp map that picks the channels.
+    montage : str, default "standard_1020"
+        Fallback positions for that map, when ``info`` has none.
     window_size : tuple of int, default (1440, 900)
         Initial window size in pixels.
         With the default, the window reopens where it was last closed;
         another size is used every time.
-    verbose : bool, str, or None
-
-    .. versionadded:: 1.0.0
+    verbose : bool, str, or None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
     mne_rt.RTEpochs : Drives this plot via :meth:`update`.
+
+    Examples
+    --------
+    Each condition's time-frequency power at a few channels, from the epochs so far:
+
+    >>> info = rt.epochs_stream_.info  # an RTEpochs, connected
+    >>> plot = TFRPlot(
+    ...     info.ch_names, info["sfreq"], tmin=rt.tmin, tmax=rt.tmax,
+    ...     event_id=rt.event_id, info=info,
+    ... )
+    >>> plot.show()
+    >>> plot.update(*rt.get_trials())  # all epochs so far, less those marked bad
+
+    :meth:`update` may be called from any thread, e.g. from
+    ``RTEpochs``'s ``on_trial`` after each epoch.
     """
 
     # Emitted from the worker thread; Qt delivers it to _redraw on the main
@@ -181,7 +201,6 @@ class TFRPlot(QMainWindow):
         self._redraw_sig.connect(self._redraw)
         set_log_level(verbose)
 
-        # Public attributes
         self.ch_names = list(ch_names)
         self.sfreq = float(sfreq)
         self.tmin = float(tmin)
@@ -191,13 +210,11 @@ class TFRPlot(QMainWindow):
         self.baseline = baseline
         self.decim = max(1, int(decim))
 
-        # Conditions
         self._conditions = list(event_id.keys())
         self._cmap = {
             c: _COND_COLORS[i % len(_COND_COLORS)] for i, c in enumerate(self._conditions)
         }
 
-        # Time axis
         self._n_t = int(round((tmax - tmin) * sfreq)) + 1
         self._times = np.linspace(tmin, tmax, self._n_t)
         # Decimated time axis — mirrors what tfr_array_morlet returns with
@@ -205,7 +222,6 @@ class TFRPlot(QMainWindow):
         self._times_dec = self._times[:: self.decim]
         self._n_t_dec = len(self._times_dec)
 
-        # Frequencies
         if freqs is None:
             freqs = np.arange(4, 50, 2, dtype=float)
         self._freqs = np.asarray(freqs, dtype=float)
@@ -219,7 +235,6 @@ class TFRPlot(QMainWindow):
 
         self.montage = montage
 
-        # Display channels
         self._display_chs = self._auto_channels(channels)
         self._display_idx = [self.ch_names.index(c) for c in self._display_chs]
 
@@ -227,9 +242,7 @@ class TFRPlot(QMainWindow):
         self._info = info
         self._selector = None
 
-        # Normalisation mode
-        # 'db'  — dB change from baseline  (default)
-        # 'raw' — raw power in µV²/Hz (no normalisation)
+        # 'db': dB change from baseline (default); 'raw': power in µV²/Hz.
         self._norm_mode = "db"
 
         # One worker at a time, rerun if anything changed meanwhile. The flags change
@@ -243,19 +256,16 @@ class TFRPlot(QMainWindow):
         # so that _redraw never pairs one pass's result with another's labels.
         self._tfr_pass: Optional[tuple[dict, dict, list[str]]] = None
 
-        # Colormap & color limits
         self._cmap_name = "hot"
         self._cmap_lut = self._build_colormap()
         self._vmin: Optional[float] = None  # None = auto
         self._vmax: Optional[float] = None
 
-        # Widget dicts (populated in _build_ui)
         self._image_items: list[list[pg.ImageItem]] = []  # [cond_i][ch_i]
         self._plot_items: list[list[pg.PlotItem]] = []  # [cond_i][ch_i]
         self._ch_row_checks: dict[str, QCheckBox] = {}
         self._cond_n_lbl: dict[str, QLabel] = {}
 
-        # Build window
         self.setWindowTitle("MNE-RT — TFR Plot")
         # Reopens where it was last closed, unless given a size: that one, always.
         fit_to_screen(self, *window_size, remember=tuple(window_size) == (1440, 900))
@@ -419,16 +429,13 @@ class TFRPlot(QMainWindow):
 
         pg.setConfigOptions(antialias=False, background=_BG, foreground=_DIM)
 
-        # Canvas
         self._gl_widget = pg.GraphicsLayoutWidget()
         self._gl_widget.setBackground(_BG)
         self._gl_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         root.addWidget(self._gl_widget, stretch=1)
 
-        # Sidebar
         root.addWidget(self._build_sidebar())
 
-        # TFR grid
         self._build_tfr_grid()
 
     def _build_tfr_grid(self) -> None:
@@ -438,9 +445,8 @@ class TFRPlot(QMainWindow):
         n_conds = len(self._conditions)
         n_chs = len(self._display_chs)
 
-        # Every map is the same size: the channel names are in rows of their
-        # own, the frequency axes in column 0 and the time axes in the last row,
-        # rather than on the edge maps, which they made smaller.
+        # All maps one size: channel names in rows of their own, frequency axes in
+        # column 0, time axes in the last row.
         px = _theme.pixel_ratio(self)
 
         # Row 0: condition title labels
@@ -470,9 +476,8 @@ class TFRPlot(QMainWindow):
                     time_axis = _theme.linked_axis("bottom", plot.getViewBox(), px, size=9)
                     time_axis.setLabel("Time", units="ms", **_theme.axis_title(10))
                     layout.addItem(time_axis, row=plot_row + 1, col=cond_i + 1)
-                # Equal stretch alone left the columns unequal: Qt shares the
-                # room out by the cells' preferred sizes, which the condition
-                # names set. One minimum and preferred size for all evens them.
+                # Qt shares room by the cells' preferred sizes, which the condition names
+                # set: one minimum and preferred size for all evens the columns.
                 layout.layout.setRowStretchFactor(name_row, 0)
                 layout.layout.setRowStretchFactor(plot_row, 1)
                 layout.layout.setRowMinimumHeight(plot_row, _MAP_MIN)
@@ -491,7 +496,6 @@ class TFRPlot(QMainWindow):
                 self._image_items[cond_i].append(img)
                 self._plot_items[cond_i].append(plot)
 
-        # Align all axes explicitly
         f_min = float(self._freqs[0]) if len(self._freqs) else 0.0
         f_max = float(self._freqs[-1]) if len(self._freqs) else 100.0
         t0_ms = float(self._times_dec[0] * 1000.0)
@@ -538,7 +542,6 @@ class TFRPlot(QMainWindow):
         ly.setContentsMargins(6, 6, 6, 6)
         outer = ly
 
-        # CHANNELS (topomap selector)
         ly = _panel.group(outer, "Channels")
 
         self._sel_lbl = QLabel(", ".join(self._display_chs))
@@ -977,7 +980,6 @@ class TFRPlot(QMainWindow):
             else:
                 g_vmin, g_vmax = -3.0, 3.0
 
-        # Update images
         for cond_i, cond in enumerate(self._conditions):
             pwr = tfr_result.get(cond)
             if pwr is None or not current:
@@ -986,7 +988,6 @@ class TFRPlot(QMainWindow):
                 # ImageItem expects (n_times_dec, n_freqs)
                 self._image_items[cond_i][ch_i].setImage(pwr[ch_i].T, levels=(g_vmin, g_vmax))
 
-        # Re-lock axis ranges on every cell
         if self._plot_items and len(self._freqs):
             f_min = float(self._freqs[0])
             f_max = float(self._freqs[-1])

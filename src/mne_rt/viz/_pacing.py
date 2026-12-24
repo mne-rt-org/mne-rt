@@ -1,8 +1,72 @@
-"""Slow the live viewers down while the Qt event loop runs late."""
+"""Slow the live viewers down while the Qt event loop runs late, and time them."""
 
 from __future__ import annotations
 
 import time
+
+from mne_rt._logging import logger
+
+
+class FrameClock:
+    """A viewer's frame time: its draw and the paint that follows, averaged.
+
+    pyqtgraph paints later in the event loop, so the time spent in the draw
+    call alone is a small part of a frame: :meth:`timed_paint` adds the paint.
+    Said once, at INFO, when frames take longer than the time between them.
+
+    Parameters
+    ----------
+    name : str
+        The viewer, as the log names it.
+    budget_ms : float
+        The time between two frames: 33 ms at 30 fps.
+    hint : str
+        What makes this viewer draw faster, appended to the message.
+    """
+
+    SETTLE = 30  # frames before the average is trusted
+
+    def __init__(self, name: str, budget_ms: float = 1000.0 / 30, hint: str = "") -> None:
+        self.name, self.budget_ms, self.hint = name, float(budget_ms), hint
+        self.frame_ms = 0.0
+        self.n_frames = 0
+        self._pending = None
+        self._said = False
+
+    def draw(self, ms: float) -> None:
+        """The draw's time; the frame ends with the next paint."""
+        # The latest only: a hidden window draws without painting.
+        self._pending = ms
+
+    def paint(self, ms: float, detail: str = "") -> None:
+        if self._pending is None:  # a hover or a resize repaints: no frame
+            return
+        frame = self._pending + ms
+        self._pending = None
+        self.frame_ms = frame if not self.n_frames else 0.9 * self.frame_ms + 0.1 * frame
+        self.n_frames += 1
+        if not self._said and self.n_frames >= self.SETTLE and self.frame_ms > self.budget_ms:
+            self._said = True
+            logger.info(
+                "%s takes about %.0f ms a frame%s, more than the %.0f ms between frames: "
+                "it refreshes less often.%s",
+                self.name,
+                self.frame_ms,
+                detail,
+                self.budget_ms,
+                f" {self.hint}" if self.hint else "",
+            )
+
+    def timed_paint(self, view, detail=lambda: "") -> None:
+        """Time ``view``'s paint events, a pyqtgraph view, into this clock."""
+        paint = type(view).paintEvent
+
+        def _paint(event):
+            t0 = time.perf_counter()
+            paint(view, event)
+            self.paint(1e3 * (time.perf_counter() - t0), detail())
+
+        view.paintEvent = _paint
 
 
 class LoadShedder:
@@ -60,6 +124,15 @@ class LoadShedder:
     def _set(self, factor: float) -> None:
         if factor == self.factor:
             return
+        if self.factor == 1.0 and not getattr(self, "_said", False):
+            self._said = True
+            logger.info(
+                "The viewers cannot be drawn at full rate here (the event loop runs "
+                "%.0f ms late): they now refresh less often, up to %.0fx, to keep the "
+                "windows responsive.",
+                self._lag,
+                self._max,
+            )
         self.factor = factor
         for timer, base_ms in self._timers:
             timer.setInterval(int(round(base_ms * factor)))

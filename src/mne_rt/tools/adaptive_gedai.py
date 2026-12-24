@@ -51,9 +51,8 @@ try:
         compute_wavelet_level,
     )
 except ImportError as exc:
-    # Raising here would make `import mne_rt` fail without gedai, since this
-    # module is imported by mne_rt/__init__.py and rt_stream.py. Defer the error
-    # to the point of use instead.
+    # Raised where it is used: `import mne_rt` loads this module and must work
+    # without gedai.
     _GEDAI_IMPORT_ERROR: ImportError | None = exc
 else:
     _GEDAI_IMPORT_ERROR = None
@@ -63,6 +62,14 @@ from mne_rt._logging import logger
 
 class AdaptiveMultibandGEDAIDenoiser:
     """Streaming adaptive multiband GEDAI.
+
+    Each chunk is split into wavelet bands, each band cleaned by its own
+    generalised eigendecomposition against a reference covariance (the
+    leadfield's, or the baseline's), with the band's covariance following the
+    data over a trailing epoch. In a session,
+    ``nf.fit_gedai(multiband="causal")`` fits one on the baseline and applies
+    it to every chunk. Needs the ``gedai`` package (``pip install mne-rt[gedai]``),
+    which is non-commercial and patent-pending.
 
     Parameters
     ----------
@@ -122,6 +129,15 @@ class AdaptiveMultibandGEDAIDenoiser:
     Ros, T., Férat, V., Huang, Y., et al. (2025). Return of the GEDAI:
     Unsupervised EEG Denoising based on Leadfield Filtering. *bioRxiv*.
     https://doi.org/10.1101/2025.10.04.680449
+
+    Examples
+    --------
+    Fitted on a baseline against the leadfield, then cleaning each new chunk
+    in order:
+
+    >>> den = AdaptiveMultibandGEDAIDenoiser(n_channels=64, sfreq=250.0)
+    >>> den.fit(baseline, leadfield)  # (64, n_samples), (64, n_sources)
+    >>> clean = den.update_and_denoise(chunk)  # (64, n_new): lags by den.latency
     """
 
     def __init__(
@@ -214,7 +230,7 @@ class AdaptiveMultibandGEDAIDenoiser:
 
         Returns
         -------
-        self
+        self : AdaptiveMultibandGEDAIDenoiser
         """
         data = self._validate_data(data)
         n_samples = data.shape[1]
@@ -745,6 +761,11 @@ class _CausalGEDAIWindow:
         self._clean = np.empty((model.n_channels, 0))
         self._raw = np.empty((model.n_channels, 0))
         self._times = np.empty(0)
+
+    @property
+    def last_timestamp(self) -> float | None:
+        """The newest sample cleaned so far, on the stream's clock."""
+        return self._last_timestamp
 
     def update(
         self,
