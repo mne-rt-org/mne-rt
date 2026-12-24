@@ -51,6 +51,7 @@ class CWLReferenceDenoiser:
         self.overlap = float(overlap)
         self.ridge = float(ridge)
         self.delay_seconds = float(delay_seconds)
+        self.reference_picks = None
         self._fitted = False
         self._coefficients = None
         self._sfreq = None
@@ -67,7 +68,9 @@ class CWLReferenceDenoiser:
         if eeg.ndim != 2:
             raise ValueError(f"eeg must have shape (channels, samples), got {eeg.shape}")
         if reference.ndim != 2:
-            raise ValueError(f"reference must have shape (channels, samples), got {reference.shape}")
+            raise ValueError(
+                f"reference must have shape (channels, samples), got {reference.shape}"
+            )
         if eeg.shape[1] != reference.shape[1]:
             raise ValueError(
                 f"eeg and reference need the same number of channels? and samples; "
@@ -121,7 +124,13 @@ class CWLReferenceDenoiser:
             if x.shape[0] == 0:
                 continue
             gram = x.T @ x
-            gram += self.ridge * max(1.0, float(np.trace(gram) / max(1, gram.shape[0]))) * np.eye(gram.shape[0])
+            reference_scale = max(1.0, float(np.trace(gram) / max(1, gram.shape[0])))
+            if np.linalg.matrix_rank(gram) < gram.shape[0]:
+                raise RuntimeError(
+                    "CWL reference matrix is degenerate or rank-deficient; "
+                    "use independent, non-constant CWL channels."
+                )
+            gram += self.ridge * reference_scale * np.eye(gram.shape[0])
             coef = np.linalg.lstsq(gram, x.T @ y, rcond=None)[0]
             coefficients += coef.T
             fitted += 1
@@ -155,5 +164,9 @@ class CWLReferenceDenoiser:
     ) -> np.ndarray:
         """Transform a streaming chunk; optionally refit on that chunk first."""
         if refit:
+            if not self._fitted:
+                raise RuntimeError("CWLReferenceDenoiser must be fit before refitting")
+            if self._sfreq is None:
+                raise RuntimeError("CWLReferenceDenoiser has no sampling frequency")
             self.fit(eeg, reference, sfreq=float(self._sfreq))
         return self.transform(eeg, reference)

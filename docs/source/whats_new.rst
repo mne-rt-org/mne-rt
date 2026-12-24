@@ -112,6 +112,11 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- Real-time carbon-wire-loop (CWL) reference correction: use
+  :class:`~mne_rt.tools.CWLReferenceDenoiser` directly or
+  ``artifact_correction="cwl"`` with :meth:`~mne_rt.RTStream.fit_cwl`.
+  It removes contamination explained by explicitly selected reference channels;
+  it is separate from MRI gradient and ECG/pulse artifact correction.
 - Adaptive z-scoring (``normalize`` with ``alpha > 0``) overestimated the input variance by ``2/(2-alpha)``
   and, by scoring a window after folding it in, could never pass ``|z| = (1-alpha)/sqrt(alpha)`` (2.85 at
   ``alpha=0.1``). Each window is now scored first, then folded in with a discounted Welford update.

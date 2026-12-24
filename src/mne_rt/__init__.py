@@ -87,6 +87,7 @@ from mne_rt.tools import ORICA, GEDAIDenoiser
 from mne_rt.tools.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser
 from mne_rt.tools.asr import ASRDenoiser
 from mne_rt.tools.bad_channel_detector import BadChannelDetector
+from mne_rt.tools.cwl import CWLReferenceDenoiser
 from mne_rt.tools.lms import AdaptiveLMSFilter
 from mne_rt.tools.maxwell import RTMaxwellFilter
 
@@ -137,6 +138,7 @@ __all__ = [
     "AdaptiveMultibandGEDAIDenoiser",
     "AdaptiveLMSFilter",
     "ASRDenoiser",
+    "CWLReferenceDenoiser",
     "RTMaxwellFilter",
     "ThresholdProtocol",
     "ZScoreProtocol",
