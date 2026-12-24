@@ -50,7 +50,8 @@ dependencies:
   # Packages only available (or faster) via pip
   - pip:
     - mne-lsl>=1.7
-    - mne-icalabel>=0.4
+    - mne-icalabel>=0.5.1
+    - onnxruntime>=1.19
     - fooof>=1.0
     - pyunlocbox>=0.5.2,<0.6
     - pactools>=0.3

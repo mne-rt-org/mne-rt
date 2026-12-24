@@ -12,6 +12,7 @@ from mne_rt.tools.tools import (
     compute_bandpower,
     compute_fft,
     compute_instantaneous_phase,
+    create_blink_template,
     get_canonical_freqs,
     get_params,
     log_degree_barrier,
@@ -271,6 +272,51 @@ def test_compute_bandpower_unsupported_method_raises():
     data = _alpha_data()
     with pytest.raises(ValueError, match="Unsupported method"):
         compute_bandpower(data, _BP_SFREQ, (8.0, 13.0), method="not_a_method")
+
+
+def test_create_blink_template_without_iclabel_backend_fails_fast(monkeypatch):
+    """Plain-install regression (#205): with neither onnxruntime nor PyTorch
+    importable, fail with install instructions before fitting ICA (``raw`` is
+    None here, so any later failure would look completely different)."""
+    import importlib.util
+
+    real_find_spec = importlib.util.find_spec
+
+    def fake_find_spec(name, *args, **kwargs):
+        if name in {"onnxruntime", "torch"}:
+            return None
+        return real_find_spec(name, *args, **kwargs)
+
+    monkeypatch.setattr(importlib.util, "find_spec", fake_find_spec)
+    with pytest.raises(ImportError, match="onnxruntime"):
+        create_blink_template(None)
+
+
+def test_create_blink_template_runs_with_iclabel_backend():
+    """The plain-install path (#205): with a backend present, template
+    creation runs ICA + ICLabel to completion. Whether this synthetic blink
+    clears the 0.5 probability threshold is ICLabel's call, so accept either
+    ``None`` or a finite topography of the right shape."""
+    import mne
+
+    from mne_rt.tools.tools import _has_iclabel_backend
+
+    if not _has_iclabel_backend():
+        pytest.skip("no ICLabel backend (onnxruntime/torch) installed")
+    rng = np.random.default_rng(0)
+    sfreq = 256.0
+    data = rng.normal(0, 1e-6, (8, int(10 * sfreq)))
+    t = np.arange(data.shape[1]) / sfreq
+    blink = np.exp(-0.5 * ((t - 5.0) / 0.08) ** 2)
+    data[0] += 100e-6 * blink
+    data[1] += 50e-6 * blink
+    info = mne.create_info(["Fp1", "Fp2", "F3", "F4", "C3", "C4", "P3", "P4"], sfreq, "eeg")
+    info.set_montage("easycap-M1", on_missing="ignore")
+    raw = mne.io.RawArray(data, info, verbose=False)
+    template = create_blink_template(raw, max_iter=100, n_components=4)
+    if template is not None:
+        assert template.shape == (8,)
+        assert np.all(np.isfinite(template))
 
 
 # compute_fft

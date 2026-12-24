@@ -1,4 +1,5 @@
 import functools
+import importlib.util
 import os.path as op
 import time
 from copy import deepcopy
@@ -1088,6 +1089,34 @@ def remove_blinks_lms(data, ref_ch_idx=0, n_taps=5, mu=0.05, sfreq=None):
     )
 
 
+def _has_iclabel_backend() -> bool:
+    """Whether an ICLabel backend (onnxruntime or PyTorch) is installed.
+
+    Looked up with ``find_spec``, not imported: importing torch just to test
+    for it would defeat the point, the same reason ``require_qt`` probes for
+    a Qt binding instead of importing one.
+    """
+    return any(importlib.util.find_spec(name) is not None for name in ("onnxruntime", "torch"))
+
+
+def _require_iclabel_backend() -> None:
+    """Fail fast, with install instructions, when no ICLabel backend is present.
+
+    ``mne-icalabel`` is a core dependency, but its classifier needs a backend
+    at run time; mne-rt depends on onnxruntime for it (skipped only on Intel
+    Macs with Python 3.14+, which have no onnxruntime wheel).  Checking here,
+    before the expensive ICA fit, turns a broken or partial install (e.g.
+    ``--no-deps``) into one clear instruction instead of a late ImportError
+    from inside ICLabel.
+    """
+    if not _has_iclabel_backend():
+        raise ImportError(
+            "ICLabel needs a runtime backend: install onnxruntime or torch "
+            "(e.g. `pip install onnxruntime`), then retry. mne-rt depends on "
+            "onnxruntime, so this usually means a partial install."
+        )
+
+
 def create_blink_template(
     raw,
     max_iter=800,
@@ -1124,7 +1153,13 @@ def create_blink_template(
     template_blink_comp : np.ndarray or None
         Spatial topography of the blink component (shape: n_channels,), or
         ``None`` if no component exceeds *iclabel_threshold*.
+
+    Raises
+    ------
+    ImportError
+        If neither onnxruntime nor PyTorch is installed (no ICLabel backend).
     """
+    _require_iclabel_backend()
     _fit_params = fit_params if fit_params is not None else {"extended": True}
 
     ica = ICA(
