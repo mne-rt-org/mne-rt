@@ -53,15 +53,11 @@ class TransferProtocol:
     zscore_threshold : float, default 0.5
         Minimum absolute z-score required to issue a reward.  Must be >= 0.
     adapt_rate : float, default 0.0
-        Controls how quickly the running statistics adapt to the new session.
-        Set to ``0.0`` to freeze the prior statistics (pure transfer).
-        Each prior sample counts as one observation and each new value adds
-        ``adapt_rate`` of an observation (must be in ``[0, 1)``), so this is
-        an observation weight rather than an EMA retention factor: after
-        ``k`` evaluations the prior carries weight ``n_prior`` against
-        ``k * adapt_rate`` for the new session, and its share of the total
-        halves after ``n_prior / adapt_rate`` evaluations.  Higher values
-        let the statistics drift toward the current session faster.
+        How fast the statistics move to the new session, in ``[0, 1)``: each
+        prior sample counts as one observation and each new value as
+        ``adapt_rate`` of one, so the prior's share of the weight halves after
+        ``n_prior / adapt_rate`` evaluations. ``0.0`` freezes the prior
+        statistics (pure transfer).
     smoothing : float, default 0.0
         EMA smoothing coefficient applied to the raw input before z-scoring.
         Must be in ``[0, 1)``.  ``0.0`` disables smoothing.
@@ -79,24 +75,11 @@ class TransferProtocol:
 
     Notes
     -----
-    The Welford accumulator is initialised with the prior samples at weight 1
-    each::
-
-        weight = len(prior_data)
-        mean   = mean(prior_data)
-        M2     = var(prior_data, ddof=1) * (weight - 1)
-
-    so the running ``std_`` before any adaptation equals the prior standard
-    deviation.  When ``adapt_rate > 0`` each new value is folded in with
-    weight ``adapt_rate`` using the weighted Welford update: the total weight
-    becomes ``weight + adapt_rate``, the mean moves by
-    ``adapt_rate / weight_new * (value - mean)``, and ``M2`` gains
-    ``adapt_rate * weight_old / weight_new * (value - mean)**2``.  The
-    variance is ``M2 / (weight - 1)``, the sample-variance denominator for
-    observations counted in these units (``adapt_rate`` as a fraction of a
-    prior-sized observation), so as ``adapt_rate`` tends to 0 the statistics
-    approach the frozen prior continuously.  The prior is never discarded;
-    its share of the total weight shrinks as new values arrive.
+    The statistics start from the prior samples, each of weight 1, so
+    ``std_`` is the prior's until the session moves it. Each new value is
+    added with weight ``adapt_rate`` by the weighted Welford update: the mean,
+    ``M2`` and the variance's divisor (the total weight minus 1) count the
+    same weights, so a small ``adapt_rate`` stays close to the frozen prior.
 
     Examples
     --------
@@ -127,7 +110,6 @@ class TransferProtocol:
         adapt_rate: float = 0.0,
         smoothing: float = 0.0,
     ) -> None:
-        # Parameter validation
         if direction not in ("up", "down"):
             raise ValueError(f"direction must be 'up' or 'down', got {direction!r}")
         if zscore_threshold < 0.0:
@@ -137,7 +119,6 @@ class TransferProtocol:
         if not (0.0 <= smoothing < 1.0):
             raise ValueError(f"smoothing must be in [0, 1), got {smoothing}")
 
-        # Load prior data from file
         fname = Path(fname)
         if not fname.exists():
             raise FileNotFoundError(f"Prior-session file not found: {fname}")
@@ -164,7 +145,6 @@ class TransferProtocol:
                 f"with at least 2 elements; got shape {prior_data.shape}."
             )
 
-        # Store constructor parameters
         self.fname: Path = fname
         self.modality: str = modality
         self.direction: str = direction
@@ -172,15 +152,13 @@ class TransferProtocol:
         self.adapt_rate: float = adapt_rate
         self.smoothing: float = smoothing
 
-        # Compute and cache prior statistics
         self._prior_data: np.ndarray = prior_data
         self._prior_mean: float = float(np.mean(prior_data))
         self._prior_std: float = float(np.std(prior_data, ddof=1))
         self._n_prior: int = len(prior_data)
         if usable_std(self._prior_std, self._prior_mean) <= 0.0:
-            # Every window would standardise to 0.0, so the subject could never
-            # be rewarded -- and nothing downstream would say why. Better to
-            # refuse here, where there is a filename to name.
+            # Every window would standardise to 0.0 and never be rewarded: refused here,
+            # where there is a file to name.
             raise ValueError(
                 f"Prior data for modality {modality!r} in {fname} has no usable "
                 f"spread (std={self._prior_std!r} about a mean of {self._prior_mean!r}, "
@@ -194,8 +172,6 @@ class TransferProtocol:
         self._judged: Optional[float] = None
         self._zscore: float = 0.0
 
-        # Prior values each contribute weight 1, so the initial weight is
-        # n_prior and M2 = sample_var * (weight - 1).
         self._welford_weight: float = float(self._n_prior)
         self._welford_mean: float = self._prior_mean
         self._welford_m2: float = self._prior_std**2 * (self._n_prior - 1)
@@ -228,7 +204,6 @@ class TransferProtocol:
         mean/std.  When ``adapt_rate > 0`` new samples gradually shift the
         running statistics toward the current session distribution.
         """
-        # EMA smoothing
         if self.smoothing > 0.0:
             if self._smoothed is None:
                 self._smoothed = float(value)
@@ -240,17 +215,8 @@ class TransferProtocol:
         smoothed = self._smoothed
         self._n_evaluated += 1
 
-        # Weighted Welford update with observation weight w = adapt_rate.
-        # Prior samples each have weight 1, so the new value adds w to the
-        # total weight (treating w as that fraction of an observation) and
-        # shifts the mean by (w / weight_new) * delta.  M2 gains
-        # w * weight_old / weight_new * delta**2, written below as
-        # w * delta * (smoothed - new_mean) to avoid keeping the old weight.
-        # Using the same weight in the mean, M2 and the variance divisor
-        # (weight - 1) keeps small w continuous with the frozen prior, instead
-        # of shrinking the variance as the unweighted count would.  This is
-        # the frequency-weight (pseudo-observation) convention, not the
-        # reliability-weight denominator weight - sum(w**2) / weight.
+        # Weighted Welford (West, 1979): the same weight in the mean, M2 and
+        # the divisor keeps a small adapt_rate continuous with the frozen prior.
         if self.adapt_rate > 0.0:
             w = self.adapt_rate
             new_weight = self._welford_weight + w
@@ -264,11 +230,9 @@ class TransferProtocol:
             # Frozen prior: no state update; z-score is purely against prior
             pass
 
-        # Compute std and z-score
         self._zscore = zscore(smoothed, self._welford_mean, self._current_std())
         self._judged = self.current_threshold  # the statistics this z-score used
 
-        # Reward criterion
         if self.direction == "up":
             crossed = self._zscore > self.zscore_threshold
         else:
@@ -333,12 +297,8 @@ class TransferProtocol:
         return self._welford_mean
 
     def _current_std(self) -> float:
-        """Running standard deviation, prior-seeded.
-
-        Single source of truth for :meth:`evaluate` and :attr:`std_`, which
-        previously each carried their own copy of this expression — which is
-        why the same floor had to be fixed twice in this file.
-        """
+        """Running standard deviation, prior-seeded, for :meth:`evaluate` and
+        :attr:`std_` alike."""
         if self._welford_weight >= 2:
             std = welford_std(self._welford_m2, self._welford_weight)
         else:

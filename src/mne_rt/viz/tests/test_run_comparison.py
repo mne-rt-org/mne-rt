@@ -227,7 +227,7 @@ def _blocked(values, n=40, block=4, ref=None, paused=()):
 
 
 def test_blocks_are_runs_of_one_condition():
-    from mne_rt.viz.run_comparison import _blocks
+    from mne_rt._runs import blocks as _blocks
 
     assert _blocks(["a", "a", None, "b", "b", "a"]) == [("a", 0, 2), ("b", 3, 5), ("a", 5, 6)]
 

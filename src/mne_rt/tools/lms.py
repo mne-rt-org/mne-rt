@@ -199,7 +199,6 @@ class AdaptiveLMSFilter:
             W += (self.mu / (self._power + power + 1e-300)) * np.outer(e, x)
         if self.n_taps > 1:
             self._tail = padded[-(self.n_taps - 1) :].copy()
-        # Reference channel passes through unchanged
         cleaned[self.ref_ch_idx] = data[self.ref_ch_idx]
         self.weights_ = W
         return cleaned

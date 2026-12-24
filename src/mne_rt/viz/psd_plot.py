@@ -102,7 +102,8 @@ class PSDPlot(QMainWindow):
         The frequency range drawn, in Hz. ``fmax`` is clipped to Nyquist.
     band : tuple of float | None
         The feedback band ``(f_low, f_high)`` in Hz, shaded, and where the peak
-        is looked for. ``None`` shades nothing and looks over the whole range.
+        is looked for, on the curve drawn (relative to the baseline's, in that
+        mode). ``None`` shades nothing and looks over the whole range.
     log : bool
         Power in dB (``True``) or linear units. The side panel switches between
         these and power relative to the baseline's, in dB.
@@ -111,8 +112,13 @@ class PSDPlot(QMainWindow):
         draws each window's own.
     channels : list of str | None
         Channels drawn on their own at start (up to eight).
-    verbose : bool | str | int | None
-        Control verbosity of the logging output.
+    verbose : bool | str | int | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
+
+    See Also
+    --------
+    mne_rt.viz.SpectrogramPlot : The spectrum over time.
+    mne_rt.viz.TopomapPlot : Band power on the scalp.
 
     Notes
     -----
@@ -120,6 +126,20 @@ class PSDPlot(QMainWindow):
     and the baseline alike, so the two can be compared. The side panel also
     sets the range drawn, the band (or drag its edges on the plot) and the
     smoothing while the session runs.
+
+    Examples
+    --------
+    In a session, ``nf.record_main(..., viewers=["psd"])`` opens it, with
+    the baseline's spectrum under the windows'. On its own:
+
+    >>> from qtpy.QtWidgets import QApplication
+    >>> app = QApplication.instance() or QApplication([])
+    >>> info = mne.create_info(["Fz", "Cz", "Pz", "Oz"], 250.0, "eeg")
+    >>> info.set_montage("standard_1020")
+    >>> plot = PSDPlot(info, fmin=1.0, fmax=40.0, band=(8.0, 12.0))
+    >>> plot.show()
+    >>> plot.set_baseline(baseline_data, n_times=250)  # (n_channels, n_samples)
+    >>> plot.push(window)  # (n_channels, 250): one 1 s window
 
     .. versionadded:: 1.4.0
     """
@@ -211,7 +231,7 @@ class PSDPlot(QMainWindow):
 
     def _segment(self, n_times: int) -> int:
         """Welch's segment for windows of ``n_times``: up to one second."""
-        return max(8, min(int(n_times), int(round(self._sfreq))))
+        return max(1, min(int(n_times), int(round(self._sfreq))))
 
     def _use_segment(self, nper: int) -> None:
         """Spectra from here on use ``nper``-sample segments: the baseline's is
@@ -342,9 +362,15 @@ class PSDPlot(QMainWindow):
             power = self._ema[idx].mean(0)
             if relative and ref is None:
                 line.setData([], [])
+                peak = None
             else:
                 line.setData(f, self._to_display(power[shown], None if ref is None else ref[shown]))
-            peak = _peak(self._freqs[within], power[within]) if within.sum() >= 3 else None
+                if relative:
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        plotted = power / ref
+                else:
+                    plotted = power
+                peak = _peak(self._freqs[within], plotted[within]) if within.sum() >= 3 else None
             peaks.append((label, color, peak))
         self._zero.setVisible(relative)
         self._peaks = {label: peak for label, _, peak in peaks}

@@ -208,8 +208,8 @@ html[data-theme="dark"] .doc-table td {
 .home-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 0.9rem;
-  margin-bottom: 2.5rem;
+  gap: 1.1rem;
+  margin-bottom: 2.8rem;
 }
 /* As on mne.tools: a faded clip behind each card. On hover (or keyboard
    focus) the card lifts, its clip comes into full view and zooms in a little,
@@ -217,7 +217,7 @@ html[data-theme="dark"] .doc-table td {
 .home-card {
   position: relative;
   display: block;
-  height: 150px;
+  height: 190px;
   overflow: hidden;
   border: 1px solid var(--pst-color-border);
   border-top: 3px solid var(--home-accent, var(--home-c2));
@@ -246,7 +246,7 @@ html[data-theme="dark"] .doc-table td {
 .home-card-body {
   position: relative;
   display: block;
-  padding: 0.9rem 1.1rem;
+  padding: 1.2rem 1.3rem;
   transition: opacity 200ms linear;
 }
 /* The clips are dark: faded on a light card, show them as light. */
@@ -260,8 +260,8 @@ html[data-theme="light"] .home-card-media {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 2.2rem 1.1rem 0.8rem;
-  font-size: 0.85rem;
+  padding: 2.4rem 1.3rem 1rem;
+  font-size: 0.92rem;
   line-height: 1.4;
   color: #fff;
   background: linear-gradient(to top, rgba(10, 12, 20, 0.85), rgba(10, 12, 20, 0));
@@ -292,20 +292,20 @@ html[data-theme="light"] .home-card-media {
 .home-card:focus-visible .home-card-hint { opacity: 1; transform: none; }
 .home-card-title {
   display: block;
-  font-size: 0.95rem;
+  font-size: 1.08rem;
   font-weight: 650;
   margin-bottom: 0.35rem;
 }
 .home-card-text {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.88rem;
   line-height: 1.5;
   color: var(--pst-color-text-muted);
 }
 /* No hover on touch screens, and no motion when it is turned off: the summary
    sits under the card's text instead, and nothing moves. */
 @media (hover: none), (prefers-reduced-motion: reduce) {
-  .home-card { height: auto; min-height: 150px; }
+  .home-card { height: auto; min-height: 190px; }
   .home-card-hint {
     position: relative;
     margin-top: -0.3rem;
@@ -338,6 +338,68 @@ section.home-section > h2 {
   font-size: 1.1rem;
   font-weight: 600;
   margin: 1.8rem 0 0.6rem;
+}
+/* The front page's session: its loop, as a diagram in the theme's colours. */
+.home-session { margin: 0.5rem 0 1rem; }
+.home-session-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0 0 0.9rem;
+}
+.home-flow { display: block; width: 100%; height: auto; margin-bottom: 1.6rem; }
+.home-flow text { font-family: var(--pst-font-family-base); }
+.home-flow a,
+.home-flow a text { text-decoration: none !important; }
+.home-flow-node {
+  fill: var(--pst-color-surface);
+  stroke: var(--pst-color-border);
+  stroke-width: 1.5;
+}
+.home-flow-core {
+  fill: var(--pst-color-surface);
+  stroke: url(#home-flow-brand);
+  stroke-width: 2;
+}
+.home-flow-chip { fill: var(--pst-color-background); stroke-width: 1.5; }
+.home-flow-chip.c1 { stroke: var(--home-c1); }
+.home-flow-chip.c3 { stroke: var(--home-c4); }
+.home-flow-chip.c5 { stroke: var(--home-c5); }
+.home-flow-pill {
+  fill: var(--pst-color-background);
+  stroke: var(--pst-color-border);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  transition: stroke 0.2s;
+}
+.home-flow-band {
+  fill: var(--pst-color-background);
+  stroke: var(--home-c2);
+  stroke-width: 1.5;
+  transition: stroke 0.2s;
+}
+.home-flow a:hover .home-flow-band,
+.home-flow a:hover .home-flow-node.after { stroke: var(--home-c5); }
+.home-flow-caption { font-size: 12px; font-style: italic; fill: var(--pst-color-text-muted); }
+.home-flow a:hover .home-flow-pill { stroke: var(--home-c2); stroke-dasharray: none; }
+.home-flow-title { font-size: 17px; font-weight: 650; fill: var(--pst-color-text-base); }
+.home-flow-title.small { font-size: 14px; }
+.home-flow-sub { font-size: 12.5px; fill: var(--pst-color-text-muted); }
+.home-flow-brand { font-size: 20px; font-weight: 700; fill: url(#home-flow-brand); }
+.home-flow-label { font-size: 12px; font-weight: 600; fill: var(--home-c2); }
+html[data-theme="dark"] .home-flow-label:not(.loop) { fill: var(--home-c1); }
+.home-flow-label.loop { fill: var(--pst-color-text-muted); font-weight: 500; }
+.home-flow a:hover .home-flow-label.loop { fill: var(--home-c5); }
+.home-flow-link,
+.home-flow-loop {
+  fill: none;
+  stroke: var(--pst-color-text-muted);
+  stroke-width: 1.6;
+}
+.home-flow-loop { stroke-dasharray: 5 4; }
+.home-flow-head { fill: var(--pst-color-text-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .home-flow-loop { animation: home-flow-run 1.6s linear infinite; }
+  @keyframes home-flow-run { to { stroke-dashoffset: -18; } }
 }
 .home-rule { margin: 2.5rem 0 1.2rem; opacity: 0.5; }
 .home-credit {

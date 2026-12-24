@@ -65,15 +65,15 @@ class EvokedBrainPlot(BrainPlot):
         :class:`~mne_rt.viz.BrainPlot` (MNE's without one). With
         ``subjects_dir=None``, it must also hold the inverse's subject, to morph
         from.
-    info : mne.Info | None
+    info : mne.Info | None, default None
         Not needed; taken, as the other epoch viewers take it.
-    baseline : tuple | None
+    baseline : tuple | None, default (None, 0)
         The baseline the epochs were corrected with; not applied again.
     lambda2 : float, default 1/9
         The regularisation, as for :func:`~mne.minimum_norm.apply_inverse`.
     method : {"dSPM", "sLORETA", "eLORETA", "MNE"}, default "dSPM"
-        The inverse method.
-    subjects_dir : path-like | None
+        The inverse method, applied to each condition's average.
+    subjects_dir : path-like | None, default None
         Where the inverse's subject and ``fsaverage`` are, to morph from one to
         the other: ``subjects_fs_dir`` when ``None``. Not used for an inverse on
         fsaverage's ico-5 vertices.
@@ -85,8 +85,8 @@ class EvokedBrainPlot(BrainPlot):
         nothing is drawn.
     opacity : float, default 0.9
         Of the activity over the cortex.
-    verbose : bool | str | None
-        Verbosity level.
+    verbose : bool | str | None, default None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
 
     See Also
     --------
@@ -99,6 +99,21 @@ class EvokedBrainPlot(BrainPlot):
     sLORETA, it is the value for the condition's number of epochs (a sum of
     ``n`` epochs' noise shrinks as ``sqrt(n)``, as in MNE). The panel's colour
     scale is shared by the conditions, so that they compare.
+
+    Examples
+    --------
+    Fed from an :class:`~mne_rt.RTEpochs`'s ``on_trial``, as the other
+    epoch viewers are:
+
+    >>> inv = mne.minimum_norm.read_inverse_operator("sub-01-inv.fif")
+    >>> brain = EvokedBrainPlot(
+    ...     inv, ch_names=ch_names, sfreq=1000, tmin=-0.1, tmax=0.5,
+    ...     event_id={"left": 1, "right": 2},
+    ...     subjects_fs_dir="/path/to/subjects",  # with fsaverage and sub-01
+    ... )
+    >>> rt.on_trial = lambda *_: brain.update(*rt.get_trials())  # less the bad ones
+    >>> brain.set_condition("right")
+    >>> brain.set_time(0.1)
 
     .. versionadded:: 1.4.0
     """
@@ -297,8 +312,8 @@ class EvokedBrainPlot(BrainPlot):
         keep : ndarray of bool, shape (n_epochs,) | None
             The epochs to average, e.g. all but those marked bad (see
             :meth:`mne_rt.RTEpochs.set_bad_epochs`). By default all.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
         """
         data = np.asarray(data)
         if data.ndim != 3 or data.shape[1] != len(self._ch_names):
@@ -479,8 +494,8 @@ class EvokedBrainPlot(BrainPlot):
         ----------
         condition : str
             One of ``event_id``'s.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
         """
         if condition not in self._conditions:
             raise ValueError(f"condition must be one of {self._conditions}, got {condition!r}.")
@@ -525,8 +540,8 @@ class EvokedBrainPlot(BrainPlot):
         ----------
         time : float
             Seconds from the event, within the epoch.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
         """
         if self._times is None:
             raise RuntimeError("No epoch yet: the times are those of the epochs.")
@@ -559,9 +574,10 @@ class EvokedBrainPlot(BrainPlot):
         Parameters
         ----------
         playing : bool
-            Play, or stop.
-        verbose : bool | str | None
-            Verbosity level.
+            ``True`` plays through the epoch from the time shown, round and
+            round; ``False`` stops at the time reached.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
         """
         btn = self._play_btn
         if btn.isChecked() != playing:
@@ -588,8 +604,8 @@ class EvokedBrainPlot(BrainPlot):
         ----------
         compare : bool
             The others dashed and dotted, in the parcel's colour, if ``True``.
-        verbose : bool | str | None
-            Verbosity level.
+        verbose : bool | str | None, default None
+            Verbosity level. See :func:`~mne_rt.set_log_level`.
         """
         self._compare = bool(compare)
         if self._compare_box.isChecked() != self._compare:

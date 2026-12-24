@@ -181,3 +181,38 @@ def test_fmax_is_clipped_to_nyquist(qt_app):
 
     w = PSDPlot(_info(), fmax=500)
     assert w._fmax == SFREQ / 2
+
+
+def test_a_short_window_matches_its_baseline_grid(qt_app):
+    from mne_rt.viz import PSDPlot
+
+    w = PSDPlot(_info())
+    w.set_baseline(_window(seconds=1.0), n_times=256)
+    w.push(_window()[:, :4])  # a 4-sample segment: the baseline is recomputed at it
+    assert w._nper == 4
+    assert w._freqs.shape == (3,)
+    assert w._ema.shape == w._base.shape == (len(w._rows), 3)
+
+
+def test_peaks_follow_the_relative_curve(qt_app):
+    from mne_rt.viz import PSDPlot
+
+    t = np.arange(256) / SFREQ
+    baseline = np.zeros((len(NAMES), t.size))
+    window = np.zeros_like(baseline)
+    baseline[:6] = 20e-6 * np.sin(2 * np.pi * 20 * t) + 0.2e-6 * np.sin(2 * np.pi * 10 * t)
+    window[:6] = 10e-6 * np.sin(2 * np.pi * 20 * t) + 5e-6 * np.sin(2 * np.pi * 10 * t)
+    w = PSDPlot(_info(), fmin=2, fmax=40, display_smoothing=1.0)
+    w.set_baseline(baseline, n_times=256)
+    w.push(window)
+    assert w._peaks["Average"] == pytest.approx(20.0, abs=0.1)
+    w._scale.setCurrentIndex(2)  # relative to the baseline
+    assert w._peaks["Average"] == pytest.approx(10.0, abs=1.0)
+
+    no_base = PSDPlot(_info(), fmin=2, fmax=40, display_smoothing=1.0)
+    no_base.push(window)
+    assert no_base._peaks["Average"] == pytest.approx(20.0, abs=0.1)
+    no_base._scale.setCurrentIndex(2)
+    assert no_base._peaks["Average"] is None
+    x = no_base._lines[0][1].getData()[0]
+    assert x is None or len(x) == 0

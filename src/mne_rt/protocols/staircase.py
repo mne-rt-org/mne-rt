@@ -35,7 +35,8 @@ class UpDownStaircaseProtocol:
     Parameters
     ----------
     initial_threshold : float
-        Starting threshold.
+        Starting threshold, in the units of the values judged (after
+        ``record_main``'s ``normalize``, when on).
     direction : {"up", "down"}, default "up"
         "up" → reward when value > threshold; "down" → reward when
         value < threshold.
@@ -232,7 +233,6 @@ class UpDownStaircaseProtocol:
         if self._last_direction is not None and change_dir != self._last_direction:
             self.n_reversals += 1
             self.reversal_thresholds.append(self.threshold)
-            # Halve step size after n_reversals_before_halving reversals
             if (
                 self.n_reversals >= self.n_reversals_before_halving
                 and self._step_size * self.step_factor >= self.min_step

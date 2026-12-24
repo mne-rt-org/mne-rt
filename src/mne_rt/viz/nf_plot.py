@@ -136,9 +136,9 @@ class NFPlot(QMainWindow):
     Parameters
     ----------
     modalities : list of str
-        Names of the active NF modalities.  One scrolling trace is shown
-        per entry.  Names must match entries in :data:`_LABELS` for a
-        human-readable legend, or the raw string is used as a fallback.
+        Names of the active NF modalities, one scrolling trace each. A
+        modality MNE-RT knows is labelled by its readable name, any other by
+        the name given.
     scales_dict : dict[str, float]
         Mapping from modality name to its physical display scale.  The raw
         NF value is divided by this scale before plotting so that all
@@ -148,9 +148,14 @@ class NFPlot(QMainWindow):
     time_window : float, default 30.0
         Visible time range in seconds at startup (can be changed at runtime
         from the control panel).
+    display_smoothing : float, default 0.3
+        How much of each new value the traces take, from 0 to 1: each trace
+        is a moving average, ``a * new + (1 - a) * previous``. 1 draws the
+        values as they come; smaller is smoother. Only the traces are
+        smoothed, not the values, thresholds or rewards.
     verbose : bool | str | None, default None
-        Verbosity level.  See :func:`~mne_rt._logging.set_log_level`.
-    combined : str | None
+        Verbosity level. See :func:`~mne_rt.set_log_level`.
+    combined : str | None, default None
         The modality that combines the others (``record_main``'s
         ``combined_name``). Its row then shows, behind its trace, each other
         modality's part of it, passed to :meth:`push` as ``parts``: stacked
@@ -159,10 +164,10 @@ class NFPlot(QMainWindow):
         modality accounts for (a linear model's intercept) is grey.
 
         .. versionadded:: 1.4.0
-    units : dict | None
+    units : dict | None, default None
         Unit shown after each modality's value, by name, for units that
         depend on the modality's parameters; others use the modality's own.
-    past_runs : list of dict | None
+    past_runs : list of dict | None, default None
         Earlier runs for the history's runs plot, oldest first, each
         ``{"label": str, "reward_rate": {modality: float}}`` with rates from
         0 to 1, as in :attr:`mne_rt.RTStream.run_history`.
@@ -181,7 +186,8 @@ class NFPlot(QMainWindow):
 
     * **Playback** — pause/resume, clear buffer, screenshot.
     * **Display** — time-window selector, grid toggle, threshold-line
-      toggle, reward-zone toggle, auto-range.
+      toggle, reward-zone toggle, the combiner's parts (with
+      ``combined``), the history and its modality, auto-range.
     * **Channel Scales** — per-modality amplitude scaling with ``+`` / ``−``
       buttons and a live ``×N`` readout.
 
@@ -361,7 +367,6 @@ class NFPlot(QMainWindow):
             # Fine time-axis ticks so minor grid lines appear
             self._apply_x_tick_spacing(pi, self._time_window)
 
-            # Zero reference line
             pi.addItem(pg.InfiniteLine(pos=0, angle=0, pen=pg.mkPen("#252545", width=1)))
 
             # Threshold line, hidden until push() gives a value. push() sets the label:
@@ -388,7 +393,6 @@ class NFPlot(QMainWindow):
             if i == self._combined_idx:
                 self._build_part_bands(pi)
 
-            # Signal curve
             curve = pi.plot(
                 self._time_axis,
                 self._buf[i],
@@ -400,7 +404,6 @@ class NFPlot(QMainWindow):
             pi.setXRange(0.0, self._time_window, padding=0.01)
             pi.setYRange(-0.1, 0.1, padding=0)  # followed by _follow_y from the first push
 
-            # Link all X axes to the first plot
             if i > 0:
                 pi.setXLink(self._plots[0])
 
@@ -467,6 +470,8 @@ class NFPlot(QMainWindow):
         Called once per window, unlike :meth:`push`, which redraws the traces
         many times per window. Recorded while the display is paused, too.
 
+        .. versionadded:: 1.4.0
+
         Parameters
         ----------
         rewards : list of (bool or None)
@@ -478,8 +483,6 @@ class NFPlot(QMainWindow):
         t : float | None
             The window's time in seconds on any clock; ``None`` uses the
             time of the call.
-
-        .. versionadded:: 1.4.0
         """
         import time
 
@@ -504,6 +507,8 @@ class NFPlot(QMainWindow):
     def history(self, modality: Optional[str] = None) -> dict:
         """The session's history of a modality, as drawn.
 
+        .. versionadded:: 1.4.0
+
         Parameters
         ----------
         modality : str | None
@@ -516,8 +521,6 @@ class NFPlot(QMainWindow):
             rewarded windows over the last 30 s, NaN before any was
             evaluated), ``"session_rate"`` (percent, since the start) and
             ``"threshold"`` (per window, NaN where none).
-
-        .. versionadded:: 1.4.0
         """
         i = self._hist_idx if modality is None else self._mods.index(modality)
         t = np.asarray(self._hist_t, dtype=float)
@@ -711,26 +714,22 @@ class NFPlot(QMainWindow):
         grp = QGroupBox("Display")
         lay = QVBoxLayout(grp)
 
-        # Time-window selector
         row = QHBoxLayout()
         row.addWidget(QLabel("Time window:"))
         self._cmb_tw = QComboBox()
         for secs in _TIME_WINDOW_OPTIONS:
             self._cmb_tw.addItem(f"{secs} s", secs)
-        # Select closest match
         best = min(_TIME_WINDOW_OPTIONS, key=lambda s: abs(s - self._time_window))
         self._cmb_tw.setCurrentIndex(_TIME_WINDOW_OPTIONS.index(best))
         self._cmb_tw.currentIndexChanged.connect(self._change_time_window)
         row.addWidget(self._cmb_tw)
         lay.addLayout(row)
 
-        # Grid toggle
         chk = QCheckBox("Show grid")
         chk.setChecked(True)
         chk.toggled.connect(self._set_grid)
         lay.addWidget(chk)
 
-        # Threshold-line toggle
         chk_thr = QCheckBox("Show threshold")
         chk_thr.setChecked(True)
         chk_thr.setToolTip(
@@ -770,7 +769,6 @@ class NFPlot(QMainWindow):
             chk_parts.toggled.connect(self._set_parts_visible)
             lay.addWidget(chk_parts)
 
-        # The session's history under the traces
         self._chk_hist = QCheckBox("Show history")
         self._chk_hist.setChecked(True)
         self._chk_hist.setToolTip(
@@ -790,7 +788,6 @@ class NFPlot(QMainWindow):
         row.addWidget(self._cmb_hist)
         lay.addLayout(row)
 
-        # Auto-range button
         btn_ar = QPushButton("⤢  Auto-range")
         btn_ar.clicked.connect(self._auto_range)
         lay.addWidget(btn_ar)

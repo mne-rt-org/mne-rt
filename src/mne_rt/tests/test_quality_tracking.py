@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import warnings
 
 import numpy as np
 import pytest
@@ -45,7 +46,7 @@ def _with_baseline(nf, info, baseline):
 
 def test_find_bad_channels_leaves_a_flat_channel_out(tmp_path, array_info):
     flat = array_info["ch_names"][3]
-    nf = _make_rt_stream(tmp_path)
+    nf = _make_rt_stream(tmp_path, bandpass_freq=(1.0, 40.0))
     data = _eeg(array_info, 20.0, flat=[flat])
     try:
         nf.connect_to_array(data, array_info, n_repeat=np.inf)
@@ -61,12 +62,33 @@ def test_find_bad_channels_leaves_a_flat_channel_out(tmp_path, array_info):
 
 
 def test_find_bad_channels_finds_nothing_on_clean_channels(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path)
+    nf = _make_rt_stream(tmp_path, bandpass_freq=(1.0, 40.0))
     data = _eeg(array_info, 20.0)
     try:
         nf.connect_to_array(data, array_info, n_repeat=np.inf)
         _with_baseline(nf, array_info, data)
         assert nf.find_bad_channels() == []
+    finally:
+        nf.save()
+
+
+@pytest.mark.parametrize("bandpass_freq", [None, (1.0, 40.0)])
+def test_find_bad_channels_warns_without_a_bandpass(tmp_path, array_info, bandpass_freq):
+    """No band-pass: drifts and line noise stay in the scored windows, and
+    the call says so. With one, it stays quiet."""
+    nf = _make_rt_stream(tmp_path, bandpass_freq=bandpass_freq)
+    data = _eeg(array_info, 20.0)
+    try:
+        nf.connect_to_array(data, array_info, n_repeat=np.inf)
+        _with_baseline(nf, array_info, data)
+        if bandpass_freq is None:
+            with pytest.warns(RuntimeWarning, match="without a band-pass"):
+                assert nf.find_bad_channels() == []
+        else:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                assert nf.find_bad_channels() == []
+            assert not [w for w in caught if "without a band-pass" in str(w.message)]
     finally:
         nf.save()
 

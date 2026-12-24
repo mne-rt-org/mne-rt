@@ -85,7 +85,10 @@ ROI_ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
 class ROI:
     """A named region of interest, possibly spanning several atlas labels.
 
-    Attributes
+    Usually made by :func:`resolve_rois`, which checks the labels exist in the
+    atlas; an ROI made directly is not checked.
+
+    Parameters
     ----------
     name : str
         User-facing name, e.g. ``"Broca"``.
@@ -93,6 +96,11 @@ class ROI:
         Atlas label names merged into this ROI.
     kind : {"volume", "surface"}
         Which kind of source space the labels are defined on.
+
+    Examples
+    --------
+    >>> ROI("Auditory", ("transversetemporal-lh", "superiortemporal-lh"), "surface")
+    <ROI 'Auditory' (surface, 2 label(s))>
     """
 
     name: str
@@ -173,16 +181,26 @@ def list_rois(*, atlas: str, subject: str = "fsaverage", subjects_dir=None) -> l
     atlas : str
         Volumetric atlas stem (e.g. ``"aparc+aseg"``) or surface annotation
         name (e.g. ``"aparc"``).
-    subject : str
+    subject : str, default "fsaverage"
         FreeSurfer subject identifier.
-    subjects_dir : path-like | None
-        FreeSurfer subjects directory.
+    subjects_dir : path-like | None, default None
+        FreeSurfer subjects directory. ``None`` uses MNE's
+        ``SUBJECTS_DIR``; a volumetric atlas needs it given.
 
     Returns
     -------
     names : list of str
         Sorted label names.  Alias names from :data:`ROI_ALIASES` are listed
         first so they are easy to spot.
+
+    See Also
+    --------
+    resolve_rois : Turns these names into :class:`ROI` objects.
+
+    Examples
+    --------
+    >>> list_rois(atlas="aparc")[:4]
+    ['Broca', 'Broca-rh', 'Wernicke', 'Wernicke-rh']
     """
     aliases = sorted(ROI_ALIASES.get(str(atlas), {}))
     return aliases + sorted(
@@ -320,21 +338,42 @@ def resolve_rois(
         * a ``{name: [label, ...]}`` mapping, or a ``(name, [label, ...])``
           pair, to define an ROI explicitly.
     atlas : str
-        Volumetric atlas stem or surface annotation name.
-    subject : str
+        Volumetric atlas stem (e.g. ``"aparc+aseg"``) or surface annotation
+        name (e.g. ``"aparc"``).
+    subject : str, default "fsaverage"
         FreeSurfer subject identifier.
-    subjects_dir : path-like | None
-        FreeSurfer subjects directory.
+    subjects_dir : path-like | None, default None
+        FreeSurfer subjects directory. ``None`` uses MNE's
+        ``SUBJECTS_DIR``; a volumetric atlas needs it given.
 
     Returns
     -------
     rois : list of ROI
+        One per entry of ``names`` (a mapping gives one per key), in order.
 
     Raises
     ------
     ValueError
-        If a label name is not present in the atlas.  The message lists close
-        matches to make typos easy to spot.
+        If a label name is not present in the atlas, or two ROIs share a
+        name.  The message lists close matches to make typos easy to spot.
+
+    See Also
+    --------
+    list_rois : The names an atlas has.
+    SourceModel.roi_kernel : The sensor-to-ROI operator for these ROIs.
+
+    Examples
+    --------
+    An alias, an atlas label, and an ROI of two labels:
+
+    >>> resolve_rois(
+    ...     ["Broca", "lateraloccipital-lh",
+    ...      {"Auditory": ["transversetemporal-lh", "superiortemporal-lh"]}],
+    ...     atlas="aparc",
+    ... )
+    [<ROI 'Broca' (surface, 2 label(s))>,
+     <ROI 'lateraloccipital-lh' (surface, 1 label(s))>,
+     <ROI 'Auditory' (surface, 2 label(s))>]
     """
     if isinstance(names, (str, dict)):
         names = [names]
@@ -385,6 +424,10 @@ def resolve_rois(
 class SourceModel:
     """Sensor data → ROI time courses, via one cached linear operator.
 
+    The source modalities of :class:`RTStream` build one with
+    :meth:`from_stream` after the baseline; build one yourself to get ROI
+    time courses outside a session, or to check the fast path against MNE's.
+
     Parameters
     ----------
     src : instance of SourceSpaces
@@ -393,24 +436,25 @@ class SourceModel:
     atlas : str
         Volumetric atlas stem (``"aparc+aseg"``) or surface annotation name
         (``"aparc"``).
-    subject : str
+    subject : str, default "fsaverage"
         FreeSurfer subject identifier.
-    subjects_dir : path-like | None
-        FreeSurfer subjects directory.
-    filters : instance of Beamformer | None
-        Fitted LCMV spatial filter.  Required for the fast kernel path.
-    inverse : instance of InverseOperator | None
+    subjects_dir : path-like | None, default None
+        FreeSurfer subjects directory; ``None`` uses MNE's ``SUBJECTS_DIR``.
+    filters : instance of Beamformer | None, default None
+        Fitted LCMV spatial filter. Give it or ``inverse``; with both,
+        ``filters`` is used.
+    inverse : instance of InverseOperator | None, default None
         Minimum-norm inverse operator.
-    inverse_method : str
+    inverse_method : str, default "dSPM"
         Minimum-norm method: ``"MNE"``, ``"dSPM"``, ``"sLORETA"`` or
         ``"eLORETA"``.
-    info : instance of Info | None
+    info : instance of Info | None, default None
         Measurement info, required to build a cached kernel for the
         minimum-norm path (see :meth:`source_operator`).
-    lambda2 : float
-        Regularisation for the minimum-norm inverse.
-    pick_ori : str | None
-        Source orientation. ``"normal"`` on a surface source space keeps the
+    lambda2 : float, default 1/9
+        Regularisation for the minimum-norm inverse, ``1 / SNR²``.
+    pick_ori : str | None, default "normal"
+        Minimum-norm source orientation. ``"normal"`` on a surface source space keeps the
         solution linear; ``None`` on a volume source space yields a magnitude,
         which is *not* linear (see Notes).
 
@@ -431,6 +475,21 @@ class SourceModel:
     coherence meaningless, so those configurations report
     ``supports_kernel = False`` and refuse the kernel rather than silently
     returning a plausible-looking number.
+
+    Examples
+    --------
+    After a session's baseline, the ROI time courses of a window by one
+    matrix product:
+
+    >>> nf.record_baseline(baseline_duration=6)
+    >>> nf.compute_inv_operator()
+    >>> model = SourceModel.from_stream(nf, method="dSPM", atlas="aparc")
+    >>> rois = resolve_rois(["lateraloccipital-lh", "Broca"], atlas="aparc")
+    >>> kernel = model.roi_kernel(rois)  # (n_roi, n_channels), once
+    >>> picks = model.channel_picks(nf.rec_info["ch_names"])
+    >>> window = nf.raw_baseline.get_data()[:, :256]
+    >>> model.apply(window, kernel=kernel, ch_picks=picks).shape
+    (2, 256)
     """
 
     def __init__(
@@ -470,6 +529,7 @@ class SourceModel:
 
     @property
     def n_sources(self) -> int:
+        """Number of source points in use, both hemispheres together."""
         return int(sum(s["nuse"] for s in self.src))
 
     @property
@@ -490,7 +550,24 @@ class SourceModel:
         return list(self.inverse["info"]["ch_names"])
 
     def channel_picks(self, ch_names: Sequence[str]) -> np.ndarray:
-        """Row indices selecting/reordering ``ch_names`` into operator order."""
+        """Row indices selecting/reordering ``ch_names`` into operator order.
+
+        Parameters
+        ----------
+        ch_names : sequence of str
+            The data's channel names, in the data's order.
+
+        Returns
+        -------
+        picks : ndarray of int, shape (n_operator_channels,)
+            Rows of the data for each of :attr:`channel_names`, in order:
+            ``data[picks]`` is what the operator multiplies.
+
+        Raises
+        ------
+        ValueError
+            If the data lacks a channel the operator expects.
+        """
         lookup = {name: i for i, name in enumerate(ch_names)}
         missing = [name for name in self.channel_names if name not in lookup]
         if missing:
@@ -580,6 +657,20 @@ class SourceModel:
         Equivalent to :func:`~mne.extract_label_time_course` with
         ``mode="mean"`` (volume) or ``"mean_flip"`` (surface), but built once
         rather than recomputed every window.
+
+        Parameters
+        ----------
+        rois : sequence of ROI
+            The regions, one row each, in order (see :func:`resolve_rois`).
+            An ROI with no source points gets a row of zeros, and a warning.
+        mri_resolution : bool, default True
+            On a volume source space, weight each source point by how many of
+            the label's MRI voxels it covers, rather than averaging the source
+            points that fall in the label. Ignored on a surface.
+
+        Returns
+        -------
+        operator : ndarray, shape (n_roi, n_src)
         """
         if self.kind == "volume":
             return self._volume_label_operator(rois, mri_resolution=mri_resolution)
@@ -588,7 +679,22 @@ class SourceModel:
     def roi_kernel(self, rois: Sequence[ROI], *, mri_resolution: bool = True) -> np.ndarray:
         """The full sensor → ROI operator, shape ``(n_roi, n_channels)``.
 
-        Apply it to a data window with :meth:`apply`, or simply ``kernel @ data``.
+        :meth:`label_operator` times :meth:`source_operator`, so only for a
+        model that :attr:`supports_kernel`. Apply it to a window with
+        :meth:`apply`, or as ``kernel @ data[picks]`` with ``picks`` from
+        :meth:`channel_picks`.
+
+        Parameters
+        ----------
+        rois : sequence of ROI
+            The regions, one row each, in order.
+        mri_resolution : bool, default True
+            See :meth:`label_operator`.
+
+        Returns
+        -------
+        kernel : ndarray, shape (n_roi, n_channels)
+            Columns in the order of :attr:`channel_names`.
         """
         return self.label_operator(rois, mri_resolution=mri_resolution) @ self.source_operator()
 
@@ -613,6 +719,27 @@ class SourceModel:
 
         Note the label reduction is the *same* matrix either way, so the two
         paths agree exactly; only the source step differs.
+
+        Parameters
+        ----------
+        data : ndarray, shape (n_channels, n_times)
+            One window of sensor data.
+        kernel : ndarray, shape (n_roi, n_operator_channels) | None, default None
+            From :meth:`roi_kernel`: the fast path.
+        ch_picks : ndarray of int | None, default None
+            From :meth:`channel_picks`; required with ``kernel``.
+        label_operator : ndarray, shape (n_roi, n_src) | None, default None
+            From :meth:`label_operator`: the slow path, when ``kernel`` is
+            ``None``.
+        info : instance of Info | None, default None
+            The data's info, for the slow path; ``None`` uses the model's.
+        pick_ori : str | None, default None
+            The slow path's minimum-norm orientation; ``None`` uses the
+            model's.
+
+        Returns
+        -------
+        roi_data : ndarray, shape (n_roi, n_times)
         """
         if kernel is not None:
             if ch_picks is None:
@@ -626,7 +753,26 @@ class SourceModel:
         return label_operator @ self.source_estimate(data, info=info, pick_ori=pick_ori)
 
     def source_estimate(self, data: np.ndarray, *, info=None, pick_ori=None) -> np.ndarray:
-        """Source time courses ``(n_src, n_times)`` via the full MNE route."""
+        """Source time courses ``(n_src, n_times)`` via the full MNE route.
+
+        :func:`~mne.beamformer.apply_lcmv_raw` or
+        :func:`~mne.minimum_norm.apply_inverse_raw` on the window, with the
+        average reference a session applies. Slow: for checks, and for
+        models that do not :attr:`supports_kernel`.
+
+        Parameters
+        ----------
+        data : ndarray, shape (n_channels, n_times)
+            One window of sensor data, its channels as in ``info``.
+        info : instance of Info | None, default None
+            The data's info; ``None`` uses the model's.
+        pick_ori : str | None, default None
+            Minimum-norm orientation; ``None`` uses the model's.
+
+        Returns
+        -------
+        stc_data : ndarray, shape (n_src, n_times)
+        """
         from mne.beamformer import apply_lcmv_raw
         from mne.io import RawArray
         from mne.minimum_norm import apply_inverse_raw
@@ -769,12 +915,31 @@ class SourceModel:
             Session with ``src``/``fwd``/``data_cov`` set — i.e. one on which
             :meth:`~mne_rt.RTStream.compute_inv_operator` has run, directly or
             through the first source modality that needed it.
-        atlas : str | None
+        atlas : str | None, default None
             Overrides the session's ``source_atlas``.
-        method : str
-            ``"LCMV"`` for the beamformer, or a minimum-norm method name.
-        reg, pick_ori, weight_norm
-            Passed to :func:`~mne.beamformer.make_lcmv`.
+        method : str, default "LCMV"
+            ``"LCMV"`` for a beamformer built here from the session's data
+            covariance, or a minimum-norm method name (``"MNE"``,
+            ``"dSPM"``, ``"sLORETA"``, ``"eLORETA"``) to use the session's
+            inverse operator.
+        reg : float, default 0.05
+            LCMV only; passed to :func:`~mne.beamformer.make_lcmv`.
+        pick_ori : str, default "max-power"
+            LCMV only; passed to :func:`~mne.beamformer.make_lcmv`. A
+            minimum-norm model takes ``"normal"`` on a surface source space
+            and a magnitude on a volume one.
+        weight_norm : str, default "unit-noise-gain"
+            LCMV only; passed to :func:`~mne.beamformer.make_lcmv`.
+
+        Returns
+        -------
+        model : SourceModel
+
+        Raises
+        ------
+        RuntimeError
+            If the session has no source space yet, or lacks the data
+            covariance (LCMV) or the inverse operator (minimum norm).
         """
         from mne.beamformer import make_lcmv
 

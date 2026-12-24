@@ -54,43 +54,23 @@ def test_set_log_level_invalid_raises():
 # verbose decorator
 
 
-def test_verbose_sets_level_for_call_duration():
-    logger.setLevel(logging.WARNING)
-    levels_seen = []
-
-    @verbose
-    def func(verbose=None):
-        levels_seen.append(logger.level)
-
-    func(verbose="DEBUG")
-    assert levels_seen == [logging.DEBUG]
-    # Restored after the call
-    assert logger.level == logging.WARNING
-
-
-def test_verbose_none_leaves_level_unchanged():
+@pytest.mark.parametrize(
+    "call, inside",
+    [
+        pytest.param(lambda f: f(1, verbose="DEBUG"), logging.DEBUG, id="keyword"),
+        pytest.param(lambda f: f(1, "INFO"), logging.INFO, id="positional"),
+        pytest.param(lambda f: f(1, verbose=None), logging.ERROR, id="none_leaves_it"),
+    ],
+)
+def test_verbose_sets_the_level_for_the_call_only(call, inside):
     logger.setLevel(logging.ERROR)
 
     @verbose
-    def func(verbose=None):
-        return logger.level
-
-    level_inside = func(verbose=None)
-    assert level_inside == logging.ERROR
-    assert logger.level == logging.ERROR
-
-
-def test_verbose_positional_argument():
-    levels_seen = []
-
-    @verbose
     def func(a, verbose=None):
-        levels_seen.append(logger.level)
-        return a
+        return a, logger.level
 
-    result = func(42, "INFO")
-    assert result == 42
-    assert levels_seen == [logging.INFO]
+    assert call(func) == (1, inside)
+    assert logger.level == logging.ERROR
 
 
 def test_verbose_restores_level_after_exception():

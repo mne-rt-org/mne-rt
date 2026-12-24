@@ -54,8 +54,8 @@ def save_as_bids(
     raw : mne.io.BaseRaw
         The raw EEG (or MEG) recording to export.
     nf_data : dict
-        Dictionary mapping modality name → list of per-window values
-        (as returned by :meth:`~mne_rt.RTStream.record_main`).
+        Dictionary mapping modality name → list of per-window values, as
+        ``nf.nf_data`` holds them after :meth:`~mne_rt.RTStream.record_main`.
     output_dir : str | Path
         Root BIDS directory (created if it does not exist).
     subject : str
@@ -64,13 +64,13 @@ def save_as_bids(
         BIDS session label (without the ``ses-`` prefix).  ``None`` omits
         the session level.
     task : str, default "neurofeedback"
-        BIDS task label.
+        BIDS task label (without the ``task-`` prefix): letters and digits.
     run : str | None, default None
         BIDS run label (without the ``run-`` prefix).
     overwrite : bool, default False
         Overwrite existing files.
     verbose : bool | str | None, default None
-        Verbosity passed to mne-bids.
+        Verbosity passed to mne-bids. See :func:`~mne_rt.set_log_level`.
 
     Returns
     -------
@@ -90,7 +90,16 @@ def save_as_bids(
     ``_beh.tsv``, and stub ``dataset_description.json`` /
     ``participants.tsv`` files).
 
+    A session saves itself with :meth:`~mne_rt.RTStream.save`; this writes
+    a recording and its values as a dataset that BIDS tools can read.
+
     .. versionadded:: 1.0.0
+
+    Examples
+    --------
+    >>> raw, _ = simulate_nf_session(duration=60.0)
+    >>> save_as_bids(raw, {"sensor_power": [1.2e-12, 0.9e-12]}, "bids", subject="01")
+    PosixPath('bids')
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -163,9 +172,8 @@ def _save_with_mne_bids(
         root=output_dir,
         datatype="eeg",
     )
-    # A recording made live is in memory, not in a file mne-bids could copy, so
-    # it is converted; BIDS-EEG does not take FIF, and BrainVision is its usual
-    # format.
+    # A live recording is in memory, not a file mne-bids could copy; BIDS-EEG
+    # takes BrainVision, not FIF.
     mne_bids.write_raw_bids(
         raw,
         bids_path=bids_path,
@@ -284,18 +292,16 @@ def _write_nf_beh_tsv(
     logger.info("NF behavioural data saved to %s", tsv_path)
 
 
-#: Columns that carry a time in seconds. These need fixed-point formatting: at a
-#: session-relative onset of ~1234 s, ``%.6g`` rounds to 10 ms, which is far too
-#: coarse to align a window against a stimulus log.
+#: Columns in seconds, written in fixed point: at ~1234 s, ``%.6g`` rounds to
+#: 10 ms, too coarse to align a window with a stimulus log.
 _TIME_COLUMNS = ("onset", "duration")
 
-#: Trial-level columns, written next to the timing they describe and ahead of
-#: the features. Each appears only when the session recorded it, so a run with
-#: no marker stream produces the same table as before.
+#: Trial-level columns, after the timing and before the features; each only
+#: when the session recorded it.
 _MARKER_COLUMNS = ("condition", "n_markers", "gated", "paused", "rejected")
 
 
-def _nf_columns(*, nf_data, windows=None, reward=None, snr=None, threshold=None):
+def _nf_columns(*, nf_data, windows=None, reward=None, snr=None, threshold=None, rewarded=None):
     """Assemble the ordered column names and their per-window series.
 
     BIDS requires ``onset`` first and ``duration`` second, so the timing columns
@@ -314,6 +320,10 @@ def _nf_columns(*, nf_data, windows=None, reward=None, snr=None, threshold=None)
         if vals:
             columns.append(f"reward_{name}")
             combined[f"reward_{name}"] = list(vals)
+    for name, vals in (rewarded or {}).items():
+        if vals:
+            columns.append(f"rewarded_{name}")
+            combined[f"rewarded_{name}"] = [int(v) for v in vals]
     for name, vals in (threshold or {}).items():
         if vals:
             columns.append(f"threshold_{name}")
@@ -334,6 +344,7 @@ def write_nf_beh_tsv(
     threshold: Optional[dict] = None,
     sidecar: bool = False,
     meta: Optional[dict] = None,
+    rewarded: Optional[dict] = None,
 ) -> Path:
     """Write per-window neurofeedback values as a BIDS ``_beh.tsv``.
 
@@ -368,6 +379,11 @@ def write_nf_beh_tsv(
         which for a neurofeedback file is all of them.
     meta : dict | None
         Session metadata for the sidecar (``sfreq_hz``, ``winsize_s`` …).
+    rewarded : dict | None
+        ``{modality: [whether rewarded, per window]}``, written as
+        ``rewarded_<modality>`` (1 or 0). A rewarded window's magnitude can be 0.
+
+        .. versionadded:: 1.4.0
 
     Returns
     -------
@@ -386,7 +402,12 @@ def write_nf_beh_tsv(
     tsv_path.parent.mkdir(parents=True, exist_ok=True)
 
     columns, combined = _nf_columns(
-        nf_data=nf_data, windows=windows, reward=reward, snr=snr, threshold=threshold
+        nf_data=nf_data,
+        windows=windows,
+        reward=reward,
+        snr=snr,
+        threshold=threshold,
+        rewarded=rewarded,
     )
 
     n_rows = max((len(v) for v in combined.values()), default=0)
@@ -427,6 +448,7 @@ def describe_nf_columns(
     snr: Optional[list] = None,
     meta: Optional[dict] = None,
     threshold: Optional[dict] = None,
+    rewarded: Optional[dict] = None,
 ) -> dict:
     """Describe the ``_beh.tsv`` columns, in BIDS sidecar form.
 
@@ -435,7 +457,12 @@ def describe_nf_columns(
     the session payload's filename. That payload embeds this dict instead.
     """
     columns = _nf_columns(
-        nf_data=nf_data, windows=windows, reward=reward, snr=snr, threshold=threshold
+        nf_data=nf_data,
+        windows=windows,
+        reward=reward,
+        snr=snr,
+        threshold=threshold,
+        rewarded=rewarded,
     )[0]
     return _column_descriptions(columns, meta or {})
 
@@ -477,9 +504,7 @@ def _column_descriptions(columns: list, meta: dict) -> dict:
             }
             _levels = {k: k for k in sorted(meta.get("marker_id", {}) or {})}
             if _levels:
-                # Omitted rather than written as null: a reader doing
-                # ``Levels.items()`` would get an AttributeError, and codes with
-                # no label are recorded as the code itself and never appear here.
+                # Omitted, not null: a reader doing ``Levels.items()`` would fail.
                 descriptions[col]["Levels"] = _levels
         elif col == "n_markers":
             descriptions[col] = {
@@ -529,7 +554,16 @@ def _column_descriptions(columns: list, meta: dict) -> dict:
         elif col.startswith("reward_"):
             descriptions[col] = {
                 "LongName": f"Reward magnitude for {col[len('reward_') :]}",
-                "Description": ("Protocol magnitude when the reward criterion was met, else 0.0."),
+                "Description": (
+                    "Protocol magnitude when the reward criterion was met, else 0.0; it "
+                    "can be 0.0 on a rewarded window, which rewarded_ records."
+                ),
+            }
+        elif col.startswith("rewarded_"):
+            descriptions[col] = {
+                "LongName": f"Rewarded for {col[len('rewarded_') :]}",
+                "Description": "Whether the protocol rewarded the window.",
+                "Levels": {"0": "not rewarded", "1": "rewarded"},
             }
         elif col.startswith("threshold_"):
             descriptions[col] = {
