@@ -308,6 +308,33 @@ def _short_card_hints(app, docname, source):
     source[0] = _card_re.sub(hint, source[0])
 
 
+
+# Each modality's defaults, from mne_rt._defaults, under its "Config key" line:
+# the page cannot fall out of step with the code.
+_config_key_re = re.compile(r'^\*\*Config key:\*\* ``(\w+)``\n', re.M)
+
+
+def _default_literal(value):
+    return repr(value).replace("'", '"')
+
+
+def _modality_defaults(app, docname, source):
+    if docname != 'modalities':
+        return
+    from mne_rt._defaults import MODALITY_DEFAULTS
+
+    def table(match):
+        rows = ''.join(
+            f'   * - ``{key}``\n     - ``{_default_literal(value)}``\n'
+            for key, value in MODALITY_DEFAULTS[match.group(1)].items()
+        )
+        return (
+            f'{match.group(0)}\n.. list-table::\n   :header-rows: 1\n'
+            f'   :class: modality-defaults\n\n   * - Parameter\n     - Default\n{rows}\n'
+        )
+
+    source[0] = _config_key_re.sub(table, source[0])
+
 # Qt's event handlers, overridden by the viewers: Qt calls them, users don't.
 # A hook, not exclude-members: autosummary's Methods tables call it too.
 _QT_HANDLERS = {
@@ -325,4 +352,5 @@ def _skip_qt_handlers(app, what, name, obj, skip, options):
 def setup(app):
     app.connect('autodoc-skip-member', _skip_qt_handlers)
     app.connect('source-read', _short_card_hints)
+    app.connect('source-read', _modality_defaults)
     app.connect('build-finished', _redirect_moved_pages)

@@ -558,3 +558,7 @@ html[data-theme="dark"] .bd-content .sphx-glr-thumbcontainer img {
   .sphx-glr-thumbcontainer:hover,
   .sphx-glr-thumbcontainer:hover img { transform: none; }
 }
+
+/* The modalities page's defaults tables: compact, under each config key. */
+table.modality-defaults { width: auto; min-width: 22rem; margin: 0.4rem 0 1.2rem; font-size: 0.9em; }
+table.modality-defaults td, table.modality-defaults th { padding: 0.25rem 0.9rem; }

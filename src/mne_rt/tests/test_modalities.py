@@ -69,13 +69,10 @@ def _make_dummy_modality_mixin(sfreq=_SFREQ_ALPHA, data=None, ch_names=None, dat
 @pytest.fixture()
 def nf_obj(tmp_path):
     """Minimal RTStream-like object with only the mixin methods wired up."""
-    from pathlib import Path
 
     import mne
 
     from mne_rt.modalities import ModalityMixin
-
-    config_file = Path(mne_rt.__file__).parent / "config_methods.yml"
 
     # Minimal mne.Info-like object with the channel names
     ch_names = [f"EEG{i:03d}" for i in range(N_CHANNELS)]
@@ -85,7 +82,7 @@ def nf_obj(tmp_path):
         def __init__(self):
             self._sfreq = SFREQ
             self.data_type = "eeg"
-            self.config_file = str(config_file)
+            self.config_file = None
             self._modality_params = {}
             self.rec_info = info
             self.winsize = N_TIMES / SFREQ  # 1 s, matching DATA
@@ -120,7 +117,7 @@ def _call_modality(nf_obj, mod_name, data):
         ("entropy", -np.inf, np.inf),
         ("hjorth", -np.inf, np.inf),
         ("spectral_centroid", 0.0, SFREQ / 2),
-        # Regression: shipped in config_methods.yml, but had no _instantaneous_phase.
+        # Regression: it had defaults but no _instantaneous_phase.
         ("instantaneous_phase", -np.pi, np.pi),
         # Generic channel names: no left/right pair is found, which may read 0.
         ("laterality", -np.inf, np.inf),
@@ -141,8 +138,7 @@ def test_entropy_is_the_entropy_and_higher_for_noise(method):
     from mne_rt.tools import get_params
 
     obj = _make_dummy_modality_mixin()
-    config = Path(mne_rt.__file__).parent / "config_methods.yml"
-    obj.params = get_params(str(config), "entropy", {"method": method})
+    obj.params = get_params(None, "entropy", {"method": method})
     n_ch, rng = len(obj.rec_info["ch_names"]), np.random.default_rng(0)
     t = np.arange(int(obj._sfreq)) / obj._sfreq
     rhythm = 1e-5 * np.tile(np.sin(2 * np.pi * 10 * t), (n_ch, 1))
@@ -217,8 +213,7 @@ def test_argmax_freq_finds_the_peak(freq):
 
     sfreq, rng = 256.0, np.random.default_rng(0)
     obj = _make_dummy_modality_mixin(sfreq=sfreq)
-    config = Path(mne_rt.__file__).parent / "config_methods.yml"
-    obj.params = get_params(str(config), "argmax_freq", {"frange": [7, 13]})
+    obj.params = get_params(None, "argmax_freq", {"frange": [7, 13]})
     baseline = _pink_eeg(4, int(20 * sfreq), sfreq, 10.0, rng)
     obj.raw_baseline = mne.io.RawArray(baseline, obj.rec_info, verbose=False)
     precomp = obj._argmax_freq_prep()
@@ -246,8 +241,7 @@ def test_individual_peak_power_takes_the_strongest_peak(seed):
     from mne_rt.tools import get_params
 
     obj = _make_dummy_modality_mixin()
-    config = Path(mne_rt.__file__).parent / "config_methods.yml"
-    obj.params = get_params(str(config), "individual_peak_power", {"frange": [8, 14]})
+    obj.params = get_params(None, "individual_peak_power", {"frange": [8, 14]})
     rng = np.random.default_rng(seed)
     data = _pink_eeg(4, int(20 * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, rng)
     obj.raw_baseline = mne.io.RawArray(data, obj.rec_info, verbose=False)
@@ -267,8 +261,7 @@ def test_peak_modalities_refuse_what_they_cannot_compute(modality, frange, match
     from mne_rt.tools import get_params
 
     obj = _make_dummy_modality_mixin()
-    config = Path(mne_rt.__file__).parent / "config_methods.yml"
-    obj.params = get_params(str(config), modality, {"frange": frange})
+    obj.params = get_params(None, modality, {"frange": frange})
     if match != "Baseline recording" and match != "baseline":
         import mne
 
@@ -577,8 +570,7 @@ def test_connectivity_ratio_imcoh_runs():
 
     data = _make_alpha_eeg()
     obj = _make_dummy_modality_mixin(data=data, ch_names=["C3", "C4", "F3", "F4"])
-    config_file = str(Path(mne_rt.__file__).parent / "config_methods.yml")
-    obj.params = get_params(config_file, "connectivity_ratio", {})
+    obj.params = get_params(None, "connectivity_ratio", {})
     obj.params["method"] = "imcoh"
     prep = obj._connectivity_ratio_prep()
     assert prep["method"] == "cohy"

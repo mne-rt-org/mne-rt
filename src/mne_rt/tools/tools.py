@@ -4,10 +4,10 @@ import time
 from copy import deepcopy
 from functools import wraps
 from pathlib import Path
+from warnings import warn
 
 import matplotlib.pyplot as plt
 import numpy as np
-import yaml
 from scipy import sparse
 from scipy.signal import butter, get_window, periodogram, welch
 from scipy.spatial.distance import pdist, squareform
@@ -39,6 +39,7 @@ from mne.viz import create_3d_figure, get_brain_class, set_3d_backend
 from mne_icalabel import label_components
 from nibabel.freesurfer import read_morph_data
 
+from mne_rt._defaults import MODALITY_DEFAULTS
 from mne_rt._logging import logger
 from mne_rt._naming import split_modality
 
@@ -126,11 +127,16 @@ def get_params(config_file, modality, modality_params, instance=None):
 
     Parameters
     ----------
-    config_file : str | path-like
-            Path to the YAML configuration file containing modality parameters.
+    config_file : None | str | path-like
+            ``None`` starts from MNE-RT's defaults, shown on the
+            :ref:`modalities` page. A YAML file's ``NF_modality`` entries
+            replace the defaults of the modalities it lists.
+
+            .. deprecated:: 1.4
+               ``config_file`` will be removed in 1.6; pass
+               ``modality_params`` instead.
     modality : str
-            Name of the neurofeedback modality. Must be present in the
-            ``NF_modality`` section of the config file. An instanced name
+            Name of the neurofeedback modality. An instanced name
             (``"source_connectivity@theta"``, see :mod:`mne_rt._naming`) is
             accepted and split, so its base selects the config entry.
     modality_params : dict | None
@@ -146,7 +152,7 @@ def get_params(config_file, modality, modality_params, instance=None):
             * **flat** — ``{param: value}``, applied directly to ``modality``.
 
             The two are told apart by checking whether any top-level key names
-            a modality defined in the config file, or an instance of one.
+            a modality, or an instance of one.
     instance : str | None
             Full instanced name whose overrides should be applied on top of
             the base entry's.  Defaults to ``modality`` itself.  Passing it
@@ -161,7 +167,7 @@ def get_params(config_file, modality, modality_params, instance=None):
     Raises
     ------
     ValueError
-            If the modality is not found in the config file.
+            If the modality is unknown.
     ValueError
             If ``instance`` and ``modality`` name different base modalities.
     ValueError
@@ -169,9 +175,7 @@ def get_params(config_file, modality, modality_params, instance=None):
 
     Notes
     -----
-    This function first loads default parameters for the requested modality
-    from the YAML file. If ``modality_params`` is provided, the defaults
-    are updated with the user-specified overrides.
+    The defaults come first, and ``modality_params`` is applied on top.
 
     Examples
     --------
@@ -184,10 +188,33 @@ def get_params(config_file, modality, modality_params, instance=None):
             "source_connectivity@beta": {"frange": [13, 30]},
         }
     """
-    with open(config_file, "r", encoding="utf-8") as f:
-        config = yaml.safe_load(f)
+    if config_file is not None:
+        warn(
+            "`config_file` is deprecated and will be removed in 1.6; pass the "
+            "parameters to change as `modality_params` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+    return _get_params(config_file, modality, modality_params, instance)
 
-    known = set(config["NF_modality"])
+
+def _get_params(config_file, modality, modality_params, instance=None):
+    """:func:`get_params` without the deprecation warning, for record_main."""
+    config = deepcopy(MODALITY_DEFAULTS)
+    if config_file is not None:
+        import yaml
+
+        with open(config_file, "r", encoding="utf-8") as f:
+            loaded = yaml.safe_load(f)
+        entries = loaded.get("NF_modality") if isinstance(loaded, dict) else None
+        if not isinstance(entries, dict):
+            raise ValueError(
+                f"{config_file} has no `NF_modality` section of modality entries; "
+                "pass the parameters to change as `modality_params` instead."
+            )
+        config.update(entries)
+
+    known = set(config)
     base, _ = split_modality(modality)
     if instance is None:
         instance = modality
@@ -199,9 +226,7 @@ def get_params(config_file, modality, modality_params, instance=None):
 
     if base not in known:
         named = f" (from {instance!r})" if instance != base else ""
-        raise ValueError(
-            f"Unknown modality {base!r}{named}, must be one of {list(config['NF_modality'].keys())}"
-        )
+        raise ValueError(f"Unknown modality {base!r}{named}, must be one of {list(config)}")
 
     def _merge(params, overrides, named_as):
         unknown = set(overrides) - set(params)
@@ -217,7 +242,7 @@ def get_params(config_file, modality, modality_params, instance=None):
             else:
                 params[key] = value
 
-    params = deepcopy(config["NF_modality"][base])
+    params = deepcopy(config[base])
     if modality_params:
         # Nested {modality: {...}} or flat {param: ...}?  A key naming any known
         # modality — or an instance of one — means the caller used the nested form.
