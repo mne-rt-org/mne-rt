@@ -101,12 +101,12 @@ class AdaptiveMultibandGEDAIDenoiser:
         Calibrate and apply a broadband GEDAI pass before wavelet cleaning,
         matching pyGEDAI's default. The broadband covariance epoch is one
         second (or enough samples for the channel count).
-    prefilter_mode : {"reference", "lowcut", "none"}, default "reference"
-        ``"reference"`` preserves the pyGEDAI prefilter cascade. ``"lowcut"``
-        uses only one Haar highpass at ``wavelet_low_cutoff``, even without a
-        broadband pass. ``"none"`` skips standalone prefilters; sub-cutoff
-        wavelet bands are still excluded. The latter modes reduce delay but
-        change calibration and broadband cleaning, so require a new ``fit``.
+    prefilter_mode : {"reference", "lowcut", "none"}, default "none"
+        ``"none"`` skips standalone prefilters; sub-cutoff wavelet bands are
+        still excluded. ``"lowcut"`` uses only one Haar highpass at
+        ``wavelet_low_cutoff``, even without a broadband pass. ``"reference"``
+        preserves the pyGEDAI prefilter cascade. Changing modes alters
+        calibration and broadband cleaning, so requires a new ``fit``.
 
     Notes
     -----
@@ -151,7 +151,7 @@ class AdaptiveMultibandGEDAIDenoiser:
         n_jobs: int = 1,
         wavelet_low_cutoff: float = 0.5,
         broadband_pass: bool = True,
-        prefilter_mode: Literal["reference", "lowcut", "none"] = "reference",
+        prefilter_mode: Literal["reference", "lowcut", "none"] = "none",
     ) -> None:
         if _GEDAI_IMPORT_ERROR is not None:
             raise ImportError(

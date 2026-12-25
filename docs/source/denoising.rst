@@ -283,14 +283,15 @@ For the low-delay, wavelet-only configuration::
         causal_broadband_pass=False,
     )
 
-**Optional shorter Haar cascades.** The default
-``causal_prefilter_mode="reference"`` retains the original prefilter cascade.
-``"lowcut"`` removes the two 0.1 Hz stages and keeps one Haar highpass at
-the requested cutoff. ``"none"`` skips standalone prefilters entirely;
-ignored wavelet bands are still excluded from output. In the latter case,
+**Optional Haar prefilter cascades.** The default
+``causal_prefilter_mode="none"`` skips standalone prefilters entirely;
+ignored wavelet bands are still excluded from output. In this mode,
 broadband GEDAI sees low-frequency activity before wavelet exclusion.
-Calibration follows the selected cascade, so changing modes requires
-refitting. These modes are not claims of offline pyGEDAI equivalence.
+``"lowcut"`` adds one Haar highpass at the requested cutoff, and
+``"reference"`` retains the original pyGEDAI prefilter cascade (at the cost
+of a much longer delay). Calibration follows the selected cascade, so
+changing modes requires refitting. These modes are not claims of offline
+pyGEDAI equivalence.
 
 At a 1 Hz cutoff, the ``"lowcut"`` / ``"none"`` fixed delays are respectively
 1.270 / 0.635 seconds at 200 Hz, 0.9921875 / 0.49609375 seconds at 256 Hz,

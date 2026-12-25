@@ -427,6 +427,14 @@ def test_shortened_haar_delay_and_epochs(sfreq, radius, cycles, mode):
     assert np.isfinite(result).all()
 
 
+def test_default_prefilter_mode_is_none():
+    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+
+    model = AdaptiveMultibandGEDAIDenoiser(N_CH, SFREQ, broadband_pass=False).fit(_make_baseline())
+    assert model.prefilter_mode == "none"
+    np.testing.assert_array_equal(model._prefilter_kernel, [1.0])
+
+
 def test_invalid_prefilter_mode():
     from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
 

@@ -202,6 +202,20 @@ def test_fit_gedai_multiband_options(tmp_path, monkeypatch, multiband, cycles):
     model.fit.assert_called_once()
 
 
+def test_fit_gedai_multiband_defaults_to_no_prefilter(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    import mne_rt.rt_stream as module
+
+    constructor = Mock(return_value=Mock(n_bands=8, latency=1.0))
+    monkeypatch.setattr(module, "AdaptiveMultibandGEDAIDenoiser", constructor)
+    nf = _make_rt_stream(tmp_path)
+    nf.raw_baseline = _make_baseline_raw()
+    nf.rec_info = nf.raw_baseline.info
+    nf.fit_gedai(use_leadfield=False, multiband="causal")
+    assert constructor.call_args.kwargs["prefilter_mode"] == "none"
+
+
 @pytest.mark.parametrize(
     "bandpass, warns",
     [
