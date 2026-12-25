@@ -31,9 +31,10 @@ Tests run headless: the root `conftest.py` sets `QT_QPA_PLATFORM=offscreen`.
 
 | Path | What |
 |---|---|
-| `src/mne_rt/rt_stream.py` | `RTStream`: connection, baseline, the real-time loop (`record_main`), saving |
+| `src/mne_rt/rt_stream.py` | `RTStream`: connection, baseline, the real-time loop (`record_main`) |
 | `src/mne_rt/_acquisition.py`, `_session.py` | `record_main`'s acquisition thread, and the per-run state it writes |
 | `src/mne_rt/_viewers.py` | the windows `record_main` opens: one `_Kind` each in `_KINDS` (opening, queue, timer, closing) |
+| `src/mne_rt/_saving.py`, `_report.py` | `RTStream.save`, `load_nf_data` and `create_report`, as mixins |
 | `src/mne_rt/modalities.py` | `ModalityMixin`: one `_<name>` method per neurofeedback modality |
 | `src/mne_rt/_defaults.py` | each modality's defaults, keyed by the method's name |
 | `src/mne_rt/protocols/` | adaptive feedback protocols (`evaluate`, `reset`) |
