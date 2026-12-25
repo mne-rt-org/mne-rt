@@ -186,8 +186,9 @@ Repository    = "https://github.com/mne-rt-org/mne-rt"
 where = ["src"]
 
 [tool.setuptools.package-data]
+# Files the code reads at run time, in data/ as MNE keeps them in mne/data/.
 "mne_rt" = [
-    "monitor_page.html",    # SessionMonitor's browser page
+    "data/monitor_page.html",   # SessionMonitor's browser page
 ]
 
 # Ruff (linter / formatter)
