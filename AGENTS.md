@@ -39,6 +39,7 @@ Tests run headless: the root `conftest.py` sets `QT_QPA_PLATFORM=offscreen`.
 | `src/mne_rt/source.py` | source-space models; `supports_kernel` refuses what cannot be exact |
 | `src/mne_rt/viz/` | the live viewers; `_theme.py` (plot look) and `_panel.py` (side panel look) are shared by all |
 | `src/mne_rt/cli.py` | the `mne-rt` command |
+| `src/mne_rt/data/` | files the code reads at run time (SessionMonitor's page), listed in `pyproject.toml`'s package-data |
 | `src/mne_rt/_logging.py` | `logger` and the `@verbose` decorator |
 | `examples/` | sphinx-gallery examples, run end to end without hardware |
 | `docs/source/whats_new.rst` | the changelog: one entry per user-visible change |

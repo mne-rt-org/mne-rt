@@ -48,7 +48,7 @@ def _page() -> tuple[bytes, str]:
     that lets its own inline style and script run, and nothing else."""
     from mne_rt.viz import _panel, _theme
 
-    html = resources.files("mne_rt").joinpath("monitor_page.html").read_text("utf-8")
+    html = resources.files("mne_rt").joinpath("data", "monitor_page.html").read_text("utf-8")
     colors = {
         "BG": _theme.BG, "PANEL": _panel.BG, "BORDER": _panel.BORDER, "TEXT": _panel.TEXT,
         "DIM": _panel.DIM, "VALUE": _panel.VALUE, "ACCENT": _panel.ACCENT,
