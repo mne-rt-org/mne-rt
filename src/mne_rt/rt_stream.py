@@ -6236,8 +6236,8 @@ class RTStream(ModalityMixin):
                 prefilter_mode=causal_prefilter_mode,
                 broadband_pass=causal_broadband_pass,
             )
-            # Unfiltered, as pyGEDAI expects: its prefilters do what a broad session
-            # filter does (same result at 1-40, 1-30 and 4-30 Hz on simulated blinks).
+            # Unfiltered, as pyGEDAI expects: prefilters run only in "lowcut"/"reference"
+            # mode, while default "none" relies on excluding sub-cutoff wavelet bands.
             bp = self.bandpass_freq
             if bp is not None and ((bp[0] or 0) > 4.0 or (bp[1] or np.inf) < 30.0):
                 warn(

@@ -268,8 +268,9 @@ API changes
   :class:`~mne_rt.protocols.ShamProtocol` take the window's time as ``t``.
 - :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser` and :meth:`~mne_rt.RTStream.fit_gedai`
   now default to ``prefilter_mode="none"`` (``causal_prefilter_mode="none"``) instead of
-  ``"reference"``, avoiding the long 0.1 Hz Haar prefilter delay; pass ``"reference"`` to keep
-  the original pyGEDAI prefilter cascade.
+  ``"reference"``, avoiding the long 0.1 Hz Haar prefilter delay (in ``"none"`` mode,
+  ``broadband_pass=True`` sees unfiltered low-frequency drift before wavelet exclusion); pass
+  ``"reference"`` to keep the original pyGEDAI prefilter cascade.
 - :class:`~mne_rt.tools.ASRDenoiser` and :meth:`~mne_rt.RTStream.fit_asr` default
   to ``cutoff=20`` (was 5, which now changes most clean windows), and
   :class:`~mne_rt.tools.ASRDenoiser` has ``max_dims`` and ``window_len_``.

@@ -13,10 +13,13 @@ streaming uses one trailing-epoch spatial projection per acquired chunk.
 Thus the uncleaned Haar bands match after delay alignment, but denoised
 output is not guaranteed identical to the noncausal offline algorithm.
 
-By default, the 0.1 Hz input prefilter and, in broadband mode, low-cut and broadband
-0.1 Hz prefilters also use delayed Haar reconstruction. Their delays add
-to the common band delay. Consumers must account for ``delay_samples``;
-output starts with delayed calibration history, not current live samples.
+By default (``prefilter_mode="none"``), no standalone prefilters run and
+low-frequency removal comes from excluding sub-cutoff wavelet bands. With
+``prefilter_mode="reference"``, the 0.1 Hz input prefilter and, in broadband
+mode, low-cut and broadband 0.1 Hz prefilters also use delayed Haar
+reconstruction, adding their delays to the common band delay. Consumers must
+account for ``delay_samples``; output starts with delayed calibration history,
+not current live samples.
 
 License notice
 --------------
