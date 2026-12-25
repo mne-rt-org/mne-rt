@@ -9,6 +9,8 @@ Classes
 -------
 ShamProtocol
     Wraps any NF protocol with sham (double-blind) feedback.
+YokedShamProtocol
+    Replays a saved session's feedback sequence window by window.
 
 References
 ----------
@@ -22,9 +24,15 @@ Journal of Neural Engineering, 13(2), 026005.
 from __future__ import annotations
 
 import collections
-from typing import Any, Optional
+import json
+import math
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any, Optional, Union
 
 import numpy as np
+
+from mne_rt._logging import logger
 
 from ._utils import evaluate_protocol, judged_threshold
 
@@ -206,4 +214,198 @@ class ShamProtocol:
             f"n_real={self.n_real}, "
             f"n_sham={self.n_sham}, "
             f"sham_fraction={self.sham_fraction:.2f})"
+        )
+
+
+class YokedShamProtocol:
+    """Replay another session's saved feedback sequence window by window.
+
+    For yoked sham control groups, each incoming window ignores the live
+    feature value and returns the ``(crossed, magnitude)`` recorded at the
+    same position in a matched real session.
+
+    Parameters
+    ----------
+    outcomes : sequence of (bool, float)
+        Recorded ``(crossed, magnitude)`` pair for each window. Magnitudes
+        must be finite and non-negative, and ``0.0`` when ``crossed`` is
+        ``False``.
+    thresholds : sequence of float | None, optional
+        Recorded threshold for each window, matching ``outcomes`` in length.
+        Used by :attr:`judged_threshold` and :attr:`current_threshold`.
+    loop : bool, default True
+        What to do if the live session runs longer than ``outcomes``.
+        When ``True``, wrap back to the beginning. When ``False``, log a
+        warning once and return ``(False, 0.0)``. :meth:`evaluate` never
+        raises on exhaustion so a running session is never interrupted.
+
+    Raises
+    ------
+    ValueError
+        If ``outcomes`` is empty, contains invalid magnitudes, or
+        ``thresholds`` does not match the length of ``outcomes``.
+
+    Examples
+    --------
+    Replay a saved session's feedback::
+
+        from mne_rt.protocols import YokedShamProtocol
+
+        proto = YokedShamProtocol.from_session(
+            "sub-01/ses-01/beh/sub-01_ses-01_task-nf_beh.json",
+            modality="sensor_power",
+        )
+        crossed, magnitude = proto.evaluate(value)
+    """
+
+    def __init__(
+        self,
+        outcomes: Sequence[tuple[bool, float]],
+        thresholds: Optional[Sequence[Optional[float]]] = None,
+        loop: bool = True,
+    ) -> None:
+        parsed: list[tuple[bool, float]] = []
+        for item in outcomes:
+            crossed, magnitude = item
+            crossed_b = bool(crossed)
+            mag_f = float(magnitude)
+            if not math.isfinite(mag_f) or mag_f < 0.0:
+                raise ValueError(f"magnitude must be finite and >= 0, got {magnitude!r}")
+            if not crossed_b and mag_f != 0.0:
+                raise ValueError(f"magnitude must be 0 when crossed is False, got {magnitude!r}")
+            parsed.append((crossed_b, mag_f))
+        if not parsed:
+            raise ValueError("outcomes must be non-empty")
+
+        parsed_thresholds: Optional[tuple[Optional[float], ...]] = None
+        if thresholds is not None:
+            th_list: list[Optional[float]] = []
+            for v in thresholds:
+                if v is None:
+                    th_list.append(None)
+                else:
+                    vf = float(v)
+                    th_list.append(vf if math.isfinite(vf) else None)
+            if len(th_list) != len(parsed):
+                raise ValueError(
+                    f"thresholds length ({len(th_list)}) must match outcomes ({len(parsed)})"
+                )
+            parsed_thresholds = tuple(th_list)
+
+        self._outcomes: tuple[tuple[bool, float], ...] = tuple(parsed)
+        self._thresholds: Optional[tuple[Optional[float], ...]] = parsed_thresholds
+        self.loop: bool = bool(loop)
+        self.n_evaluated: int = 0
+        self._last_threshold: Optional[float] = None
+        self._exhausted_warned: bool = False
+
+    @classmethod
+    def from_session(
+        cls,
+        fname: Union[str, Path],
+        modality: str,
+        *,
+        loop: bool = True,
+    ) -> YokedShamProtocol:
+        """Load a yoked sequence from a saved MNE-RT BIDS behavioural JSON.
+
+        Reads ``data["rewarded_<modality>"]``, ``data["reward_<modality>"]``,
+        and optionally ``data["threshold_<modality>"]``.
+
+        Parameters
+        ----------
+        fname : str | Path
+            Path to a saved session JSON (``beh/*_beh.json``).
+        modality : str
+            Modality name whose feedback sequence should be replayed.
+        loop : bool, default True
+            Passed to :class:`YokedShamProtocol`.
+
+        Returns
+        -------
+        protocol : YokedShamProtocol
+
+        Raises
+        ------
+        FileNotFoundError
+            If ``fname`` does not exist.
+        KeyError
+            If ``"data"``, ``"rewarded_<modality>"``, or
+            ``"reward_<modality>"`` is missing from the file.
+        ValueError
+            If the recorded lists have mismatched lengths or invalid values.
+        """
+        path = Path(fname)
+        if not path.exists():
+            raise FileNotFoundError(f"Session file not found: {path}")
+        with path.open("r", encoding="utf-8") as fh:
+            payload = json.load(fh)
+        if "data" not in payload:
+            raise KeyError(
+                f"The file {path} does not contain a top-level 'data' key. "
+                "Expected MNE-RT BIDS JSON format."
+            )
+        data = payload["data"]
+        rewarded_key = f"rewarded_{modality}"
+        reward_key = f"reward_{modality}"
+        for key in (rewarded_key, reward_key):
+            if key not in data:
+                raise KeyError(f"{key!r} not found in {path}. Available keys: {list(data.keys())}")
+        rewarded = data[rewarded_key]
+        rewards = data[reward_key]
+        if len(rewarded) != len(rewards):
+            raise ValueError(
+                f"{rewarded_key!r} length ({len(rewarded)}) does not match "
+                f"{reward_key!r} ({len(rewards)})"
+            )
+        thresholds = data.get(f"threshold_{modality}")
+        return cls(list(zip(rewarded, rewards)), thresholds=thresholds, loop=loop)
+
+    def evaluate(self, value: float = 0.0) -> tuple[bool, float]:
+        """Return the next recorded ``(crossed, magnitude)`` pair.
+
+        ``value`` is accepted for protocol compatibility and ignored.
+        Never raises if the live session runs past the recorded sequence.
+        """
+        n = len(self._outcomes)
+        idx = self.n_evaluated
+        self.n_evaluated += 1
+        if idx >= n:
+            if self.loop:
+                idx %= n
+            else:
+                if not self._exhausted_warned:
+                    logger.warning(
+                        "YokedShamProtocol ran past the %d recorded windows; "
+                        "returning (False, 0.0) for the rest of the session.",
+                        n,
+                    )
+                    self._exhausted_warned = True
+                self._last_threshold = None
+                return False, 0.0
+        self._last_threshold = None if self._thresholds is None else self._thresholds[idx]
+        return self._outcomes[idx]
+
+    def reset(self) -> None:
+        """Restart replay from the first recorded window."""
+        self.n_evaluated = 0
+        self._last_threshold = None
+        self._exhausted_warned = False
+
+    @property
+    def judged_threshold(self) -> Optional[float]:
+        """Recorded threshold for the last evaluated window, if available."""
+        return self._last_threshold
+
+    @property
+    def current_threshold(self) -> Optional[float]:
+        """Recorded threshold for the last evaluated window, if available."""
+        return self._last_threshold
+
+    def __repr__(self) -> str:
+        return (
+            f"YokedShamProtocol("
+            f"n_windows={len(self._outcomes)}, "
+            f"loop={self.loop}, "
+            f"n_evaluated={self.n_evaluated})"
         )

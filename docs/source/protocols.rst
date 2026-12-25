@@ -3,7 +3,7 @@
 NF Protocols
 ============
 
-The reference for MNE-RT's ten protocols: how each decides whether a window
+The reference for MNE-RT's eleven protocols: how each decides whether a window
 earns a reward, its formula and its parameters. The :ref:`feedback protocols
 tutorials <sphx_glr_auto_tutorials_protocols>` run them on the same feature
 trace and help choose among them.
@@ -84,6 +84,10 @@ Choosing a Protocol
      - RCTs, sham control conditions
      - Wraps any protocol; shuffles feedback on fraction of windows
      - Depends on inner
+   * - :class:`~mne_rt.protocols.YokedShamProtocol`
+     - RCTs, yoked sham control groups
+     - Replays another session's saved feedback window by window
+     - No (prior file)
    * - :class:`~mne_rt.protocols.UpDownStaircaseProtocol`
      - Threshold estimation, psychophysics
      - Converges threshold to target success rate via n-up/n-down rule
