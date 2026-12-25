@@ -4112,7 +4112,12 @@ class RTStream(ModalityMixin):
                 eeg = data[eeg_picks]
                 reference = data[ref_picks]
                 try:
-                    cleaned = self.cwl.update_and_denoise(eeg, reference, refit=True)
+                    minimum = int(round(self.cwl.window_duration * self._sfreq))
+                    cleaned = self.cwl.update_and_denoise(
+                        eeg,
+                        reference,
+                        refit=reference.shape[1] >= max(1, minimum),
+                    )
                 except (RuntimeError, ValueError, np.linalg.LinAlgError):
                     # Refitting on a short/live window must never abort acquisition
                     # or replace the last good coefficients; keep correcting with

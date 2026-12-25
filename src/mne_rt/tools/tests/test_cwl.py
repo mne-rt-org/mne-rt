@@ -79,7 +79,7 @@ def test_cwl_refit_degenerate_chunk_keeps_last_good_coefficients():
     old_coefficients = denoiser.coefficients.copy()
 
     constant_reference = np.ones((2, 40))
-    with pytest.raises(RuntimeError, match="degenerate|rank"):
+    with pytest.raises(RuntimeError, match="at least 100 samples"):
         denoiser.update_and_denoise(eeg[:, :40], constant_reference, refit=True)
     assert np.array_equal(denoiser.coefficients, old_coefficients)
 

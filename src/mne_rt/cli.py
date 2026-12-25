@@ -628,7 +628,9 @@ def _add_run_parser(sub):
     )
     p.add_argument(
         "--cwl-reference-picks",
-        type=lambda s: [p.strip() for p in s.split(",") if p.strip()],
+        type=lambda s: [
+            int(p.strip()) if p.strip().isdigit() else p.strip() for p in s.split(",") if p.strip()
+        ],
         help="Comma-separated CWL/reference channel names or indices (required by --artifact-correction cwl).",
     )
     p.add_argument(

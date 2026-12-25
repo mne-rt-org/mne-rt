@@ -358,6 +358,29 @@ def test_cwl_cli_options_parse():
     assert args.cwl_ridge == pytest.approx(1e-4)
 
 
+def test_cwl_cli_numeric_reference_picks_are_indices():
+    """Numeric comma-separated CWL picks must not be sent to MNE as channel names."""
+    from mne_rt import cli
+
+    args = cli._build_parser().parse_args(
+        [
+            "run",
+            "--subject",
+            "sub01",
+            "--subjects-dir",
+            "/tmp",
+            "--mock",
+            "--duration",
+            "1",
+            "--artifact-correction",
+            "cwl",
+            "--cwl-reference-picks",
+            "32,33",
+        ]
+    )
+    assert args.cwl_reference_picks == [32, 33]
+
+
 @pytest.mark.parametrize("choice, runs", [("feedback", True), ("cancel", False)])
 def test_run_calibrates_checks_then_decodes(monkeypatch, tmp_path, choice, runs):
     import mne_rt.viz

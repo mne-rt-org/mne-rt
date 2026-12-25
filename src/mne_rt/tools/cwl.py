@@ -39,14 +39,31 @@ class CWLReferenceDenoiser:
         ridge: float = 1e-6,
         delay_seconds: float = 0.0,
     ) -> None:
+        values = {
+            "window_duration": window_duration,
+            "overlap": overlap,
+            "ridge": ridge,
+            "delay_seconds": delay_seconds,
+        }
+        for name, value in values.items():
+            if not np.isfinite(value):
+                raise ValueError(f"{name} must be finite, got {value}")
         if window_duration <= 0:
             raise ValueError(f"window_duration must be > 0, got {window_duration}")
+        if window_duration > 86400:
+            raise ValueError(
+                f"window_duration is too large (maximum 86400 s), got {window_duration}"
+            )
         if not 0 <= float(overlap) < 1:
             raise ValueError(f"overlap must be in [0, 1), got {overlap}")
         if ridge < 0:
             raise ValueError(f"ridge must be >= 0, got {ridge}")
+        if ridge > 1e6:
+            raise ValueError(f"ridge is too large (maximum 1e6), got {ridge}")
         if delay_seconds < 0:
             raise ValueError(f"delay_seconds must be >= 0, got {delay_seconds}")
+        if delay_seconds > 86400:
+            raise ValueError(f"delay_seconds is too large (maximum 86400 s), got {delay_seconds}")
         self.window_duration = float(window_duration)
         self.overlap = float(overlap)
         self.ridge = float(ridge)
@@ -117,12 +134,15 @@ class CWLReferenceDenoiser:
         reference = self._apply_delay(reference, float(sfreq))
 
         window = max(1, int(round(self.window_duration * sfreq)))
+        if window > eeg.shape[1]:
+            window = eeg.shape[1]
         step = max(1, int(round(window * (1.0 - self.overlap))))
-        starts = list(range(0, eeg.shape[1] - 1, step))
-        if eeg.shape[1] - starts[-1] if starts else 0:
-            pass
-        if not starts:
-            starts = [0]
+        if eeg.shape[1] < 2:
+            raise RuntimeError("No valid reference window could be fitted; need at least 2 samples")
+        starts = list(range(0, eeg.shape[1], step))
+        if starts[-1] + window < eeg.shape[1]:
+            starts.append(eeg.shape[1] - window)
+        starts = sorted(set(max(0, int(start)) for start in starts))
 
         fitted = 0
         coefficients = np.zeros((eeg.shape[0], reference.shape[0]))
@@ -132,15 +152,23 @@ class CWLReferenceDenoiser:
             y = eeg[:, start:stop].T
             if x.shape[0] == 0:
                 continue
-            gram = x.T @ x
+            if not np.all(np.isfinite(x)) or not np.all(np.isfinite(y)):
+                raise RuntimeError("CWL fit window contains non-finite values")
+            with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+                gram = x.T @ x
+            if not np.all(np.isfinite(gram)):
+                raise RuntimeError("CWL reference matrix overflowed; use finite, scaled inputs")
             reference_scale = max(1.0, float(np.trace(gram) / max(1, gram.shape[0])))
-            if np.linalg.matrix_rank(gram) < gram.shape[0]:
+            if not np.isfinite(reference_scale) or np.linalg.matrix_rank(gram) < gram.shape[0]:
                 raise RuntimeError(
                     "CWL reference matrix is degenerate or rank-deficient; "
                     "use independent, non-constant CWL channels."
                 )
             gram += self.ridge * reference_scale * np.eye(gram.shape[0])
-            coef = np.linalg.lstsq(gram, x.T @ y, rcond=None)[0]
+            try:
+                coef = np.linalg.lstsq(gram, x.T @ y, rcond=None)[0]
+            except np.linalg.LinAlgError as exc:
+                raise RuntimeError("CWL fit is numerically unstable") from exc
             coefficients += coef.T
             fitted += 1
         if fitted == 0:
@@ -149,6 +177,9 @@ class CWLReferenceDenoiser:
 
         if not np.all(np.isfinite(coefficients)):
             raise RuntimeError("CWL fit produced non-finite coefficients")
+        coefficient_scale = float(np.max(np.abs(coefficients)))
+        if coefficient_scale > 1e12:
+            raise RuntimeError("CWL fit produced implausibly large coefficients")
         self._coefficients = coefficients
         self._sfreq = float(sfreq)
         self._fitted = True
@@ -159,9 +190,15 @@ class CWLReferenceDenoiser:
         if not self._fitted:
             raise RuntimeError("CWLReferenceDenoiser must be fit before transform")
         eeg, reference = self._validate(eeg, reference)
+        coefficient_scale = float(np.max(np.abs(self._coefficients)))
+        if not np.isfinite(coefficient_scale) or coefficient_scale > 1e12:
+            raise RuntimeError("CWL fit has implausibly large or non-finite coefficients")
         reference = self._apply_delay(reference, float(self._sfreq))
-        contamination = self._coefficients @ reference
-        cleaned = eeg - contamination
+        with np.errstate(over="ignore", invalid="ignore"):
+            contamination = self._coefficients @ reference
+            cleaned = eeg - contamination
+        if not np.all(np.isfinite(contamination)) or not np.all(np.isfinite(cleaned)):
+            raise RuntimeError("CWL transform produced non-finite output")
         return cleaned
 
     def update_and_denoise(
@@ -175,6 +212,14 @@ class CWLReferenceDenoiser:
         if refit:
             if not self._fitted:
                 raise RuntimeError("CWLReferenceDenoiser must be fit before refitting")
+            minimum_refit_samples = max(
+                reference.shape[0] + 1,
+                int(round(self.window_duration * float(self._sfreq))),
+            )
+            if eeg.shape[1] < minimum_refit_samples:
+                raise RuntimeError(
+                    f"CWL refit needs at least {minimum_refit_samples} samples, got {eeg.shape[1]}"
+                )
             if self._sfreq is None:
                 raise RuntimeError("CWLReferenceDenoiser has no sampling frequency")
             old_coefficients = self._coefficients.copy() if self._coefficients is not None else None
@@ -193,6 +238,9 @@ class CWLReferenceDenoiser:
                 if old_coefficients is not None:
                     self._coefficients = old_coefficients
                 raise
+            coefficient_scale = float(np.max(np.abs(proposal._coefficients)))
+            if not np.isfinite(coefficient_scale) or coefficient_scale > 1e12:
+                raise RuntimeError("CWL refit produced implausibly large coefficients")
             self._coefficients = proposal._coefficients
             self._sfreq = proposal._sfreq
         eeg, reference = self._validate(eeg, reference)
@@ -219,5 +267,9 @@ class CWLReferenceDenoiser:
         else:
             reference_for_chunk = reference
             self._reference_history = np.empty((0, 0), dtype=float)
-        contamination = self._coefficients @ reference_for_chunk
-        return eeg - contamination
+        with np.errstate(over="ignore", invalid="ignore"):
+            contamination = self._coefficients @ reference_for_chunk
+            cleaned = eeg - contamination
+        if not np.all(np.isfinite(contamination)) or not np.all(np.isfinite(cleaned)):
+            raise RuntimeError("CWL transform produced non-finite output")
+        return cleaned
