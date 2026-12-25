@@ -168,6 +168,39 @@ def welford_std(m2, n, *, ddof=1) -> float:
     return math.sqrt(variance) if variance > 0.0 else 0.0
 
 
+def discounted_welford_seed(values, alpha):
+    """A discounted Welford state from the warmup values.
+
+    Parameters
+    ----------
+    values : array-like of float
+        The warmup values, at least two.
+    alpha : float
+        Forgetting rate in [0, 1), as in :func:`discounted_welford`.
+
+    Returns
+    -------
+    weight, mean, m2, ssq : tuple of float
+        The state, with the warmup's mean and sample variance (``ddof=1``).
+        The warmup counts as its ``n`` windows, or as the discounted steady
+        state ``W = 1 / alpha`` when that is more: otherwise the first
+        updates would move the mean by ``1 / W`` instead of ``alpha``, a
+        cumulative mean that absorbs a participant's success many times
+        faster than ``alpha`` says.
+    """
+    values = [float(v) for v in values]
+    n = float(len(values))
+    mean = math.fsum(values) / n
+    variance = math.fsum((v - mean) ** 2 for v in values) / (n - 1.0)
+    alpha = float(alpha)
+    if alpha > 0.0 and 1.0 / alpha > n:
+        weight = 1.0 / alpha
+        ssq = 1.0 / (alpha * (2.0 - alpha))
+    else:
+        weight = ssq = n
+    return weight, mean, variance * (weight - ssq / weight), ssq
+
+
 def discounted_welford(weight, mean, m2, ssq, value, alpha):
     """One Welford step with forgetting, for a steadily drifting stream.
 
@@ -181,11 +214,8 @@ def discounted_welford(weight, mean, m2, ssq, value, alpha):
     m2 : float
         Weighted sum of squared deviations from ``mean`` (Welford's ``M2``).
     ssq : float
-        Sum of squared weights ``S = Σ w²``.  Tracked alongside ``M2``
-        because discounted weights need it for the unbiased denominator (see
-        :func:`discounted_welford_std`); forgetting it is what biases a plain
-        EMA of squared deviations, whose expectation is ``2/(2-a)`` times the
-        input variance once the mean is moving too (issue #181).
+        Sum of squared weights ``S = Σ w²``, which the unbiased denominator
+        of discounted weights needs (see :func:`discounted_welford_std`).
     value : float
         The new observation, added with weight 1.
     alpha : float
@@ -213,11 +243,18 @@ def discounted_welford(weight, mean, m2, ssq, value, alpha):
 def discounted_welford_std(m2, weight, ssq) -> float:
     """Standard deviation from a discounted Welford state.
 
-    The unbiased denominator for weighted samples is ``W - Σw²/W``: with all
-    weights equal to 1 it reduces to ``W - 1`` (the sample variance), and
-    with discounting it stays exact where ``M2 / (W - 1)`` would not.  Returns
-    ``0.0`` when the denominator carries no information or rounding drove
-    ``m2`` negative, as :func:`welford_std` does.
+    Parameters
+    ----------
+    m2, weight, ssq : float
+        The state from :func:`discounted_welford`.
+
+    Returns
+    -------
+    std : float
+        ``sqrt(m2 / (W - S / W))``: the unbiased denominator for weighted
+        samples, which is ``W - 1`` when all weights are 1. ``0.0`` when the
+        denominator carries no information or rounding drove ``m2``
+        negative, as :func:`welford_std` does.
     """
     if weight <= 0:
         return 0.0

@@ -7,7 +7,9 @@ from __future__ import annotations
 import json
 import pathlib
 import time
+from itertools import product
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -1002,15 +1004,11 @@ def test_adaptive_zscore_tracks_variance_not_absolute_deviation(tmp_path, array_
 
 
 def test_adaptive_zscore_variance_estimates_input_variance(tmp_path):
-    """Issue #181's four-path example, end to end through record_main.
+    """#181's four paths: warmup [1, 2, 3], then 1 or 3 twice, at alpha=0.5.
 
-    Warmup [1, 2, 3] gives mean 2, variance 1.  At alpha=0.5 the old EMA
-    update scored window 5 with variances 0.625/1.625 depending on the path
-    (averaging 1.125, biased).  A discounted Welford update, scored before
-    the window is folded in, gives 8/9 on every path here."""
-    from itertools import product
-    from unittest.mock import patch
-
+    Window 5 is scored with variance 8/9 on every path (W = 2.5, S = 1.75,
+    M2 = 1.6), not 0.625 or 1.625 as an EMA of squared deviations gave.
+    """
     import mne
 
     from mne_rt._stats import zscore
@@ -1018,12 +1016,14 @@ def test_adaptive_zscore_variance_estimates_input_variance(tmp_path):
 
     for x, y in product([1.0, 3.0], repeat=2):
         nf = _make_rt_stream(tmp_path, montage=None)
-        nf.connect_to_array(np.zeros((1, 1024)), mne.create_info(["C3"], 256, "eeg"), verbose=False)
+        nf.connect_to_array(
+            np.zeros((1, 1024)), mne.create_info(["C3"], 256, "eeg"), n_repeat=np.inf, verbose=False
+        )
         values = iter([1.0, 2.0, 3.0, x, y])
         nf._sensor_power = timed(lambda data, **kw: next(values, 0.0))
         with patch("mne_rt.rt_stream.zscore", wraps=zscore) as spy:
             nf.record_main(
-                duration=1.0,
+                duration=4.0,
                 winsize=0.125,
                 modality="sensor_power",
                 normalize={"warmup": 3, "alpha": 0.5},

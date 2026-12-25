@@ -62,7 +62,12 @@ from mne_rt import _record_options
 from mne_rt._logging import logger, set_log_level, verbose
 from mne_rt._montage import builtin_montage
 from mne_rt._naming import MODALITY_SEP, osc_address_name, parse_modality, split_modality
-from mne_rt._stats import discounted_welford, discounted_welford_std, zscore
+from mne_rt._stats import (
+    discounted_welford,
+    discounted_welford_seed,
+    discounted_welford_std,
+    zscore,
+)
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
 from mne_rt.modalities import EdgeValues, ModalityMixin
@@ -2912,7 +2917,10 @@ class RTStream(ModalityMixin):
             windows. Each later window is scored against the statistics as
             they stand, then folded in with a discounted Welford update when
             ``alpha > 0``, so the normaliser slowly tracks drift while σ
-            keeps estimating the input variance (not prediction error).
+            keeps estimating the input variance (not prediction error). The
+            warmup weighs as its windows, or as ``1 / alpha`` windows when
+            that is more, so μ never moves by more than ``alpha`` of a
+            window's deviation.
 
             The estimate is scale-free: σ is used exactly as observed, whatever
             the feature's units, so band power (~1e-13 V²/Hz) and a connectivity
@@ -4012,6 +4020,9 @@ class RTStream(ModalityMixin):
         _z_m2: dict[str, float] = {}  # ... its M2 accumulator
         _z_ssq: dict[str, float] = {}  # ... and sum of squared weights
 
+        def _z_std(mod: str) -> float:
+            return discounted_welford_std(_z_m2[mod], _z_w[mod], _z_ssq[mod])
+
         def _apply_zscore(mod: str, val: float) -> float:
             if not zscore_normalize:
                 return val
@@ -4024,33 +4035,16 @@ class RTStream(ModalityMixin):
             if n == zscore_warmup:
                 buf = _z_buf[mod]
                 buf.append(val)
-                arr = np.array(buf, dtype=float)
-                _z_mean[mod] = float(arr.mean())
-                # Seed the discounted Welford state at unit weights, so the
-                # unbiased denominator W - S/W is the warmup's n - 1 (ddof=1:
-                # a finite baseline used to standardise future values).
-                _z_w[mod] = float(len(arr))
-                _z_ssq[mod] = float(len(arr))
-                _z_m2[mod] = float(((arr - _z_mean[mod]) ** 2).sum())
-                _z_buf[mod] = []  # dead from here on; `_z_n` carries the count
-                return zscore(
-                    val,
-                    _z_mean[mod],
-                    discounted_welford_std(_z_m2[mod], _z_w[mod], _z_ssq[mod]),
+                _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod] = discounted_welford_seed(
+                    buf, zscore_alpha
                 )
-            # Score first, then fold the window in.  Updating before scoring
-            # (the old EMA order) caps |z| at (1 - a)/sqrt(a) -- 2.85 at
-            # a=0.1, under a threshold of 3 -- and the EMA of squared
-            # deviations from the previous mean overestimates the input
-            # variance by 2/(2-a).  The discounted Welford variance used here
-            # is unbiased for the input variance (issue #181).
-            # No floor: a degenerate spread yields 0.0 rather than a value
-            # divided by an arbitrary constant. See mne_rt._stats.
-            z = zscore(
-                val,
-                _z_mean[mod],
-                discounted_welford_std(_z_m2[mod], _z_w[mod], _z_ssq[mod]),
-            )
+                _z_buf[mod] = []  # dead from here on; `_z_n` carries the count
+                return zscore(val, _z_mean[mod], _z_std(mod))
+            # Score before folding the window in: a window already in the
+            # statistics pulls them towards itself, which bounds |z| at
+            # (1 - a) / sqrt(a). No floor: a degenerate spread yields 0.0
+            # rather than a value divided by an arbitrary constant.
+            z = zscore(val, _z_mean[mod], _z_std(mod))
             if zscore_alpha > 0.0:
                 _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod] = discounted_welford(
                     _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod], val, zscore_alpha

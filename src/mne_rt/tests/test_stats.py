@@ -7,6 +7,7 @@ import pytest
 from mne_rt._stats import (
     DEGENERATE_REL_TOL,
     discounted_welford,
+    discounted_welford_seed,
     discounted_welford_std,
     usable_std,
     welford_std,
@@ -106,12 +107,28 @@ def test_welford_std_accepts_fractional_weight():
 
 
 def _discounted_state(values):
-    """(weight, mean, m2, ssq) initialised from a warmup sample, as record_main does."""
+    """A state seeded at unit weights, whatever alpha the updates use."""
+    return discounted_welford_seed(values, 0.0)
+
+
+@pytest.mark.parametrize(
+    "warmup, alpha, weight", [(4, 0.05, 20.0), (4, 0.25, 4.0), (10, 0.5, 10.0), (10, 0.0, 10.0)]
+)
+def test_discounted_welford_seed_keeps_the_warmup_statistics(warmup, alpha, weight):
+    """The seed holds the warmup's mean and sample variance, and weighs at
+    least the steady state 1/alpha, so the first update moves the mean by
+    at most alpha, not by 1/warmup."""
     import numpy as np
 
-    arr = np.asarray(values, dtype=float)
-    mean = float(arr.mean())
-    return float(len(arr)), mean, float(((arr - mean) ** 2).sum()), float(len(arr))
+    values = np.random.default_rng(0).normal(5.0, 2.0, warmup)
+    state = discounted_welford_seed(values, alpha)
+    w, mean, m2, ssq = state
+    assert w == pytest.approx(weight)
+    assert mean == pytest.approx(values.mean())
+    assert discounted_welford_std(m2, w, ssq) == pytest.approx(values.std(ddof=1))
+    if alpha > 0:
+        new_mean = discounted_welford(*state, mean + 1.0, alpha)[1]
+        assert new_mean - mean <= alpha + 1e-12
 
 
 def test_discounted_welford_without_forgetting_matches_plain_welford():
@@ -129,10 +146,8 @@ def test_discounted_welford_without_forgetting_matches_plain_welford():
 
 
 def test_discounted_welford_variance_is_unbiased_with_moving_mean():
-    """Issue #181 regression: with the mean tracking the data, the variance
-    used for scoring must still average the input variance -- the plain EMA
-    of squared deviations from the previous mean averages
-    ``2/(2-alpha)`` times it (1.33x at alpha=0.5)."""
+    """With the mean tracking the data, the variance used for scoring still
+    averages the input variance, not ``2/(2-alpha)`` times it (#181)."""
     import numpy as np
 
     rng = np.random.default_rng(0)
@@ -149,7 +164,7 @@ def test_discounted_welford_variance_is_unbiased_with_moving_mean():
         assert float(np.mean(estimates)) == pytest.approx(sigma**2, rel=0.03)
 
 
-@pytest.mark.parametrize("k", [1e-14, 1.0, 1e6])
+@pytest.mark.parametrize("k", [1e-24, 1e-14, 1.0, 1e6])
 def test_discounted_welford_is_scale_equivariant(k):
     """Scaling the data by k scales the standard deviation by k."""
     values = [1.0, 2.0, 3.0, 1.0, 3.0, 2.0]
