@@ -168,37 +168,98 @@ def welford_std(m2, n, *, ddof=1) -> float:
     return math.sqrt(variance) if variance > 0.0 else 0.0
 
 
-def ema_variance(var, delta, alpha) -> float:
-    """One exponentially-weighted variance update.
+def discounted_welford_seed(values, alpha):
+    """A discounted Welford state from the warmup values.
 
     Parameters
     ----------
-    var : float
-        The current variance estimate.
-    delta : float
-        ``value - mean`` using the mean from **before** this sample is folded
-        in.  The same ``delta`` must then be used to advance the mean, so that
-        mean and variance stay on the same step.
+    values : array-like of float
+        The warmup values, at least two.
     alpha : float
-        Update rate in [0, 1).
+        Forgetting rate in [0, 1), as in :func:`discounted_welford`.
 
     Returns
     -------
-    var : float
-        The updated variance estimate.
-
-    Notes
-    -----
-    An exponentially weighted mean of squared deviations,
-    ``var + a * (delta**2 - var)``, whose fixed point is the true variance.
-    The related form ``(1 - a) * (var + a * delta**2)`` converges to
-    ``(1 - a)`` times the variance instead, which inflates z-scores by
-    ``1 / sqrt(1 - a)`` — 2.6 % at ``a = 0.05`` but 41 % at ``a = 0.5``.
-
-    It tracks a *variance*; a previous implementation exponentially averaged
-    ``abs(delta)`` instead, which is the mean absolute deviation — about
-    0.798 sigma for Gaussian input, so z-scores came out ~25 % too large.
+    weight, mean, m2, ssq : tuple of float
+        The state, with the warmup's mean and sample variance (``ddof=1``).
+        The warmup counts as its ``n`` windows, or as the discounted steady
+        state ``W = 1 / alpha`` when that is more: otherwise the first
+        updates would move the mean by ``1 / W`` instead of ``alpha``, a
+        cumulative mean that absorbs a participant's success many times
+        faster than ``alpha`` says.
     """
+    values = [float(v) for v in values]
+    n = float(len(values))
+    mean = math.fsum(values) / n
+    variance = math.fsum((v - mean) ** 2 for v in values) / (n - 1.0)
     alpha = float(alpha)
-    delta = float(delta)
-    return float(var) + alpha * (delta * delta - float(var))
+    if alpha > 0.0 and 1.0 / alpha > n:
+        weight = 1.0 / alpha
+        ssq = 1.0 / (alpha * (2.0 - alpha))
+    else:
+        weight = ssq = n
+    return weight, mean, variance * (weight - ssq / weight), ssq
+
+
+def discounted_welford(weight, mean, m2, ssq, value, alpha):
+    """One Welford step with forgetting, for a steadily drifting stream.
+
+    Parameters
+    ----------
+    weight : float
+        Total observation weight ``W`` (``n`` warmup windows at full weight,
+        then discounted by ``1 - alpha`` per step).
+    mean : float
+        Current weighted mean.
+    m2 : float
+        Weighted sum of squared deviations from ``mean`` (Welford's ``M2``).
+    ssq : float
+        Sum of squared weights ``S = Σ w²``, which the unbiased denominator
+        of discounted weights needs (see :func:`discounted_welford_std`).
+    value : float
+        The new observation, added with weight 1.
+    alpha : float
+        Forgetting rate in [0, 1): old weight decays by ``1 - alpha`` per
+        step.  ``0`` is ordinary Welford with no forgetting.
+
+    Returns
+    -------
+    weight, mean, m2, ssq : tuple of float
+        The state after folding in ``value``.  Score the *previous* state
+        first, then fold in: updating before scoring caps ``|z|`` at
+        ``(1 - a) / sqrt(a)`` no matter how extreme the window is.
+    """
+    lam = 1.0 - float(alpha)
+    new_weight = lam * float(weight) + 1.0
+    delta = float(value) - float(mean)
+    new_mean = float(mean) + delta / new_weight
+    # Same increment as lam * weight / new_weight * delta**2, written via the
+    # new mean as in Welford's algorithm.
+    new_m2 = lam * float(m2) + delta * (float(value) - new_mean)
+    new_ssq = lam * lam * float(ssq) + 1.0
+    return new_weight, new_mean, new_m2, new_ssq
+
+
+def discounted_welford_std(m2, weight, ssq) -> float:
+    """Standard deviation from a discounted Welford state.
+
+    Parameters
+    ----------
+    m2, weight, ssq : float
+        The state from :func:`discounted_welford`.
+
+    Returns
+    -------
+    std : float
+        ``sqrt(m2 / (W - S / W))``: the unbiased denominator for weighted
+        samples, which is ``W - 1`` when all weights are 1. ``0.0`` when the
+        denominator carries no information or rounding drove ``m2``
+        negative, as :func:`welford_std` does.
+    """
+    if weight <= 0:
+        return 0.0
+    denom = float(weight) - float(ssq) / float(weight)
+    if denom <= 0:
+        return 0.0
+    variance = float(m2) / denom
+    return math.sqrt(variance) if variance > 0.0 else 0.0

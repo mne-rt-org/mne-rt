@@ -112,6 +112,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- Adaptive z-scoring (``normalize`` with ``alpha > 0``) overestimated the input variance by ``2/(2-alpha)``
+  and, by scoring a window after folding it in, could never pass ``|z| = (1-alpha)/sqrt(alpha)`` (2.85 at
+  ``alpha=0.1``). Each window is now scored first, then folded in with a discounted Welford update.
 - :func:`~mne_rt.tools.compute_bandpower` sums the spectrum's bins instead of integrating them with Simpson's rule, which gave a band
   holding one bin no power and relative powers above 1 (``sensor_power``, ``band_ratio`` and the others built on it). Absolute values change slightly.
 - :meth:`~mne_rt.RTStream.record_main` no longer passes

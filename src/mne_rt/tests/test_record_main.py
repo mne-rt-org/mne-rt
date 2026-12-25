@@ -7,7 +7,9 @@ from __future__ import annotations
 import json
 import pathlib
 import time
+from itertools import product
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -999,6 +1001,36 @@ def test_adaptive_zscore_tracks_variance_not_absolute_deviation(tmp_path, array_
     z = np.asarray(nf.nf_data["sensor_power"][4:])
     assert np.all(np.isfinite(z))
     assert np.max(np.abs(z)) > 0.1
+
+
+def test_adaptive_zscore_variance_estimates_input_variance(tmp_path):
+    """#181's four paths: warmup [1, 2, 3], then 1 or 3 twice, at alpha=0.5.
+
+    Window 5 is scored with variance 8/9 on every path (W = 2.5, S = 1.75,
+    M2 = 1.6), not 0.625 or 1.625 as an EMA of squared deviations gave.
+    """
+    import mne
+
+    from mne_rt._stats import zscore
+    from mne_rt.tools.tools import timed
+
+    for x, y in product([1.0, 3.0], repeat=2):
+        nf = _make_rt_stream(tmp_path, montage=None)
+        nf.connect_to_array(
+            np.zeros((1, 1024)), mne.create_info(["C3"], 256, "eeg"), n_repeat=np.inf, verbose=False
+        )
+        values = iter([1.0, 2.0, 3.0, x, y])
+        nf._sensor_power = timed(lambda data, **kw: next(values, 0.0))
+        with patch("mne_rt.rt_stream.zscore", wraps=zscore) as spy:
+            nf.record_main(
+                duration=4.0,
+                winsize=0.125,
+                modality="sensor_power",
+                normalize={"warmup": 3, "alpha": 0.5},
+                viewers=[],
+            )
+        _, _, std = spy.call_args_list[2].args  # third score, window 5
+        assert std**2 == pytest.approx(8 / 9)
 
 
 def test_display_scales_follow_the_zscored_units(tmp_path, array_info):

@@ -62,7 +62,12 @@ from mne_rt import _record_options
 from mne_rt._logging import logger, set_log_level, verbose
 from mne_rt._montage import builtin_montage
 from mne_rt._naming import MODALITY_SEP, osc_address_name, parse_modality, split_modality
-from mne_rt._stats import ema_variance, zscore
+from mne_rt._stats import (
+    discounted_welford,
+    discounted_welford_seed,
+    discounted_welford_std,
+    zscore,
+)
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
 from mne_rt.modalities import EdgeValues, ModalityMixin
@@ -2909,9 +2914,13 @@ class RTStream(ModalityMixin):
             During the first ``warmup`` windows the raw value is passed
             through unchanged; once warmup completes, each value is normalised
             as ``z = (x − μ) / σ`` where μ and σ are estimated from the warmup
-            windows. If ``alpha > 0`` the statistics are updated after every
-            window with an exponential moving average so the normaliser slowly
-            tracks drift.
+            windows. Each later window is scored against the statistics as
+            they stand, then folded in with a discounted Welford update when
+            ``alpha > 0``, so the normaliser slowly tracks drift while σ
+            keeps estimating the input variance (not prediction error). The
+            warmup weighs as its windows, or as ``1 / alpha`` windows when
+            that is more, so μ never moves by more than ``alpha`` of a
+            window's deviation.
 
             The estimate is scale-free: σ is used exactly as observed, whatever
             the feature's units, so band power (~1e-13 V²/Hz) and a connectivity
@@ -2926,8 +2935,9 @@ class RTStream(ModalityMixin):
             analysis window of a run tends to read low (the acquisition buffer
             is still filling), which inflates σ and shrinks every later z-score.
             Measured on synthetic EEG band power, the spread of the resulting
-            trace was ~0.5 at ``warmup=8`` and ~1.0 at 60. ``alpha`` is the EMA
-            forgetting factor for μ and σ, in [0, 1): ``0.0`` freezes them after
+            trace was ~0.5 at ``warmup=8`` and ~1.0 at 60. ``alpha`` is the
+            forgetting factor of the discounted Welford update for μ and σ,
+            in [0, 1): ``0.0`` freezes them after
             warmup (recommended for most NF protocols); values in [0.01, 0.1]
             add slow adaptation.
 
@@ -4006,7 +4016,12 @@ class RTStream(ModalityMixin):
         _z_buf: dict[str, list] = {s.name: [] for s in specs}
         _z_n: dict[str, int] = {s.name: 0 for s in specs}
         _z_mean: dict[str, float] = {}
-        _z_var: dict[str, float] = {}
+        _z_w: dict[str, float] = {}  # discounted Welford weight, per modality
+        _z_m2: dict[str, float] = {}  # ... its M2 accumulator
+        _z_ssq: dict[str, float] = {}  # ... and sum of squared weights
+
+        def _z_std(mod: str) -> float:
+            return discounted_welford_std(_z_m2[mod], _z_w[mod], _z_ssq[mod])
 
         def _apply_zscore(mod: str, val: float) -> float:
             if not zscore_normalize:
@@ -4020,21 +4035,21 @@ class RTStream(ModalityMixin):
             if n == zscore_warmup:
                 buf = _z_buf[mod]
                 buf.append(val)
-                arr = np.array(buf, dtype=float)
-                _z_mean[mod] = float(arr.mean())
-                # ddof=1: these statistics are estimated from a finite baseline
-                # and used to standardise future, unseen values.
-                _z_var[mod] = float(arr.var(ddof=1))
+                _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod] = discounted_welford_seed(
+                    buf, zscore_alpha
+                )
                 _z_buf[mod] = []  # dead from here on; `_z_n` carries the count
-            elif zscore_alpha > 0.0:
-                # One `delta`, taken before the mean moves, so mean and variance
-                # advance on the same step.
-                delta = val - _z_mean[mod]
-                _z_var[mod] = ema_variance(_z_var[mod], delta, zscore_alpha)
-                _z_mean[mod] += zscore_alpha * delta
-            # No floor: a degenerate spread yields 0.0 rather than a value
-            # divided by an arbitrary constant. See mne_rt._stats.
-            return zscore(val, _z_mean[mod], math.sqrt(_z_var[mod]))
+                return zscore(val, _z_mean[mod], _z_std(mod))
+            # Score before folding the window in: a window already in the
+            # statistics pulls them towards itself, which bounds |z| at
+            # (1 - a) / sqrt(a). No floor: a degenerate spread yields 0.0
+            # rather than a value divided by an arbitrary constant.
+            z = zscore(val, _z_mean[mod], _z_std(mod))
+            if zscore_alpha > 0.0:
+                _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod] = discounted_welford(
+                    _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod], val, zscore_alpha
+                )
+            return z
 
         # Shared artifact-correction helper
 
