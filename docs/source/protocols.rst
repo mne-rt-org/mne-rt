@@ -324,6 +324,37 @@ or use ``rng_seed`` for exact reproducibility.
 
 ----
 
+Yoked Sham Protocol
+-------------------
+
+.. admonition:: Design
+
+   Ignores the live signal and replays another session's saved ``(crossed, magnitude)`` feedback sequence window by window.
+
+For yoked sham control groups, :class:`~mne_rt.protocols.YokedShamProtocol`
+delivers the exact reward decisions recorded in a matched real session.
+:meth:`~mne_rt.protocols.YokedShamProtocol.from_session` reads
+``rewarded_<modality>``, ``reward_<modality>``, and optional
+``threshold_<modality>`` from a saved BIDS behavioural JSON.
+
+If the live session runs longer than the recorded sequence, ``loop=True``
+(default) wraps back to the first window; ``loop=False`` logs a warning once
+and returns ``(False, 0.0)`` without raising, so a running session is never
+interrupted. ``current_threshold`` reports the next window's recorded
+threshold and ``judged_threshold`` reports the last window's.
+
+.. code-block:: python
+
+    from mne_rt.protocols import YokedShamProtocol
+
+    proto = YokedShamProtocol.from_session(
+        "sub-01/ses-01/beh/sub-01_ses-01_task-nf_beh.json",
+        modality="sensor_power",
+    )
+    crossed, magnitude = proto.evaluate(alpha_power)
+
+----
+
 Up-Down Staircase Protocol
 --------------------------
 

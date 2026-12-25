@@ -227,23 +227,32 @@ class YokedShamProtocol:
     Parameters
     ----------
     outcomes : sequence of (bool, float)
-        Recorded ``(crossed, magnitude)`` pair for each window. Magnitudes
-        must be finite and non-negative, and ``0.0`` when ``crossed`` is
-        ``False``.
+        Recorded ``(crossed, magnitude)`` pair for each window. ``crossed``
+        must be a bool or integer ``0``/``1``. ``magnitude`` must be finite,
+        non-negative, and ``0.0`` when ``crossed`` is ``False``.
     thresholds : sequence of float | None, optional
         Recorded threshold for each window, matching ``outcomes`` in length.
-        Used by :attr:`judged_threshold` and :attr:`current_threshold`.
+        Values must be ``None`` or finite real numbers. Used by
+        :attr:`judged_threshold` (last window) and :attr:`current_threshold`
+        (next window).
     loop : bool, default True
         What to do if the live session runs longer than ``outcomes``.
         When ``True``, wrap back to the beginning. When ``False``, log a
         warning once and return ``(False, 0.0)``. :meth:`evaluate` never
         raises on exhaustion so a running session is never interrupted.
 
+    Attributes
+    ----------
+    n_evaluated : int
+        Number of calls to :meth:`evaluate` since creation or :meth:`reset`.
+        Continues incrementing past ``len(outcomes)`` for both ``loop=True``
+        and ``loop=False``.
+
     Raises
     ------
     ValueError
-        If ``outcomes`` is empty, contains invalid magnitudes, or
-        ``thresholds`` does not match the length of ``outcomes``.
+        If ``outcomes`` is empty, contains invalid ``crossed``/``magnitude``
+        values, or ``thresholds`` has a mismatched length or invalid values.
 
     Examples
     --------
@@ -256,6 +265,8 @@ class YokedShamProtocol:
             modality="sensor_power",
         )
         crossed, magnitude = proto.evaluate(value)
+
+    .. versionadded:: 1.4.0
     """
 
     def __init__(
@@ -267,8 +278,18 @@ class YokedShamProtocol:
         parsed: list[tuple[bool, float]] = []
         for item in outcomes:
             crossed, magnitude = item
-            crossed_b = bool(crossed)
-            mag_f = float(magnitude)
+            if isinstance(crossed, (bool, np.bool_)):
+                crossed_b = bool(crossed)
+            elif isinstance(crossed, (int, np.integer)) and int(crossed) in (0, 1):
+                crossed_b = bool(int(crossed))
+            else:
+                raise ValueError(f"crossed must be a bool or 0/1, got {crossed!r}")
+            if isinstance(magnitude, (bool, np.bool_)):
+                raise ValueError(f"magnitude must be a real number, got {magnitude!r}")
+            try:
+                mag_f = float(magnitude)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"magnitude must be a real number, got {magnitude!r}") from exc
             if not math.isfinite(mag_f) or mag_f < 0.0:
                 raise ValueError(f"magnitude must be finite and >= 0, got {magnitude!r}")
             if not crossed_b and mag_f != 0.0:
@@ -283,9 +304,16 @@ class YokedShamProtocol:
             for v in thresholds:
                 if v is None:
                     th_list.append(None)
+                elif isinstance(v, (bool, np.bool_)):
+                    raise ValueError(f"threshold must be finite or None, got {v!r}")
                 else:
-                    vf = float(v)
-                    th_list.append(vf if math.isfinite(vf) else None)
+                    try:
+                        vf = float(v)
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(f"threshold must be finite or None, got {v!r}") from exc
+                    if not math.isfinite(vf):
+                        raise ValueError(f"threshold must be finite or None, got {v!r}")
+                    th_list.append(vf)
             if len(th_list) != len(parsed):
                 raise ValueError(
                     f"thresholds length ({len(th_list)}) must match outcomes ({len(parsed)})"
@@ -333,19 +361,26 @@ class YokedShamProtocol:
             If ``"data"``, ``"rewarded_<modality>"``, or
             ``"reward_<modality>"`` is missing from the file.
         ValueError
-            If the recorded lists have mismatched lengths or invalid values.
+            If the JSON structure, sequence types, lengths, or values are
+            invalid.
+
+        .. versionadded:: 1.4.0
         """
         path = Path(fname)
         if not path.exists():
             raise FileNotFoundError(f"Session file not found: {path}")
         with path.open("r", encoding="utf-8") as fh:
             payload = json.load(fh)
+        if not isinstance(payload, dict):
+            raise ValueError(f"Expected a JSON object in {path}, got {type(payload).__name__}.")
         if "data" not in payload:
             raise KeyError(
                 f"The file {path} does not contain a top-level 'data' key. "
                 "Expected MNE-RT BIDS JSON format."
             )
         data = payload["data"]
+        if not isinstance(data, dict):
+            raise ValueError(f"Expected 'data' to be a JSON object in {path}.")
         rewarded_key = f"rewarded_{modality}"
         reward_key = f"reward_{modality}"
         for key in (rewarded_key, reward_key):
@@ -353,12 +388,23 @@ class YokedShamProtocol:
                 raise KeyError(f"{key!r} not found in {path}. Available keys: {list(data.keys())}")
         rewarded = data[rewarded_key]
         rewards = data[reward_key]
+        thresholds = data.get(f"threshold_{modality}")
+        for key, seq in (
+            (rewarded_key, rewarded),
+            (reward_key, rewards),
+            (f"threshold_{modality}", thresholds),
+        ):
+            if seq is None and key == f"threshold_{modality}":
+                continue
+            if not isinstance(seq, Sequence) or isinstance(seq, (str, bytes)):
+                raise ValueError(
+                    f"Expected {key!r} to be a sequence in {path}, got {type(seq).__name__}."
+                )
         if len(rewarded) != len(rewards):
             raise ValueError(
                 f"{rewarded_key!r} length ({len(rewarded)}) does not match "
                 f"{reward_key!r} ({len(rewards)})"
             )
-        thresholds = data.get(f"threshold_{modality}")
         return cls(list(zip(rewarded, rewards)), thresholds=thresholds, loop=loop)
 
     def evaluate(self, value: float = 0.0) -> tuple[bool, float]:
@@ -366,6 +412,19 @@ class YokedShamProtocol:
 
         ``value`` is accepted for protocol compatibility and ignored.
         Never raises if the live session runs past the recorded sequence.
+
+        Parameters
+        ----------
+        value : float, default 0.0
+            Current NF feature value (ignored).
+
+        Returns
+        -------
+        crossed : bool
+            Whether the recorded window earned a reward.
+        magnitude : float
+            Recorded non-negative reward magnitude (``0.0`` when exhausted
+            with ``loop=False``).
         """
         n = len(self._outcomes)
         idx = self.n_evaluated
@@ -399,8 +458,13 @@ class YokedShamProtocol:
 
     @property
     def current_threshold(self) -> Optional[float]:
-        """Recorded threshold for the last evaluated window, if available."""
-        return self._last_threshold
+        """Recorded threshold for the next window, or ``None`` if unavailable."""
+        if self._thresholds is None:
+            return None
+        n = len(self._thresholds)
+        if self.n_evaluated >= n:
+            return self._thresholds[self.n_evaluated % n] if self.loop else None
+        return self._thresholds[self.n_evaluated]
 
     def __repr__(self) -> str:
         return (
