@@ -118,11 +118,14 @@ autosummary_generate = True
 autosummary_generate_overwrite = False   # keep hand-written RSTs intact
 autodoc_default_options = {
     "members": True,
-    "inherited-members": False,
     "undoc-members": False,
     "show-inheritance": True,
 }
 autodoc_member_order = "bysource"
+# Classes assembled from mixins: their inherited public methods are their own API.
+# Not on by default, or the viewers would list every QWidget method. Not in
+# autodoc_default_options either: a default there overrides the directive's.
+autosummary_context = {"with_inherited": ["RTStream"]}
 
 # numpydoc
 numpydoc_show_class_members = False
@@ -349,7 +352,17 @@ def _skip_qt_handlers(app, what, name, obj, skip, options):
     return None
 
 
+def _public_bases(app, name, obj, options, bases):
+    # RTStream is assembled from private mixins (saving, the report): not API.
+    bases[:] = [
+        b
+        for b in bases
+        if not (b.__name__.startswith("_") and b.__module__.startswith("mne_rt."))
+    ]
+
+
 def setup(app):
+    app.connect('autodoc-process-bases', _public_bases)
     app.connect('autodoc-skip-member', _skip_qt_handlers)
     app.connect('source-read', _short_card_hints)
     app.connect('source-read', _modality_defaults)

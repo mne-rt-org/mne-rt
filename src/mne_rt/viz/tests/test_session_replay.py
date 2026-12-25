@@ -502,7 +502,7 @@ def test_analyse_needs_the_raw_and_a_baseline_must_match_it(qt_app, caplog):
 def test_the_baseline_beside_the_session_file_is_its_own(
     qt_app, tmp_path, file_id, session_id, used
 ):
-    from mne_rt.rt_stream import _BASELINE_ID
+    from mne_rt._saving import _BASELINE_ID
     from mne_rt.viz import SessionReplay
 
     payload = _session()
