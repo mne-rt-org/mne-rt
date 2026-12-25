@@ -39,3 +39,8 @@ def needs_two_values(protocol: Any) -> bool:
             return True
         protocol = getattr(protocol, "inner", None) or getattr(protocol, "base_protocol", None)
     return False
+
+
+def _protocol_for(entry, condition):
+    """The protocol judging a window: a per-condition dict picks the window's, or None."""
+    return entry.get(condition) if isinstance(entry, dict) else entry

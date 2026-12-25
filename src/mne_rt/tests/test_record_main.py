@@ -178,7 +178,7 @@ def test_ctrl_c_during_a_headless_run_stops_saves_and_reraises(tmp_path, array_i
 
     def interrupted_join(self, timeout=None):
         # The first wait on the acquisition thread only: the one that ends the run.
-        if getattr(self._target, "__name__", "") == "_acquire" and not pressed:
+        if self.name == "mne-rt-acquisition" and not pressed:
             pressed.append(True)
             time.sleep(1.0)  # a few windows in
             raise KeyboardInterrupt
@@ -415,21 +415,21 @@ def _run_with_combiner(tmp_path, array_info, combiner, duration=2.0, **kwargs):
 
 
 def test_nfplot_gets_each_modality_s_part_of_the_combined_value(tmp_path, array_info, monkeypatch):
-    from mne_rt import rt_stream
+    from mne_rt import _acquisition
     from mne_rt.combiners import WeightedSumCombiner
 
     combiner = WeightedSumCombiner(weights={"sensor_power": 1.0, "hjorth": 3.0})
     # Each warm window's parts, as computed: what the display draws depends
     # on how many frames its pump gets in, which a slow machine makes few.
     computed = []
-    real_parts = rt_stream._combiner_parts
+    real_parts = _acquisition._combiner_parts
 
     def _parts(comb, values, mods):
         parts = real_parts(comb, values, mods)
         computed.append((comb.combine(values), parts))
         return parts
 
-    monkeypatch.setattr(rt_stream, "_combiner_parts", _parts)
+    monkeypatch.setattr(_acquisition, "_combiner_parts", _parts)
     pushed = []
     real_push = viz.NFPlot.push
 
