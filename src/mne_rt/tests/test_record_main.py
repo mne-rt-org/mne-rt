@@ -1591,8 +1591,11 @@ def _operator_session(tmp_path, monkeypatch, act, *, viewers=("operator",), bloc
     from mne_rt.protocols import ThresholdProtocol
 
     class _Spy(viz.OperatorPanel):
+        n_windows = 0
+
         def update(self, *, elapsed, **kw):
             super().update(elapsed=elapsed, **kw)
+            self.n_windows = kw["n_windows"]
             act(self, elapsed)
 
     class _NF(viz.NFPlot):
@@ -1640,12 +1643,17 @@ def _operator_session(tmp_path, monkeypatch, act, *, viewers=("operator",), bloc
 def test_the_operator_panel_pauses_marks_notes_and_ends_the_session(tmp_path, monkeypatch):
     import json
 
+    # By window count, not elapsed time: a slow runner analyses fewer windows
+    # per second, and paused windows must exist before the end.
+    paused_at = []
+
     def act(panel, elapsed):
-        if elapsed > 1.5 and not panel._paused:
+        if panel.n_windows >= 2 and not panel._paused:
             panel.markRequested.emit("blink")
             panel.noteAdded.emit("participant moved")
             panel._toggle_pause()
-        elif elapsed > 3.0 and not panel._ended:
+            paused_at.append(panel.n_windows)
+        elif paused_at and panel.n_windows >= paused_at[0] + 3 and not panel._ended:
             panel.endRequested.emit()
             panel.set_ended()
 
@@ -1654,11 +1662,11 @@ def test_the_operator_panel_pauses_marks_notes_and_ends_the_session(tmp_path, mo
     kinds = [k for _, k, _ in nf.operator_events]
     assert kinds == ["mark", "note", "pause", "end"]
     assert nf.operator_events[0][2] == "blink"
-    t_pause = nf.operator_events[2][0]
     onsets = np.asarray(nf.window_onsets)
     assert onsets[-1] - onsets[0] < 10.0  # ended well before the 20 s
-    paused = onsets > t_pause + 0.6  # windows starting after the pause took effect
-    assert paused.any()
+    paused = np.asarray(nf.window_paused) > 0
+    assert paused.any() and not paused[0]
+    assert np.all(paused[np.argmax(paused) :])  # paused from then on, to the end
     rewards = np.asarray(nf.reward_data["sensor_power"])
     assert not rewards[paused].any()  # threshold 0: every window before was rewarded
     assert rewards[~paused].any()

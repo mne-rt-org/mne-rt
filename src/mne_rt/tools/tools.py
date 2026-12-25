@@ -371,7 +371,9 @@ def compute_bandpower(
     bandpower : ndarray, shape (n_channels,)
             Bandpower of each channel in the requested frequency band: the sum
             of the PSD's bins in it times the frequency resolution, or with
-            ``relative=True`` that sum over the sum of all bins.
+            ``relative=True`` that sum over the sum of all bins. Every method
+            gives the same scale: over the whole spectrum, the signal's
+            variance.
 
     Raises
     ------
@@ -389,6 +391,7 @@ def compute_bandpower(
         data_win = data * win
         freqs = np.fft.rfftfreq(n_fft, d=1 / sfreq)
         psd = (np.abs(np.fft.rfft(data_win, n=n_fft)) ** 2) / (sfreq * np.sum(win**2))
+        psd[:, 1 : None if n_fft % 2 else -1] *= 2
 
     elif method == "periodogram":
         freqs, psd = periodogram(data, sfreq, axis=1, **kwargs)
@@ -397,6 +400,7 @@ def compute_bandpower(
         freqs, psd = welch(data, sfreq, axis=1, **kwargs)
 
     elif method == "multitaper":
+        kwargs.setdefault("normalization", "full")
         psd, freqs = psd_array_multitaper(data, sfreq, verbose="ERROR", **kwargs)
 
     else:
