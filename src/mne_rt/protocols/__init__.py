@@ -3,7 +3,7 @@ from .multiband import MultiBandProtocol
 from .operant import OperantProtocol
 from .percentile import PercentileProtocol
 from .rl_protocol import RLProtocol
-from .sham import ShamProtocol
+from .sham import ShamProtocol, YokedShamProtocol
 from .staircase import UpDownStaircaseProtocol
 from .threshold import ThresholdProtocol
 from .transfer import TransferProtocol
@@ -15,6 +15,7 @@ __all__ = [
     "PercentileProtocol",
     "LinearTrendProtocol",
     "ShamProtocol",
+    "YokedShamProtocol",
     "UpDownStaircaseProtocol",
     "MultiBandProtocol",
     "RLProtocol",
@@ -30,6 +31,7 @@ for _cls in [
     PercentileProtocol,
     LinearTrendProtocol,
     ShamProtocol,
+    YokedShamProtocol,
     UpDownStaircaseProtocol,
     MultiBandProtocol,
     RLProtocol,

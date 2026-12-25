@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from mne_rt.protocols import OperantProtocol, ThresholdProtocol, ZScoreProtocol
+from mne_rt.protocols import OperantProtocol, ThresholdProtocol, YokedShamProtocol, ZScoreProtocol
 from mne_rt.protocols.sham import ShamProtocol
 
 
@@ -87,3 +87,70 @@ def test_time_is_passed_to_an_inner_protocol_that_takes_it():
     sham = ShamProtocol(inner, sham_rate=0.0)
     rewarded = [sham.evaluate(1.0, t=t)[0] for t in (0.0, 5.0, 10.0, 12.0, 20.0)]
     assert rewarded == [False, False, True, False, True]
+
+
+def test_yoked_sham_replays_outcomes_and_loops():
+    outcomes = [(False, 0.0), (True, 1.5), (True, 0.0)]
+    thresholds = [0.5, 0.7, None]
+    proto = YokedShamProtocol(outcomes, thresholds=thresholds, loop=True)
+    got = [(proto.evaluate(999.0), proto.judged_threshold) for _ in range(5)]
+    assert got == [
+        ((False, 0.0), 0.5),
+        ((True, 1.5), 0.7),
+        ((True, 0.0), None),
+        ((False, 0.0), 0.5),
+        ((True, 1.5), 0.7),
+    ]
+    assert proto.current_threshold == 0.7
+
+
+def test_yoked_sham_does_not_raise_when_exhausted_without_loop(caplog):
+    proto = YokedShamProtocol([(True, 1.0)], thresholds=[0.5], loop=False)
+    assert proto.evaluate(0.0) == (True, 1.0)
+    with caplog.at_level("WARNING", logger="mne_rt"):
+        assert proto.evaluate(0.0) == (False, 0.0)
+        assert proto.evaluate(0.0) == (False, 0.0)
+    assert proto.judged_threshold is None
+    assert len([r for r in caplog.records if "ran past" in r.message]) == 1
+
+
+@pytest.mark.parametrize(
+    "outcomes, thresholds",
+    [
+        pytest.param([], None, id="empty"),
+        pytest.param([(True, -1.0)], None, id="negative_magnitude"),
+        pytest.param([(True, float("nan"))], None, id="nan_magnitude"),
+        pytest.param([(False, 0.5)], None, id="unrewarded_nonzero"),
+        pytest.param([(True, 1.0)], [0.1, 0.2], id="threshold_length_mismatch"),
+    ],
+)
+def test_yoked_sham_rejects_invalid_inputs(outcomes, thresholds):
+    with pytest.raises(ValueError):
+        YokedShamProtocol(outcomes, thresholds=thresholds)
+
+
+def test_yoked_sham_from_session_loads_saved_json(tmp_path):
+    import json
+
+    path = tmp_path / "beh.json"
+    path.write_text(
+        json.dumps(
+            {
+                "data": {
+                    "rewarded_sensor_power": [0, 1, 1],
+                    "reward_sensor_power": [0.0, 2.0, 0.0],
+                    "threshold_sensor_power": [0.4, 0.6, None],
+                }
+            }
+        )
+    )
+    proto = YokedShamProtocol.from_session(path, "sensor_power")
+    assert [(proto.evaluate(0.0), proto.judged_threshold) for _ in range(3)] == [
+        ((False, 0.0), 0.4),
+        ((True, 2.0), 0.6),
+        ((True, 0.0), None),
+    ]
+    with pytest.raises(FileNotFoundError):
+        YokedShamProtocol.from_session(tmp_path / "missing.json", "sensor_power")
+    with pytest.raises(KeyError, match="rewarded_other"):
+        YokedShamProtocol.from_session(path, "other")

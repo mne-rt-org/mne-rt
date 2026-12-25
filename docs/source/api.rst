@@ -106,6 +106,7 @@ See :doc:`protocols` for the full protocol guide with formulas and examples.
    mne_rt.protocols.PercentileProtocol
    mne_rt.protocols.LinearTrendProtocol
    mne_rt.protocols.ShamProtocol
+   mne_rt.protocols.YokedShamProtocol
    mne_rt.protocols.UpDownStaircaseProtocol
    mne_rt.protocols.MultiBandProtocol
    mne_rt.protocols.RLProtocol
