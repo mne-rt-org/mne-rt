@@ -4,10 +4,11 @@ Real-time Feature Modalities
 ============================
 
 The reference for MNE-RT's 22 modalities: what each computes, its formula and
-its parameters. The :ref:`real-time features tutorials
+its parameters, with their defaults. The :ref:`real-time features tutorials
 <sphx_glr_auto_tutorials_features>` show them running. Select a modality by its
 config key, with ``modality=`` in :meth:`~mne_rt.RTStream.record_main` or
-``--modality`` in the :doc:`command line <cli>`.
+``--modality`` in the :doc:`command line <cli>`, and change a default with
+``modality_params``, e.g. ``modality_params={"sensor_power": {"frange": [4, 8]}}``.
 
 .. contents::
    :local:

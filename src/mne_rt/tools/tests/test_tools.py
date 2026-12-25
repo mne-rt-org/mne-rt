@@ -135,7 +135,7 @@ def test_get_canonical_freqs_unknown_raises():
 
 @pytest.fixture()
 def config_file():
-    return str(Path(mne_rt.__file__).parent / "config_methods.yml")
+    return None  # MNE-RT's defaults
 
 
 _SP = "sensor_power"
@@ -217,6 +217,25 @@ def test_get_params_instance_kwarg_matches_inline_form(config_file):
     inline = get_params(config_file, f"{_SP}@alpha", overrides)
     split = get_params(config_file, _SP, overrides, instance=f"{_SP}@alpha")
     assert inline == split == {**inline, "frange": [10, 12]}
+
+
+def test_get_params_reads_a_deprecated_config_file(tmp_path):
+    """A YAML file's entries replace the defaults of the modalities it lists."""
+    path = tmp_path / "config.yml"
+    path.write_text("NF_modality:\n  sensor_power:\n    frange: [4, 8]\n", encoding="utf-8")
+    with pytest.warns(FutureWarning, match="config_file"):
+        assert get_params(str(path), _SP, None) == {"frange": [4, 8]}
+    with pytest.warns(FutureWarning, match="config_file"):
+        assert get_params(str(path), "band_ratio", None)["frange_2"] == [4, 8]
+
+
+@pytest.mark.parametrize("text", ["", "sensor_power:\n  frange: [4, 8]\n", "NF_modality: 3\n"])
+def test_get_params_refuses_a_config_file_without_nf_modality(tmp_path, text):
+    """Entries outside `NF_modality` would otherwise be ignored without a word."""
+    path = tmp_path / "config.yml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.warns(FutureWarning), pytest.raises(ValueError, match="NF_modality"):
+        get_params(str(path), _SP, None)
 
 
 # compute_bandpower

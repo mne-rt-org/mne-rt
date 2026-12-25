@@ -67,7 +67,7 @@ dependencies = [
     "fooof>=1.0",          # spectral parameterisation (specparam when stable)
     "pyunlocbox>=0.5.2",
     "pactools>=0.3",
-    "pyyaml>=6.0",
+    "pyyaml>=6.0",         # deprecated `config_file=` files; drop in 1.6
     "imageio[ffmpeg]>=2.28",
 ]
 
@@ -187,7 +187,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "mne_rt" = [
-    "config_methods.yml",   # bundled default NF modality config
     "monitor_page.html",    # SessionMonitor's browser page
 ]
 

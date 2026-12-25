@@ -118,6 +118,7 @@ def test_a_session_is_laid_out_under_its_subject_and_session(tmp_path):
         {"notch_freq": -50},
         {"notch_freq": [50, 0]},
         {"notch_freq": []},
+        {"config_file": "missing.yml"},
     ],
     ids=lambda o: next(iter(o)),
 )
@@ -128,6 +129,16 @@ def test_invalid_arguments_raise(subjects_dir, override):
     kwargs = dict(subject_id="sub01", session="01", subjects_dir=subjects_dir, montage="easycap-M1")
     with pytest.raises(ValueError, match=next(iter(override))):
         RTStream(**{**kwargs, **override})
+
+
+def test_config_file_is_deprecated_but_still_read(tmp_path):
+    from mne_rt.tools.tools import _get_params
+
+    path = tmp_path / "config.yml"
+    path.write_text("NF_modality:\n  sensor_power:\n    frange: [4, 8]\n", encoding="utf-8")
+    with pytest.warns(FutureWarning, match="modality_params"):
+        nf = _make_rt_stream(tmp_path, config_file=str(path))
+    assert _get_params(nf.config_file, "sensor_power", None)["frange"] == [4, 8]
 
 
 def test_modality_params_setter(tmp_path):

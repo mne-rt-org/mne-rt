@@ -250,6 +250,10 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- Each modality's defaults live in Python and are listed on the :ref:`modalities`
+  page; ``config_file=`` (:class:`~mne_rt.RTStream`, :func:`~mne_rt.tools.get_params`)
+  is deprecated until 1.6 in favour of ``modality_params``, and the bundled
+  ``config_methods.yml`` is gone.
 - :meth:`~mne_rt.RTEpochs.run` takes ``viewers=["erp"]``, as ``record_main``
   does; ``show_erp`` is deprecated and will be removed in 1.5.
 - :meth:`~mne_rt.RTStream.record_main` groups its options: ``viewers`` and

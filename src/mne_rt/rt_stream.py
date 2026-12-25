@@ -75,7 +75,6 @@ from mne_rt.protocols._utils import evaluate_protocol, judged_threshold, needs_t
 from mne_rt.tools import (
     _compute_inv_operator,
     create_blink_template,
-    get_params,
 )
 from mne_rt.tools.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser, _CausalGEDAIWindow
 from mne_rt.tools.asr import ASRDenoiser
@@ -84,6 +83,7 @@ from mne_rt.tools.gedai import GEDAIDenoiser
 from mne_rt.tools.lms import AdaptiveLMSFilter
 from mne_rt.tools.maxwell import RTMaxwellFilter
 from mne_rt.tools.orica import ORICA
+from mne_rt.tools.tools import _get_params
 from mne_rt.viz._brain_data import N_ICO5, to_display
 
 if TYPE_CHECKING:  # the viewers need Qt: imported where record_main opens them
@@ -1316,8 +1316,12 @@ class RTStream(ModalityMixin):
     save_nf_signal : bool, default True
         Save extracted feature time-series as JSON.
     config_file : str | None, default None
-        Path to a YAML configuration file.  ``None`` uses the bundled
-        default (``config_methods.yml``).
+        A YAML file whose ``NF_modality`` entries replace the defaults of the
+        modalities it lists. ``None`` uses MNE-RT's defaults.
+
+        .. deprecated:: 1.4
+           ``config_file`` will be removed in 1.6; pass ``modality_params``
+           to :meth:`record_main` instead.
     verbose : bool | str | None, default None
         Verbosity level.  Mirrors MNE's convention:
         ``True``/``"INFO"`` → informational, ``False``/``"WARNING"`` →
@@ -1533,14 +1537,17 @@ class RTStream(ModalityMixin):
         if not isinstance(save_nf_signal, bool):
             raise ValueError("`save_nf_signal` must be a boolean.")
 
-        if config_file is None:
-            # The packaged copy; in a source tree without pip install, the repo root's.
-            _bundled = _PKG_DIR / "config_methods.yml"
-            config = _bundled if _bundled.is_file() else _REPO_ROOT / "config_methods.yml"
-        elif config_file.endswith(".yml") and Path(config_file).is_file():
+        config = None
+        if config_file is not None:
+            if not (str(config_file).endswith(".yml") and Path(config_file).is_file()):
+                raise ValueError("`config_file` must be None or a valid .yml file path.")
+            warn(
+                "`config_file` is deprecated and will be removed in 1.6; pass the "
+                "parameters to change as `record_main(modality_params=...)` instead.",
+                FutureWarning,
+                stacklevel=2,
+            )
             config = Path(config_file)
-        else:
-            raise ValueError("`config_file` must be None or a valid .yml file path.")
 
         self.subject_id = subject_id
         self.session = session
@@ -2816,8 +2823,8 @@ class RTStream(ModalityMixin):
         duration : float
             Total recording length in seconds.
         modality : str | list of str, default "sensor_power"
-            NF feature(s) to extract.  Must match keys in
-            ``config_methods.yml``.  Multiple modalities are extracted in
+            NF feature(s) to extract, by name (each one's defaults are on the
+            :ref:`modalities` page).  Multiple modalities are extracted in
             parallel.  Available modalities:
             ``"sensor_power"``, ``"band_ratio"``, ``"erd_ers"``,
             ``"laterality"``, ``"laterality_erd_ers"``, ``"hjorth"``,
@@ -3432,7 +3439,7 @@ class RTStream(ModalityMixin):
 
         self.executor = ThreadPoolExecutor(max_workers=len(mods))
         self.mod_params_dict = {
-            s.name: get_params(self.config_file, s.base, self.modality_params, instance=s.name)
+            s.name: _get_params(self.config_file, s.base, self.modality_params, instance=s.name)
             for s in specs
         }
         precomps: list[dict] = []
