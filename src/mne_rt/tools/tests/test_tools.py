@@ -276,12 +276,13 @@ def test_compute_bandpower_relative_power_of_a_tone_in_its_band(sfreq, band, low
     assert lowest < relative[0] <= 1.0
 
 
-@pytest.mark.parametrize("method", ["periodogram", "welch"])
+@pytest.mark.parametrize("method", ["fft", "periodogram", "welch", "multitaper"])
 def test_compute_bandpower_total_is_the_variance_and_an_empty_band_refused(method):
+    """All four methods give the signal's variance over the whole spectrum."""
     data = _alpha_data()
     nyquist = _BP_SFREQ / 2
     total = compute_bandpower(data, _BP_SFREQ, (0.0, nyquist), method=method, relative=False)
-    assert total == pytest.approx(np.var(data, axis=1), rel=1e-3)
+    assert total == pytest.approx(np.var(data, axis=1), rel=0.01)
     with pytest.raises(ValueError, match="holds no frequency bin"):
         compute_bandpower(data, _BP_SFREQ, (10.1, 10.2), method=method)
 

@@ -117,6 +117,8 @@ Bug fixes
   ``alpha=0.1``). Each window is now scored first, then folded in with a discounted Welford update.
 - :func:`~mne_rt.tools.compute_bandpower` sums the spectrum's bins instead of integrating them with Simpson's rule, which gave a band
   holding one bin no power and relative powers above 1 (``sensor_power``, ``band_ratio`` and the others built on it). Absolute values change slightly.
+- :func:`~mne_rt.tools.compute_bandpower` gives the same absolute power with every method, the signal's variance over the
+  whole spectrum: ``fft`` gave half of it and ``multitaper`` ``sfreq`` times it, which changed absolute ``sensor_power``.
 - :meth:`~mne_rt.RTStream.record_main` no longer passes
   :class:`~mne_rt.ZScoredNormCombiner` warmup placeholder zeros
   (or ``0.0`` fallbacks from a failing ``combine()``) to the combined
