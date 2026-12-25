@@ -619,13 +619,36 @@ def _add_run_parser(sub):
     )
     p.add_argument(
         "--artifact-correction",
-        choices=["lms", "orica", "gedai", "asr", "maxwell"],
+        choices=["lms", "orica", "gedai", "asr", "maxwell", "cwl"],
         default=None,
         help=(
             "Real-time artifact correction method (default: none). "
-            "lms/orica/gedai/asr: EEG/MEG. maxwell: MEG only (SSS/tSSS)."
+            "lms/orica/gedai/asr/cwl: EEG/MEG. maxwell: MEG only (SSS/tSSS)."
         ),
     )
+    p.add_argument(
+        "--cwl-reference-picks",
+        type=lambda s: [
+            int(p.strip()) if p.strip().isdigit() else p.strip() for p in s.split(",") if p.strip()
+        ],
+        help="Comma-separated CWL/reference channel names or indices (required by --artifact-correction cwl).",
+    )
+    p.add_argument(
+        "--cwl-delay", type=float, default=0.0, help="CWL reference delay in seconds (default: 0)."
+    )
+    p.add_argument(
+        "--cwl-window",
+        type=float,
+        default=4.0,
+        help="CWL fitting window duration in seconds (default: 4).",
+    )
+    p.add_argument(
+        "--cwl-overlap",
+        type=float,
+        default=0.5,
+        help="CWL fitting window overlap in [0, 1) (default: 0.5).",
+    )
+    p.add_argument("--cwl-ridge", type=float, default=1e-6, help="CWL ridge term (default: 1e-6).")
     p.add_argument(
         "--no-nf",
         action="store_true",
@@ -1741,6 +1764,19 @@ def _cmd_run(args) -> None:
                 "nothing to remove. Record again with blinks, or use another method."
             )
             sys.exit(1)
+    elif artifact_correction == "cwl":
+        if not getattr(args, "cwl_reference_picks", None):
+            _say.error("ERROR: --cwl-reference-picks is required for --artifact-correction cwl.")
+            sys.exit(1)
+        _say.info("Fitting CWL reference correction from baseline ...")
+        nf.record_baseline(baseline_duration=60, verbose=args.verbose)
+        nf.fit_cwl(
+            reference_picks=args.cwl_reference_picks,
+            window_duration=args.cwl_window,
+            overlap=args.cwl_overlap,
+            ridge=args.cwl_ridge,
+            delay_seconds=args.cwl_delay,
+        )
     elif artifact_correction == "asr":
         _say.info("Fitting ASR denoiser from baseline ...")
         nf.record_baseline(baseline_duration=60, verbose=args.verbose)

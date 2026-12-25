@@ -156,6 +156,47 @@ def test_fit_asr_happy_path(tmp_path):
     assert nf.asr.thresholds.shape == (8,)
 
 
+def test_fit_cwl_before_baseline_raises(tmp_path):
+    nf = _make_rt_stream(tmp_path)
+    with pytest.raises(RuntimeError, match="record_baseline"):
+        nf.fit_cwl(reference_picks=["CWL1"])
+
+
+def test_fit_cwl_requires_nonempty_known_picks(tmp_path):
+    nf = _make_rt_stream(tmp_path, artifact_correction="cwl")
+    nf.raw_baseline = _make_baseline_raw(n_channels=8)
+    nf.rec_info = nf.raw_baseline.info
+    with pytest.raises(ValueError, match="reference_picks"):
+        nf.fit_cwl(reference_picks=[])
+    with pytest.raises(ValueError, match="does not exist"):
+        nf.fit_cwl(reference_picks=["NOT_A_CHANNEL"])
+
+
+def test_cwl_resolves_names_after_bads_shift_acquired_indices(tmp_path):
+    nf = _make_rt_stream(tmp_path, artifact_correction="cwl")
+    nf.raw_baseline = _make_baseline_raw(n_channels=5)
+    nf.rec_info = nf.raw_baseline.info
+    nf.rec_info["bads"] = ["EEG000"]
+    nf.fit_cwl(reference_picks=["EEG001", "EEG002"])
+
+    acquired = nf._acquired_ch_names()
+    assert acquired == ["EEG001", "EEG002", "EEG003", "EEG004"]
+    assert nf._cwl_reference_picks == [0, 1]
+    assert nf._cwl_eeg_picks == [2, 3]
+
+
+def test_fit_cwl_happy_path(tmp_path):
+    from mne_rt.tools import CWLReferenceDenoiser
+
+    nf = _make_rt_stream(tmp_path, artifact_correction="cwl")
+    nf.raw_baseline = _make_baseline_raw(n_channels=8)
+    nf.rec_info = nf.raw_baseline.info
+    nf.fit_cwl(reference_picks=["EEG000", "EEG001"], ridge=1e-3)
+    assert isinstance(nf.cwl, CWLReferenceDenoiser)
+    assert nf.cwl.reference_picks == [0, 1]
+    assert nf.cwl.ridge == 1e-3
+
+
 def test_fit_gedai_before_baseline_raises(tmp_path):
     nf = _make_rt_stream(tmp_path)
     with pytest.raises(RuntimeError, match="record_baseline"):
