@@ -17,6 +17,7 @@ from mne_rt.protocols import (
     ThresholdProtocol,
     TransferProtocol,
     UpDownStaircaseProtocol,
+    YokedShamProtocol,
     ZScoreProtocol,
 )
 from mne_rt.protocols._utils import judged_threshold
@@ -66,6 +67,7 @@ _PROTOCOLS = {
     "sham": lambda prior: ShamProtocol(
         ZScoreProtocol(warmup_windows=5), sham_rate=1.0, buffer_len=1
     ),
+    "yoked_sham": lambda prior: YokedShamProtocol([(False, 0.0), (True, 1.5), (True, 0.0)]),
     "operant": lambda prior: OperantProtocol(
         ZScoreProtocol(warmup_windows=5), schedule="FR", ratio=2
     ),
