@@ -62,6 +62,7 @@ from mne_rt import _record_options
 from mne_rt._logging import logger, set_log_level, verbose
 from mne_rt._montage import builtin_montage
 from mne_rt._naming import MODALITY_SEP, osc_address_name, parse_modality, split_modality
+from mne_rt._session import _Session
 from mne_rt._stats import (
     discounted_welford,
     discounted_welford_seed,
@@ -3303,7 +3304,7 @@ class RTStream(ModalityMixin):
                     "Call fit_maxwell() before record_main() to initialise Maxwell filtering."
                 )
 
-        _corr_last_ts = [None]  # the newest sample LMS or ORICA has adapted on
+        sess = _Session()
 
         # Signal-quality detectors, set up before the session so a missing
         # baseline or package stops it here rather than at its first window.
@@ -3472,9 +3473,8 @@ class RTStream(ModalityMixin):
                 "a marker stream. Call connect_marker_stream() (or connect_marker_array()) "
                 "first."
             )
-        _trial_ref: dict[str, float] = {}
         # Waiting for a trial's reference: the session's start counts as a trial start.
-        _trial_pending = set(_trial_mods)
+        sess.trial_pending = set(_trial_mods)
         # Computed after the session, which it must neither delay nor change.
         self._baseline_ref, self._baseline_ref_note = None, "the session did not finish"
 
@@ -3589,17 +3589,14 @@ class RTStream(ModalityMixin):
         # Built once. The OSC-safe separator can make two names collide, which the
         # send path cannot report without risking acquisition.
         _osc_names = [osc_address_name(m) for m in _display_mods]
-        _send_warned: set = set()  # each sender's first failure only, by id
-        _raw_feed_warned = [False]
         # Each read resets the stream's new-sample count, so the raw feed sends what
         # is newer than this timestamp.
-        _raw_last_ts = [-np.inf]
 
         def _feed_raw(win: np.ndarray, ts: np.ndarray) -> None:
-            new = ts > _raw_last_ts[0]
+            new = ts > sess.raw_last_ts
             if not new.any():
                 return
-            _raw_last_ts[0] = float(ts[new][-1])
+            sess.raw_last_ts = float(ts[new][-1])
             try:
                 raw_queue.put_nowait(win[:, new])
             except _queue.Full:
@@ -3824,8 +3821,6 @@ class RTStream(ModalityMixin):
 
         # The operator's marks and notes, (stream time, kind, text), and the
         # pause it asks for, which withholds feedback as a closed gate does.
-        _op_events: list[tuple[float, str, str]] = []
-        _op_paused = threading.Event()
         op_panel: Optional[OperatorPanel] = None
         if show_operator:
             op_panel = viz.OperatorPanel(
@@ -3887,12 +3882,9 @@ class RTStream(ModalityMixin):
         conn_queue: Optional[_queue.Queue] = (
             _queue.Queue(maxsize=8) if conn_plot is not None else None
         )
-        done_event = threading.Event()
         # Stops an acquisition thread that outlives the join (windows closed early)
         # from stealing the next block's samples or submitting to a shut-down pool.
-        stop_event = threading.Event()
-        nf_data: dict[str, list] = {m: [] for m in _display_mods}
-        _ema: dict[str, float] = {}  # EMA state, seeded on first window
+        sess.nf_data = {m: [] for m in _display_mods}
 
         # Build protocol map: {modality_name: protocol_instance}
         if protocol is None:
@@ -3901,18 +3893,15 @@ class RTStream(ModalityMixin):
             _proto_map = dict(protocol)  # keys already validated above
         else:
             _proto_map = {mods[0]: protocol}
-        reward_data: dict[str, list] = {m: [] for m in _proto_map}
+        sess.reward_data = {m: [] for m in _proto_map}
         # 1 where the protocol rewarded the window: its magnitude can be 0.0 then.
-        rewarded_data: dict[str, list] = {m: [] for m in _proto_map}
+        sess.rewarded_data = {m: [] for m in _proto_map}
         # The level each protocol judged the window against, NaN where it did not.
-        threshold_data: dict[str, list] = {m: [] for m in _proto_map}
+        sess.threshold_data = {m: [] for m in _proto_map}
 
         # Delay accumulators live in the thread, assigned to self when done
-        _acq_delays: list[float] = []
         # How old the window's newest sample is when it is read, and when its
         # outputs have been sent: the loop's end-to-end latency.
-        _lat_read: list[float] = []
-        _lat_out: list[float] = []
         # Only meaningful when the samples' stamps are on this machine's clock: an
         # array, a mock player here, or a stream connected with clocksync.
         _flags = getattr(self, "_processing_flags", None)
@@ -3935,16 +3924,9 @@ class RTStream(ModalityMixin):
                 "on another clock: latencies are not measured. Pass "
                 "processing_flags='all' to connect_to_lsl() to measure them."
             )
-        _art_delays: list[float] = []
-        _meth_delays: dict[str, list] = {s.name: [] for s in specs}
-        _plot_delays: list[float] = []  # only used when viz runs inline
+        sess.meth_delays = {s.name: [] for s in specs}
 
         # Artifact rate tracking
-        _n_total_windows: list[int] = [0]
-        _op_t_start: list = [None]  # what the operator panel reads, from the thread
-        _op_condition: list = [None]
-        _op_quality: list = [None]
-        _n_artifact_windows: list[int] = [0]
         # Peak-to-peak against each type's limit: MNE's for MEG, the µV setting for
         # the rest; not non-brain channels, which a limit in volts misjudges.
         _non_brain = set(
@@ -3976,40 +3958,21 @@ class RTStream(ModalityMixin):
                 )
 
         # SNR tracking
-        _snr_data: list[float] = []
 
-        # Marker state. `_marker_latch` is kept running: a window with a NaN onset
+        # Marker state. `sess.marker_latch` is kept running: a window with a NaN onset
         # has no interval to search, so recomputing would un-latch it.
         _marker_stream = _marker_reader.stream
         _marker_labels = _marker_reader.labels
-        _markers: list[tuple[float, int]] = []  # (lsl timestamp, code)
         # Condition established before the run started, used for windows that
         # precede the first marker of this run.
-        _marker_latch: list[Optional[str]] = [_marker_start_condition]
-        _marker_warned = [False]  # more than one marker in a window
-        _n_counted = [0]  # markers in `_markers` already counted, each in one window
-        _n_gated = [0]
-        _win_conditions: list[Optional[str]] = []
-        _win_marker_counts: list[int] = []
-        _win_gated: list[int] = []
-        _win_paused: list[int] = []  # by the operator panel; only when it is open
-        _win_crossed: list[dict] = []  # per window, each evaluated protocol's verdict
-        _n_paused = [0]
-        _win_rejected: list[int] = []  # 1 where the potato rejected the window
-        _win_artifact: list[int] = []  # 1 where the artifact-rate limit was crossed
-        _n_rejected: list[int] = [0]
-        _bad_found: dict = {}  # channel -> the window it was found bad in
+        sess.marker_latch = _marker_start_condition
 
         def _poll_markers() -> None:
             """Drain new markers into `_markers` and advance the latch."""
             for ts, code in _marker_reader.poll():
-                _markers.append((ts, code))
-                _marker_latch[0] = _marker_reader.label(code)
+                sess.markers.append((ts, code))
+                sess.marker_latch = _marker_reader.label(code)
 
-        _win_onsets: list[float] = []  # absolute, LSL clock
-        _win_durations: list[float] = []
-        _n_short: list[int] = [0]  # windows dropped for being the wrong length
-        _short_warned: list[bool] = [False]
         _snr_frange = (
             snr_frange
             if snr_frange is not None
@@ -4018,43 +3981,46 @@ class RTStream(ModalityMixin):
             )
         )
 
-        # Z-score state. `_z_n` counts windows and outlives the warmup buffer, for
+        # Z-score state. `sess.z_n` counts windows and outlives the warmup buffer, for
         # the protocol and combiner gates.
-        _z_buf: dict[str, list] = {s.name: [] for s in specs}
-        _z_n: dict[str, int] = {s.name: 0 for s in specs}
-        _z_mean: dict[str, float] = {}
-        _z_w: dict[str, float] = {}  # discounted Welford weight, per modality
-        _z_m2: dict[str, float] = {}  # ... its M2 accumulator
-        _z_ssq: dict[str, float] = {}  # ... and sum of squared weights
+        sess.z_buf = {s.name: [] for s in specs}
+        sess.z_n = {s.name: 0 for s in specs}
 
         def _z_std(mod: str) -> float:
-            return discounted_welford_std(_z_m2[mod], _z_w[mod], _z_ssq[mod])
+            return discounted_welford_std(sess.z_m2[mod], sess.z_w[mod], sess.z_ssq[mod])
 
         def _apply_zscore(mod: str, val: float) -> float:
             if not zscore_normalize:
                 return val
             val = float(val)
-            _z_n[mod] += 1
-            n = _z_n[mod]
+            sess.z_n[mod] += 1
+            n = sess.z_n[mod]
             if n < zscore_warmup:
-                _z_buf[mod].append(val)
+                sess.z_buf[mod].append(val)
                 return val  # pass-through during warmup
             if n == zscore_warmup:
-                buf = _z_buf[mod]
+                buf = sess.z_buf[mod]
                 buf.append(val)
-                _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod] = discounted_welford_seed(
-                    buf, zscore_alpha
+                sess.z_w[mod], sess.z_mean[mod], sess.z_m2[mod], sess.z_ssq[mod] = (
+                    discounted_welford_seed(buf, zscore_alpha)
                 )
-                _z_buf[mod] = []  # dead from here on; `_z_n` carries the count
-                return zscore(val, _z_mean[mod], _z_std(mod))
+                sess.z_buf[mod] = []  # dead from here on; `sess.z_n` carries the count
+                return zscore(val, sess.z_mean[mod], _z_std(mod))
             # Score before folding the window in: a window already in the
             # statistics pulls them towards itself, which bounds |z| at
             # (1 - a) / sqrt(a). No floor: a degenerate spread yields 0.0
             # rather than a value divided by an arbitrary constant.
-            z = zscore(val, _z_mean[mod], _z_std(mod))
+            z = zscore(val, sess.z_mean[mod], _z_std(mod))
             if zscore_alpha > 0.0:
-                _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod] = discounted_welford(
-                    _z_w[mod], _z_mean[mod], _z_m2[mod], _z_ssq[mod], val, zscore_alpha
+                sess.z_w[mod], sess.z_mean[mod], sess.z_m2[mod], sess.z_ssq[mod] = (
+                    discounted_welford(
+                        sess.z_w[mod],
+                        sess.z_mean[mod],
+                        sess.z_m2[mod],
+                        sess.z_ssq[mod],
+                        val,
+                        zscore_alpha,
+                    )
                 )
             return z
 
@@ -4077,10 +4043,10 @@ class RTStream(ModalityMixin):
             """Windows overlap and their onsets drift: adapt once on each sample,
             those newer than the last window's."""
             n_new = data.shape[1]
-            if ts is not None and _corr_last_ts[0] is not None:
-                n_new = int(np.count_nonzero(ts > _corr_last_ts[0]))
+            if ts is not None and sess.corr_last_ts is not None:
+                n_new = int(np.count_nonzero(ts > sess.corr_last_ts))
             if ts is not None and ts[-1] > 0:
-                _corr_last_ts[0] = float(ts[-1])
+                sess.corr_last_ts = float(ts[-1])
             return n_new
 
         def _correct(data: np.ndarray, ts: Optional[np.ndarray] = None) -> np.ndarray:
@@ -4088,7 +4054,7 @@ class RTStream(ModalityMixin):
                 art_tic = time.time()
                 data = _lms.transform(data, n_new=_n_new(data, ts))
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "orica":
                 art_tic = time.time()
                 n_new = _n_new(data, ts)
@@ -4097,7 +4063,7 @@ class RTStream(ModalityMixin):
                 blink_idx, _ = self.orica.find_blink_ic(_orica_template, threshold=0.7)
                 data = self.orica.denoise(data, blink_idx)
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "gedai":
                 art_tic = time.time()
                 if isinstance(self.gedai, AdaptiveMultibandGEDAIDenoiser):
@@ -4105,17 +4071,17 @@ class RTStream(ModalityMixin):
                 else:
                     data = self.gedai.denoise(data, _gedai_idx)
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "asr":
                 art_tic = time.time()
                 data = self.asr.transform(data)
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "maxwell":
                 art_tic = time.time()
                 data = self.maxwell_filter.transform(data)
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             return data
 
         def _push_topo(window: np.ndarray) -> None:
@@ -4143,8 +4109,6 @@ class RTStream(ModalityMixin):
             except _queue.Full:
                 pass
 
-        _brain_sos: dict = {}
-
         def _push_brain(window: np.ndarray) -> None:
             """Compute the brain display's values in the thread pool."""
             if brain_queue is None or brain_queue.full() or brain_kernel is None:
@@ -4156,7 +4120,7 @@ class RTStream(ModalityMixin):
 
         def _brain_values(w: np.ndarray, band: Optional[tuple[float, float]]) -> None:
             kernel, vertices = brain_kernel
-            vals, scale = _brain_source_values(kernel, w, band, self._sfreq, _brain_sos)
+            vals, scale = _brain_source_values(kernel, w, band, self._sfreq, sess.brain_sos)
             try:
                 # Tagged with its band: one computed before a mode change is
                 # not drawn after it.
@@ -4164,14 +4128,12 @@ class RTStream(ModalityMixin):
             except _queue.Full:
                 pass
 
-        _brain_warned = [False]
-
         def _report_brain_failure(fut) -> None:
             # Nothing waits on these futures: report a failure, and go on, as it is
             # display only.
-            if fut.cancelled() or fut.exception() is None or _brain_warned[0]:
+            if fut.cancelled() or fut.exception() is None or sess.brain_warned:
                 return
-            _brain_warned[0] = True
+            sess.brain_warned = True
             logger.warning(
                 "The brain display failed; continuing without it.", exc_info=fut.exception()
             )
@@ -4180,85 +4142,35 @@ class RTStream(ModalityMixin):
 
         # An exception in a thread cannot reach the caller: kept here, re-raised once
         # the session is saved.
-        _acq_error: list[BaseException] = []
         # Set when record_main stops waiting for a stuck thread: a failure after that
         # has no one to raise to.
-        _abandoned = threading.Event()
         # Holds the KeyboardInterrupt that ended a headless run early, if any.
-        _interrupted: list[BaseException] = []
         # The recording, once: each window's samples the one before did not have
         # (windows overlap), and the stream time of the first of them.
-        _raw_chunks: list[np.ndarray] = []
-        _raw_starts: list[float] = []
-        _raw_ends: list[float] = []  # the stream time of each piece's last sample
-        _clock_back_warned = [False]
-        _arrived_prev: list = [None]  # samples arrived by the last window's read
         # What the loop appends to per window. A failed window is rolled back, so a
         # failed run saves whole windows only.
-        _window_lists = [
-            _raw_chunks,
-            _raw_starts,
-            _raw_ends,
-            _acq_delays,
-            _lat_read,
-            _lat_out,
-            _art_delays,
-            _win_onsets,
-            _win_durations,
-            _win_conditions,
-            _win_marker_counts,
-            _win_gated,
-            _win_paused,
-            _win_crossed,
-            _win_rejected,
-            _win_artifact,
-            _snr_data,
-            *nf_data.values(),
-            *reward_data.values(),
-            *rewarded_data.values(),
-            *threshold_data.values(),
-            *_meth_delays.values(),
-        ]
-        _window_counters = [
-            _n_short,
-            _n_gated,
-            _n_paused,
-            _n_total_windows,
-            _n_artifact_windows,
-            _n_rejected,
-        ]
-
-        def _snapshot() -> tuple[list[int], list[int]]:
-            return [len(x) for x in _window_lists], [c[0] for c in _window_counters]
-
-        # The lengths at the last whole window; the lock keeps committing, rolling
-        # back and abandoning exclusive.
-        _committed = [_snapshot()]
-        _commit_lock = threading.Lock()
-
-        def _commit() -> None:
-            with _commit_lock:
-                _committed[0] = _snapshot()
+        # The lengths at the last whole window.
+        sess.committed = sess.snapshot()
 
         _now = _session_timing(self.stream)[0]
 
         def _acquire() -> None:
-            # `done_event` is the only way the Qt loop learns the run is over
+            # `sess.done` is the only way the Qt loop learns the run is over
             # (`_pump_signal`): nothing may escape from here.
             try:
                 t_start = _now()
-                _op_t_start[0] = t_start
+                sess.op_t_start = t_start
                 # 50 % overlap: consecutive estimates share half their data.
                 _hop = max(1, self.window_size_s // 2)
 
-                while _now() < t_start + duration and not stop_event.is_set():
-                    _commit()
+                while _now() < t_start + duration and not sess.stop.is_set():
+                    sess.commit()
                     # Wait half a window, flushing raw samples to the display; from the last
                     # window's end, so onsets drift from index * hop.
                     _t_hop = _now()
                     _hop_dur = _hop / self._sfreq
                     while _now() < _t_hop + _hop_dur:
-                        if _now() >= t_start + duration or stop_event.is_set():
+                        if _now() >= t_start + duration or sess.stop.is_set():
                             break
                         if raw_queue is not None:
                             n_avail = self.stream.n_new_samples
@@ -4271,8 +4183,8 @@ class RTStream(ModalityMixin):
                                 except Exception:
                                     # Display only, but an empty viewer must not be
                                     # the only sign: report the first failure.
-                                    if not _raw_feed_warned[0]:
-                                        _raw_feed_warned[0] = True
+                                    if not sess.raw_feed_warned:
+                                        sess.raw_feed_warned = True
                                         logger.warning(
                                             "Feeding the raw viewer failed.", exc_info=True
                                         )
@@ -4307,13 +4219,13 @@ class RTStream(ModalityMixin):
                     if raw_queue is not None:
                         _feed_raw(_win_all[_good_rows], _ts)  # what this read took
                     if estimate_delays:
-                        _acq_delays.append(time.time() - tic)
+                        sess.acq_delays.append(time.time() - tic)
                     if data.shape[1] != self.window_size_s:
                         # Only when the buffer cannot supply a whole window: winsize above bufsize,
                         # or the session's start.
-                        _n_short[0] += 1
-                        if not _short_warned[0]:
-                            _short_warned[0] = True
+                        sess.n_short += 1
+                        if not sess.short_warned:
+                            sess.short_warned = True
                             logger.warning(
                                 "Analysis window has %d samples, expected %d — dropping it. "
                                 "If this repeats, winsize (%.3f s) likely exceeds the stream "
@@ -4333,7 +4245,7 @@ class RTStream(ModalityMixin):
                             continue
                         _gedai_clean, data, _ts = corrected
                         if estimate_delays:
-                            _art_delays.append(time.time() - art_tic)
+                            sess.art_delays.append(time.time() - art_tic)
 
                     # `_ts` is preallocated with zeros: take the onset from the tail, which the
                     # hop wait guarantees is real.
@@ -4347,8 +4259,8 @@ class RTStream(ModalityMixin):
                     else:
                         # Still zeros: NaN, as another clock would shift this window's onset.
                         _onset = float("nan")
-                    _win_onsets.append(_onset)
-                    _win_durations.append(_win_dur)
+                    sess.win_onsets.append(_onset)
+                    sess.win_durations.append(_win_dur)
 
                     # Again, now the window's end is known: the hop wait's last poll can be 5 ms
                     # stale.
@@ -4359,7 +4271,7 @@ class RTStream(ModalityMixin):
                         _condition = (
                             _marker_start_condition if _t_end <= _marker_reader.start_end else None
                         )
-                        for _t_m, _c_m in reversed(_markers):
+                        for _t_m, _c_m in reversed(sess.markers):
                             if _t_m <= _t_end:
                                 _condition = (
                                     _marker_labels.get(_c_m, str(_c_m))
@@ -4368,92 +4280,95 @@ class RTStream(ModalityMixin):
                                 )
                                 break
                     else:
-                        _condition = _marker_latch[0]
+                        _condition = sess.marker_latch
                     # Each marker counts once, in the first window ending at or after it.
-                    # `_markers` is in time order.
+                    # `sess.markers` is in time order.
                     _n_win_markers = _n_in_span = 0
                     if _t_end > 0.0:
                         while (
-                            _n_counted[0] < len(_markers) and _markers[_n_counted[0]][0] <= _t_end
+                            sess.n_counted < len(sess.markers)
+                            and sess.markers[sess.n_counted][0] <= _t_end
                         ):
                             # Those from setup or a dropped window are counted, but are no
                             # sign of a fast trial rate.
-                            _n_in_span += _markers[_n_counted[0]][0] >= _onset
-                            _n_counted[0] += 1
+                            _n_in_span += sess.markers[sess.n_counted][0] >= _onset
+                            sess.n_counted += 1
                             _n_win_markers += 1
-                    if _n_in_span > 1 and not _marker_warned[0]:
-                        _marker_warned[0] = True
+                    if _n_in_span > 1 and not sess.marker_warned:
+                        sess.marker_warned = True
                         logger.warning(
                             "%d markers arrived within one analysis window. The trial "
                             "rate is outrunning the neurofeedback cadence, so only the "
                             "last one labels the window.",
                             _n_in_span,
                         )
-                    _op_condition[0] = _condition
+                    sess.op_condition = _condition
                     if _n_win_markers:
-                        _trial_pending.update(_trial_mods)
+                        sess.trial_pending.update(_trial_mods)
                     # The protocols judging this window: a per-condition entry picks its own.
                     _active = {m: _protocol_for(p, _condition) for m, p in _proto_map.items()}
                     _in_gate = gate_conditions is None or _condition in gate_conditions
                     if not _in_gate:
-                        _n_gated[0] += 1
+                        sess.n_gated += 1
                     # Read once, so a window is withheld whole or not at all.
-                    _paused_now = _op_paused.is_set()
+                    _paused_now = sess.op_paused.is_set()
                     _feedback_on = _in_gate and not _paused_now
                     if op_panel is not None:
-                        _win_paused.append(int(_paused_now))
-                        _n_paused[0] += _paused_now
+                        sess.win_paused.append(int(_paused_now))
+                        sess.n_paused += _paused_now
                     if _marker_stream is not None:
                         # Only with a marker stream: else three empty columns in every table.
-                        _win_conditions.append(_condition)
-                        _win_marker_counts.append(_n_win_markers)
-                        _win_gated.append(0 if _in_gate else 1)
+                        sess.win_conditions.append(_condition)
+                        sess.win_marker_counts.append(_n_win_markers)
+                        sess.win_gated.append(0 if _in_gate else 1)
 
-                    _n_total_windows[0] += 1
+                    sess.n_total_windows += 1
                     if op_panel is not None or monitors:
                         # 0 good, 1 flat (under a thousandth of the artifact limit),
                         # 2 noisy (over it); channels without a limit count as good.
                         _ptp = np.ptp(data, axis=1)
                         _lim = np.where(np.isfinite(_artifact_limits), _artifact_limits, np.inf)
                         _flat = np.isfinite(_lim) & (_ptp < _lim * 1e-3)
-                        _op_quality[0] = np.where(_ptp > _lim, 2, np.where(_flat, 1, 0))
+                        sess.op_quality = np.where(_ptp > _lim, 2, np.where(_flat, 1, 0))
                     if track_artifact_rate:
                         _flagged = bool(np.any(np.ptp(data, axis=1) > _artifact_limits))
-                        _n_artifact_windows[0] += _flagged
-                        _win_artifact.append(int(_flagged))
+                        sess.n_artifact_windows += _flagged
+                        sess.win_artifact.append(int(_flagged))
 
                     # The samples no earlier window kept, from what was kept: a rolled-back
                     # window's go to the next. A zero timestamp is an unfilled buffer.
                     if _ts.size == data.shape[1]:
                         _keep = _ts > 0
-                        _last = next((e for e in reversed(_raw_ends) if np.isfinite(e)), None)
+                        _last = next((e for e in reversed(sess.raw_ends) if np.isfinite(e)), None)
                         if _last is not None and _ts[-1] < _last - 0.5 / self._sfreq:
                             # The stream's clock went back (a sender restarted): its own count tells
                             # what arrived since the last window.
-                            if not _clock_back_warned[0]:
-                                _clock_back_warned[0] = True
+                            if not sess.clock_back_warned:
+                                sess.clock_back_warned = True
                                 logger.warning(
                                     "The stream's timestamps went back %.2f s; the saved raw "
                                     "file continues from there.",
                                     _last - _ts[-1],
                                 )
                             _n_new = max(1, self.window_size_s // 2)
-                            if _arrived_prev[0] is not None:
+                            if sess.arrived_prev is not None:
                                 _n_new = max(
-                                    _n_new, getattr(self, "_samples_arrived", 0) - _arrived_prev[0]
+                                    _n_new, getattr(self, "_samples_arrived", 0) - sess.arrived_prev
                                 )
                             _keep[: -min(_n_new, _keep.size)] = False
                         elif _last is not None:
                             _keep &= _ts > _last + 0.5 / self._sfreq
-                        _raw_chunks.append(data[:, _keep].copy())
-                        _arrived_prev[0] = getattr(self, "_samples_arrived", 0)
+                        sess.raw_chunks.append(data[:, _keep].copy())
+                        sess.arrived_prev = getattr(self, "_samples_arrived", 0)
                         _kept_ts = _ts[_keep]
-                        _raw_starts.append(float(_kept_ts[0]) if _kept_ts.size else float("nan"))
-                        _raw_ends.append(float(_kept_ts[-1]) if _kept_ts.size else float("nan"))
+                        sess.raw_starts.append(
+                            float(_kept_ts[0]) if _kept_ts.size else float("nan")
+                        )
+                        sess.raw_ends.append(float(_kept_ts[-1]) if _kept_ts.size else float("nan"))
                     else:  # no times: a hop's worth, as the windows advance by one
-                        _raw_chunks.append(data[:, -max(1, self.window_size_s // 2) :].copy())
-                        _raw_starts.append(float("nan"))
-                        _raw_ends.append(float("nan"))
+                        sess.raw_chunks.append(data[:, -max(1, self.window_size_s // 2) :].copy())
+                        sess.raw_starts.append(float("nan"))
+                        sess.raw_ends.append(float("nan"))
                     if _channel_detector is not None:
                         _found = _channel_detector.update(data)
                         # A score over less than a full history is one window's verdict:
@@ -4461,39 +4376,39 @@ class RTStream(ModalityMixin):
                         if _channel_detector.n_windows_ < _channel_detector.history_windows:
                             _found = ()
                         for _ch in _found:
-                            if _ch not in _bad_found:
-                                _bad_found[_ch] = _n_total_windows[0] - 1
+                            if _ch not in sess.bad_found:
+                                sess.bad_found[_ch] = sess.n_total_windows - 1
                                 logger.warning(
                                     "Channel %s looks bad from window %d on. It stays in "
                                     "the analysis; check its electrode.",
                                     _ch,
-                                    _n_total_windows[0] - 1,
+                                    sess.n_total_windows - 1,
                                 )
                     # Before correction, as the potato was fitted: a corrected window's
                     # covariance is not the baseline's (Maxwell's is not even full rank).
                     _rejected = _potato is not None and not _potato.detect(data)[0]
                     data = _gedai_clean if _gedai_clean is not None else _correct(data, _ts)
                     if _potato is not None:
-                        _win_rejected.append(int(_rejected))
-                        _n_rejected[0] += _rejected
+                        sess.win_rejected.append(int(_rejected))
+                        sess.n_rejected += _rejected
 
                     _crossed_map: dict = {}  # the protocols that judged this window
                     if _rejected:
                         # Nothing computed, sent or learned from: NaN keeps every series one
                         # value per window, and the files write it as n/a.
                         if track_snr:
-                            _snr_data.append(float("nan"))
+                            sess.snr_data.append(float("nan"))
                         for m in mods:
-                            nf_data[m].append(float("nan"))
+                            sess.nf_data[m].append(float("nan"))
                             if m in _proto_map:
-                                reward_data[m].append(0.0)
-                                rewarded_data[m].append(0)
+                                sess.reward_data[m].append(0.0)
+                                sess.rewarded_data[m].append(0)
                         if combiner is not None:
-                            nf_data[combined_name].append(float("nan"))
+                            sess.nf_data[combined_name].append(float("nan"))
                             if combined_name in _proto_map:
-                                reward_data[combined_name].append(0.0)
-                                rewarded_data[combined_name].append(0)
-                        _win_crossed.append({})  # judged by none
+                                sess.reward_data[combined_name].append(0.0)
+                                sess.rewarded_data[combined_name].append(0)
+                        sess.win_crossed.append({})  # judged by none
                     else:
                         if track_snr:
                             from mne_rt.tools import compute_bandpower
@@ -4510,13 +4425,13 @@ class RTStream(ModalityMixin):
                             _live = np.isfinite(_sig) & np.isfinite(_all)
                             if _live.any():
                                 _noise = _all[_live].mean() - _sig[_live].mean()
-                                _snr_data.append(
+                                sess.snr_data.append(
                                     float(
                                         10.0 * np.log10(_sig[_live].mean() / (abs(_noise) + 1e-300))
                                     )
                                 )
                             else:
-                                _snr_data.append(float("nan"))
+                                sess.snr_data.append(float("nan"))
 
                         futures = [
                             self.executor.submit(nf_fns[i], data, **precomps[i])
@@ -4529,42 +4444,45 @@ class RTStream(ModalityMixin):
                                 _conn_snap[m] = _edge_snapshot(nf_val, time.monotonic())
                             if m in _trial_mods:
                                 # A NaN window cannot be the reference: the next finite one is.
-                                if m in _trial_pending and np.isfinite(nf_val):
-                                    _trial_ref[m] = float(nf_val)
-                                    _trial_pending.discard(m)
-                                    _ema.pop(m, None)  # no smoothing across trials
+                                if m in sess.trial_pending and np.isfinite(nf_val):
+                                    sess.trial_ref[m] = float(nf_val)
+                                    sess.trial_pending.discard(m)
+                                    sess.ema.pop(m, None)  # no smoothing across trials
                                 nf_val = (
                                     float("nan")
-                                    if m in _trial_pending
-                                    else float(nf_val) - _trial_ref[m]
+                                    if m in sess.trial_pending
+                                    else float(nf_val) - sess.trial_ref[m]
                                 )
                             nf_val = _apply_zscore(m, float(nf_val))
                             # EMA smoothing: seed on the first window, and again on the first
                             # z-scored one, as the warm-up's values are in native units.
-                            if m not in _ema or (zscore_normalize and _z_n[m] == zscore_warmup):
-                                _ema[m] = nf_val
+                            if m not in sess.ema or (
+                                zscore_normalize and sess.z_n[m] == zscore_warmup
+                            ):
+                                sess.ema[m] = nf_val
                             else:
                                 nf_val = (
-                                    signal_smoothing * nf_val + (1.0 - signal_smoothing) * _ema[m]
+                                    signal_smoothing * nf_val
+                                    + (1.0 - signal_smoothing) * sess.ema[m]
                                 )
-                                _ema[m] = nf_val
-                            nf_data[m].append(nf_val)
+                                sess.ema[m] = nf_val
+                            sess.nf_data[m].append(nf_val)
                             if m in _proto_map:
                                 # Per modality: before its zscore_warmup windows the value is still
                                 # in native units and must not meet a z-score threshold.
-                                _m_warm = not zscore_normalize or _z_n[m] >= zscore_warmup
+                                _m_warm = not zscore_normalize or sess.z_n[m] >= zscore_warmup
                                 if _feedback_on and _m_warm and _active[m] is not None:
                                     _crossed, _mag = evaluate_protocol(_active[m], nf_val, _t_proto)
-                                    reward_data[m].append(_mag if _crossed else 0.0)
-                                    rewarded_data[m].append(int(bool(_crossed)))
+                                    sess.reward_data[m].append(_mag if _crossed else 0.0)
+                                    sess.rewarded_data[m].append(int(bool(_crossed)))
                                     _crossed_map[m] = _crossed
                                 else:
                                     # Not evaluated: how a stateful protocol skips. The placeholder
                                     # keeps the list aligned with nf_data[m].
-                                    reward_data[m].append(0.0)
-                                    rewarded_data[m].append(0)
+                                    sess.reward_data[m].append(0.0)
+                                    sess.rewarded_data[m].append(0)
                             if estimate_delays:
-                                _meth_delays[m].append(m_delay)
+                                sess.meth_delays[m].append(m_delay)
 
                         if _conn_snap:
                             try:
@@ -4576,16 +4494,16 @@ class RTStream(ModalityMixin):
                             # Hold at 0.0 until every feature is normalised, as ZScoredNormCombiner
                             # does: combining during warmup would mix native units.
                             _warm = not zscore_normalize or all(
-                                _z_n[m] >= zscore_warmup for m in mods
+                                sess.z_n[m] >= zscore_warmup for m in mods
                             )
                             _snap = None
                             if _warm:
-                                _snap = {m: nf_data[m][-1] for m in mods}
+                                _snap = {m: sess.nf_data[m][-1] for m in mods}
                                 try:
                                     _mixed = float(combiner.combine(_snap))
                                 except Exception:
                                     # User-supplied code; a raise here would skip
-                                    # done_event.set() below and hang the Qt loop.
+                                    # sess.done.set() below and hang the Qt loop.
                                     logger.exception(
                                         "%s.combine() failed; using 0.0 for this window.",
                                         type(combiner).__name__,
@@ -4596,7 +4514,7 @@ class RTStream(ModalityMixin):
                                 _mixed = 0.0
                             if _snap is not None and nf_plot is not None:
                                 _parts = _combiner_parts(combiner, _snap, mods)
-                            nf_data[combined_name].append(_mixed)
+                            sess.nf_data[combined_name].append(_mixed)
                             if (
                                 _snap is not None
                                 and not (
@@ -4609,14 +4527,14 @@ class RTStream(ModalityMixin):
                                 _crossed, _mag = evaluate_protocol(
                                     _active[combined_name], _mixed, _t_proto
                                 )
-                                reward_data[combined_name].append(_mag if _crossed else 0.0)
-                                rewarded_data[combined_name].append(int(bool(_crossed)))
+                                sess.reward_data[combined_name].append(_mag if _crossed else 0.0)
+                                sess.rewarded_data[combined_name].append(int(bool(_crossed)))
                                 _crossed_map[combined_name] = _crossed
                             elif combined_name in _proto_map:
-                                reward_data[combined_name].append(0.0)
-                                rewarded_data[combined_name].append(0)
+                                sess.reward_data[combined_name].append(0.0)
+                                sess.rewarded_data[combined_name].append(0)
 
-                        _vals = [nf_data[m][-1] for m in _display_mods]
+                        _vals = [sess.nf_data[m][-1] for m in _display_mods]
                         # The live line shows the level the next window must beat; the
                         # history keeps the one each window was judged against.
                         _threshs = [
@@ -4628,7 +4546,7 @@ class RTStream(ModalityMixin):
                             for m in _display_mods
                         ]
                         _rewards = [_crossed_map.get(m) for m in _display_mods]
-                        _win_crossed.append(dict(_crossed_map))
+                        sess.win_crossed.append(dict(_crossed_map))
                         if nf_plot is not None:
                             hist_queue.put((_rewards, _judged, _now()))
                         # The parts ride with the values, ramped with them by the pump
@@ -4646,15 +4564,15 @@ class RTStream(ModalityMixin):
 
                     _send = _feedback_on and not _rejected
                     if _track_latency and _t_end > 0.0:
-                        _lat_read.append(_t_read - _t_end + _stamp_lead)
+                        sess.lat_read.append(_t_read - _t_end + _stamp_lead)
                     for osc_sender in osc_senders if _send else ():
                         try:
                             osc_sender.send_all(_osc_names, _vals)
                         except Exception:
                             # Feedback must never take acquisition down, but silence is worse:
                             # report the first failure.
-                            if id(osc_sender) not in _send_warned:
-                                _send_warned.add(id(osc_sender))
+                            if id(osc_sender) not in sess.send_warned:
+                                sess.send_warned.add(id(osc_sender))
                                 logger.warning(
                                     "OSC send to %s failed; continuing without it.",
                                     getattr(osc_sender, "target", osc_sender),
@@ -4665,8 +4583,8 @@ class RTStream(ModalityMixin):
                         try:
                             lsl_sender.push(_display_mods, _vals)
                         except Exception:
-                            if id(lsl_sender) not in _send_warned:
-                                _send_warned.add(id(lsl_sender))
+                            if id(lsl_sender) not in sess.send_warned:
+                                sess.send_warned.add(id(lsl_sender))
                                 logger.warning(
                                     "LSL push to %r failed; continuing without it.",
                                     getattr(lsl_sender, "stream_name", lsl_sender),
@@ -4674,13 +4592,13 @@ class RTStream(ModalityMixin):
                                 )
 
                     if _track_latency and _t_end > 0.0 and _send:
-                        _lat_out.append(_now() - _t_end + _stamp_lead)
-                    for m, _thr in threshold_data.items():
+                        sess.lat_out.append(_now() - _t_end + _stamp_lead)
+                    for m, _thr in sess.threshold_data.items():
                         _level = judged_threshold(_active[m]) if m in _crossed_map else None
                         _thr.append(float("nan") if _level is None else float(_level))
                     # The feedback has reached the participant: the window is on record,
                     # whatever the displays do.
-                    _commit()
+                    sess.commit()
                     if (
                         topo_queue is not None
                         or brain_queue is not None
@@ -4697,17 +4615,13 @@ class RTStream(ModalityMixin):
                         _push_brain(_full)
 
             except BaseException as exc:
-                with _commit_lock:
-                    abandoned = _abandoned.is_set()
+                with sess.commit_lock:
+                    abandoned = sess.abandoned.is_set()
                     if not abandoned:
                         # Protocols are not rolled back: one that had already
                         # evaluated the dropped window keeps it in its state.
-                        lens, counts = _committed[0]
-                        for lst, n in zip(_window_lists, lens):
-                            del lst[n:]
-                        for counter, n in zip(_window_counters, counts):
-                            counter[0] = n
-                        _acq_error.append(exc)
+                        sess.rollback()
+                        sess.acq_error.append(exc)
                 if abandoned:
                     logger.error("Acquisition failed after the run had ended.", exc_info=True)
                     return
@@ -4718,7 +4632,7 @@ class RTStream(ModalityMixin):
                 )
                 logger.debug("Acquisition failure traceback", exc_info=True)
             finally:
-                done_event.set()
+                sess.done.set()
                 # Here, so a session that ends any way at all, an error or an
                 # interrupt included, leaves its final state.
                 for _m in monitors:
@@ -4730,20 +4644,20 @@ class RTStream(ModalityMixin):
             def _monitor_state() -> dict:
                 # Read from the monitor's thread: each list is copied once, and
                 # the last items read, never changed.
-                t0 = _op_t_start[0]
-                verdicts = list(_win_crossed)
+                t0 = sess.op_t_start
+                verdicts = list(sess.win_crossed)
                 rates = {}
                 for m in _display_mods:
                     seen = [bool(v[m]) for v in verdicts if m in v]
                     rates[m] = float(np.mean(seen)) if seen else None
-                quality = _op_quality[0]
+                quality = sess.op_quality
                 flat = noisy = []
                 if quality is not None and len(quality) == len(_mon_names):
                     flat = [c for c, q in zip(_mon_names, quality) if q == 1]
                     noisy = [c for c, q in zip(_mon_names, quality) if q == 2]
-                n_tot = _n_total_windows[0]
+                n_tot = sess.n_total_windows
                 return {
-                    "status": "ended" if done_event.is_set() else "running",
+                    "status": "ended" if sess.done.is_set() else "running",
                     "subject": self.subject_id,
                     "session": self.session,
                     "run": run,
@@ -4752,14 +4666,15 @@ class RTStream(ModalityMixin):
                     "elapsed_s": 0.0 if t0 is None else min(_now() - t0, duration),
                     "n_windows": n_tot,
                     "feedback": {
-                        "paused": _op_paused.is_set(),
-                        "condition": _op_condition[0],
+                        "paused": sess.op_paused.is_set(),
+                        "condition": sess.op_condition,
                         "values": {
-                            m: nf_data[m][-1] if nf_data[m] else None for m in _display_mods
+                            m: sess.nf_data[m][-1] if sess.nf_data[m] else None
+                            for m in _display_mods
                         },
                         "thresholds": {
                             m: getattr(
-                                _protocol_for(_proto_map.get(m), _op_condition[0]),
+                                _protocol_for(_proto_map.get(m), sess.op_condition),
                                 "current_threshold",
                                 None,
                             )
@@ -4774,8 +4689,10 @@ class RTStream(ModalityMixin):
                         # one list can be a window ahead of another mid-update.
                         "recent": {
                             m: {
-                                "values": list(nf_data[m][-_MONITOR_RECENT:]),
-                                "thresholds": list(threshold_data.get(m, [])[-_MONITOR_RECENT:]),
+                                "values": list(sess.nf_data[m][-_MONITOR_RECENT:]),
+                                "thresholds": list(
+                                    sess.threshold_data.get(m, [])[-_MONITOR_RECENT:]
+                                ),
                                 "rewarded": [bool(v.get(m)) for v in verdicts[-_MONITOR_RECENT:]],
                             }
                             for m in _display_mods
@@ -4785,15 +4702,15 @@ class RTStream(ModalityMixin):
                         "flat": flat,
                         "noisy": noisy,
                         "artifact_rate": (
-                            _n_artifact_windows[0] / n_tot
+                            sess.n_artifact_windows / n_tot
                             if track_artifact_rate and n_tot
                             else None
                         ),
                     },
-                    "n_markers": len(_markers),
+                    "n_markers": len(sess.markers),
                     "operator": [
                         {"t_s": t - t0 if t0 is not None else None, "kind": k, "text": x}
-                        for t, k, x in list(_op_events)
+                        for t, k, x in list(sess.op_events)
                     ],
                 }
 
@@ -4859,7 +4776,7 @@ class RTStream(ModalityMixin):
             # stops.
             done_timer = QTimer()
             done_timer.setInterval(100)
-            done_timer.timeout.connect(lambda: _finish() if done_event.is_set() else None)
+            done_timer.timeout.connect(lambda: _finish() if sess.done.is_set() else None)
             done_timer.start()
 
             _hist_warned = [False]
@@ -4907,7 +4824,7 @@ class RTStream(ModalityMixin):
                         parts=vals[n_disp:] if len(vals) > n_disp else None,
                     )
 
-                if done_event.is_set():
+                if sess.done.is_set():
                     _finish()
 
             signal_timer = QTimer()
@@ -4948,23 +4865,26 @@ class RTStream(ModalityMixin):
 
                 def _pump_operator() -> None:
                     try:
-                        t0 = _op_t_start[0]
+                        t0 = sess.op_t_start
                         op_panel.update(
                             elapsed=0.0 if t0 is None else _now() - t0,
-                            n_windows=_n_total_windows[0],
-                            values=[nf_data[m][-1] if nf_data[m] else None for m in _display_mods],
+                            n_windows=sess.n_total_windows,
+                            values=[
+                                sess.nf_data[m][-1] if sess.nf_data[m] else None
+                                for m in _display_mods
+                            ],
                             thresholds=[
                                 getattr(
-                                    _protocol_for(_proto_map.get(m), _op_condition[0]),
+                                    _protocol_for(_proto_map.get(m), sess.op_condition),
                                     "current_threshold",
                                     None,
                                 )
                                 for m in _display_mods
                             ],
-                            rewards=rewarded_data,
-                            n_markers=len(_markers),
-                            condition=_op_condition[0],
-                            quality=_op_quality[0],
+                            rewards=sess.rewarded_data,
+                            n_markers=len(sess.markers),
+                            condition=sess.op_condition,
+                            quality=sess.op_quality,
                         )
                     except Exception:
                         if not _op_warned[0]:
@@ -4972,11 +4892,11 @@ class RTStream(ModalityMixin):
                             logger.warning("Operator panel update failed.", exc_info=True)
 
                 def _op_event(kind: str, text: str = "") -> None:
-                    _op_events.append((float(_now()), kind, text))
+                    sess.op_events.append((float(_now()), kind, text))
                     logger.info("Operator: %s%s", kind, f" ({text})" if text else "")
 
                 def _op_pause(paused: bool) -> None:
-                    (_op_paused.set if paused else _op_paused.clear)()
+                    (sess.op_paused.set if paused else sess.op_paused.clear)()
                     _op_event("pause" if paused else "resume")
                     if nf_plot is not None:
                         nf_plot.set_feedback_paused(paused)
@@ -4985,13 +4905,13 @@ class RTStream(ModalityMixin):
                     if op_timer is not None:  # None once the session is over
                         op_timer.stop()
                     # No control would be left to resume it; at the end, nothing to resume.
-                    if _op_paused.is_set() and not done_event.is_set():
+                    if sess.op_paused.is_set() and not sess.done.is_set():
                         _op_pause(False)
 
                 def _op_end() -> None:
                     _op_event("end")
                     self._operator_ended = True
-                    stop_event.set()
+                    sess.stop.set()
 
                 op_panel.pauseToggled.connect(_op_pause)
                 op_panel.markRequested.connect(lambda label: _op_event("mark", label))
@@ -5156,11 +5076,11 @@ class RTStream(ModalityMixin):
                 # End as for a failure: stop the thread, save what was recorded, re-raise.
                 # Returning would leave the thread reading a disconnected stream.
                 logger.warning("Interrupted; saving what was recorded so far.")
-                _interrupted.append(exc)
+                sess.interrupted.append(exc)
 
         # Asked first: the loop runs to `t_start + duration` whether or not the
         # windows are open.
-        stop_event.set()
+        sess.stop.set()
         acq_thread.join(timeout=_ACQ_STOP_TIMEOUT)
         abandoned = acq_thread.is_alive()
         if not abandoned:  # else the thread may still be using the features
@@ -5171,9 +5091,9 @@ class RTStream(ModalityMixin):
                 # Shifts from each trial's start, which an absolute level does not describe.
                 self._baseline_ref.update(dict.fromkeys(_trial_mods))
         if abandoned:
-            with _commit_lock:
-                _abandoned.set()
-                lens, counts = _committed[0]
+            with sess.commit_lock:
+                sess.abandoned.set()
+                committed = sess.committed
             logger.warning(
                 "The acquisition thread did not stop within %g s; the session is being "
                 "saved up to its last whole window without it.",
@@ -5181,11 +5101,9 @@ class RTStream(ModalityMixin):
             )
             # The thread may still append but never removes, so the first `n` items are
             # final; copies cut there are saved.
-            _final = {id(x): x[:n] for x, n in zip(_window_lists, lens)}
-            _final_n = {id(c): n for c, n in zip(_window_counters, counts)}
+            fin = sess.cut(committed)
         else:
-            _final = {id(x): x for x in _window_lists}
-            _final_n = {id(c): c[0] for c in _window_counters}
+            fin = sess
         # After the join, so no brain task runs during the save; not waited on for an
         # abandoned thread, whose stuck task would hang here.
         if getattr(self, "executor", None) is not None:
@@ -5193,34 +5111,34 @@ class RTStream(ModalityMixin):
 
         # Persist results
 
-        n_tot = _final_n[id(_n_total_windows)]
-        n_gated = _final_n[id(_n_gated)]
-        self.nf_data = {m: _final[id(v)] for m, v in nf_data.items()}
-        self.reward_data = {m: _final[id(v)] for m, v in reward_data.items()}
-        self.rewarded_data = {m: [bool(x) for x in _final[id(v)]] for m, v in rewarded_data.items()}
-        self.threshold_data = {m: _final[id(v)] for m, v in threshold_data.items()}
+        n_tot = fin.n_total_windows
+        n_gated = fin.n_gated
+        self.nf_data = dict(fin.nf_data)
+        self.reward_data = dict(fin.reward_data)
+        self.rewarded_data = {m: [bool(x) for x in v] for m, v in fin.rewarded_data.items()}
+        self.threshold_data = dict(fin.threshold_data)
         self._zscore_normalize = zscore_normalize
         # The protocols themselves: create_report reads `current_threshold`, gone
         # with this frame.
         self._protocols = _proto_map
         self._combined_name = combined_name if combiner is not None else None
         # Absolute LSL-clock onsets; `save()` converts to session-relative.
-        self.window_onsets = _final[id(_win_onsets)]
-        self.window_durations = _final[id(_win_durations)]
-        self.n_short_windows = _final_n[id(_n_short)]
-        self.window_conditions = _final[id(_win_conditions)]
-        self.window_marker_counts = _final[id(_win_marker_counts)]
-        self.window_gated = _final[id(_win_gated)]
-        self.window_paused = _final[id(_win_paused)]
-        self.n_paused_windows = _final_n[id(_n_paused)]
-        self.window_rejected = _final[id(_win_rejected)]
-        self.window_artifact = _final[id(_win_artifact)]
-        n_rejected = _final_n[id(_n_rejected)]
+        self.window_onsets = fin.win_onsets
+        self.window_durations = fin.win_durations
+        self.n_short_windows = fin.n_short
+        self.window_conditions = fin.win_conditions
+        self.window_marker_counts = fin.win_marker_counts
+        self.window_gated = fin.win_gated
+        self.window_paused = fin.win_paused
+        self.n_paused_windows = fin.n_paused
+        self.window_rejected = fin.win_rejected
+        self.window_artifact = fin.win_artifact
+        n_rejected = fin.n_rejected
         self.n_rejected_windows = n_rejected
         self.bad_window_rate = (
             (n_rejected / n_tot if n_tot > 0 else 0.0) if _potato is not None else None
         )
-        self.bad_channels_found = dict(_bad_found) if _channel_detector is not None else None
+        self.bad_channels_found = dict(sess.bad_found) if _channel_detector is not None else None
         if _potato is not None and n_tot > 0 and n_rejected / n_tot > 0.2:
             logger.warning(
                 "%d of %d windows (%.0f %%) were rejected as outside the baseline's "
@@ -5230,12 +5148,12 @@ class RTStream(ModalityMixin):
                 n_tot,
                 100 * n_rejected / n_tot,
             )
-        self.markers = list(_markers)
+        self.markers = list(sess.markers)
         self.gate_conditions = gate_conditions
         self.n_gated_windows = n_gated
-        self._raw_chunks = _final[id(_raw_chunks)]
-        self._raw_starts = _final[id(_raw_starts)]
-        self._raw_ends = _final[id(_raw_ends)]
+        self._raw_chunks = fin.raw_chunks
+        self._raw_starts = fin.raw_starts
+        self._raw_ends = fin.raw_ends
 
         # A gate that never opened looks like a working session from outside: the
         # subject just never receives anything.
@@ -5247,29 +5165,29 @@ class RTStream(ModalityMixin):
                 "streams are clock-synchronised if they come from different machines.",
                 n_tot,
                 gate_conditions,
-                len(_markers),
+                len(sess.markers),
             )
         if estimate_delays:
             self.latencies = {
-                "sample_to_read": _final[id(_lat_read)],
-                "sample_to_output": _final[id(_lat_out)],
+                "sample_to_read": fin.lat_read,
+                "sample_to_output": fin.lat_out,
             }
-            self.acq_delays = _final[id(_acq_delays)]
-            self.artifact_delays = _final[id(_art_delays)]
-            self.method_delays = {m: _final[id(v)] for m, v in _meth_delays.items()}
-        n_artifact = _final_n[id(_n_artifact_windows)]
+            self.acq_delays = fin.acq_delays
+            self.artifact_delays = fin.art_delays
+            self.method_delays = dict(fin.meth_delays)
+        n_artifact = fin.n_artifact_windows
         self.artifact_rate = n_artifact / n_tot if n_tot > 0 else 0.0
         self.n_artifact_windows = n_artifact
         self.n_total_windows = n_tot
-        self.operator_events = list(_op_events)
-        _verdicts = _final[id(_win_crossed)]
+        self.operator_events = list(sess.op_events)
+        _verdicts = fin.win_crossed
         _rates = {}
         for m in _proto_map:
             _seen = [bool(v[m]) for v in _verdicts if m in v]
             if _seen:
                 _rates[m] = float(np.mean(_seen))
         # A run that failed or was interrupted is not one to compare with.
-        if _rates and not _acq_error and not _interrupted:
+        if _rates and not sess.acq_error and not sess.interrupted:
             if not hasattr(self, "run_history"):  # an RTStream from before 1.4
                 self.run_history = []
             self.run_history.append(
@@ -5278,7 +5196,7 @@ class RTStream(ModalityMixin):
                     "reward_rate": _rates,
                 }
             )
-        self.snr_data = _final[id(_snr_data)] if track_snr else []
+        self.snr_data = fin.snr_data if track_snr else []
 
         # Before saving, so a failed save leaves none on screen; all of them, or a
         # second block stacks a new set on top.
@@ -5320,26 +5238,26 @@ class RTStream(ModalityMixin):
                 disconnect=disconnect,
             )
         except Exception as exc:
-            if not _acq_error:
-                if _interrupted:
+            if not sess.acq_error:
+                if sess.interrupted:
                     exc.add_note("The run had been interrupted (KeyboardInterrupt).")
                 raise
             # Log, don't raise: the acquisition error is the one to raise, and raising
             # here would replace its context.
             logger.error("Saving the failed run failed too.", exc_info=True)
-            _acq_error[0].add_note(f"Saving the run then failed too: {exc!r}")
+            sess.acq_error[0].add_note(f"Saving the run then failed too: {exc!r}")
             saved_files = {}
         for kind, path in saved_files.items():
             logger.info("Saved %s → %s", kind, path)
 
         # Only now, so that what was recorded before the failure is already on
         # disk and in nf_data.
-        if _acq_error:
+        if sess.acq_error:
             # Popped: through the thread's frame, the traceback references this list and
             # would keep the run's locals alive.
-            raise _acq_error.pop()
-        if _interrupted:
-            raise _interrupted.pop()
+            raise sess.acq_error.pop()
+        if sess.interrupted:
+            raise sess.interrupted.pop()
         if abandoned:
             raise RuntimeError(
                 f"The acquisition thread did not stop within {_ACQ_STOP_TIMEOUT:g} s of "
