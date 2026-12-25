@@ -25,12 +25,12 @@ from typing import Any, Optional
 
 import numpy as np
 
-from ._utils import evaluate_protocol, judged_threshold
+from ._utils import _Rollback, evaluate_protocol, judged_threshold
 
 _VALID_SCHEDULES = ("FR", "VR", "FI", "VI")
 
 
-class OperantProtocol:
+class OperantProtocol(_Rollback):
     """Operant conditioning reinforcement-schedule wrapper.
 
     Wraps any inner NF protocol and applies a classical operant conditioning

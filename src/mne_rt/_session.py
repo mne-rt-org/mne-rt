@@ -13,6 +13,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from mne_rt.protocols._utils import restore_protocol, snapshot_protocol
+
 # Rolled back together, so a failed window leaves no half-written entry.
 _WINDOW_LISTS = (
     "raw_chunks",
@@ -126,6 +128,9 @@ class _Session:
     short_warned: bool = False
     brain_warned: bool = False
     send_warned: set = field(default_factory=set)  # by the sender's id
+    # The protocols that judged the current window, by id: (protocol, its state
+    # before, or None for one that cannot be put back).
+    protocol_undo: dict = field(default_factory=dict)
 
     def snapshot(self) -> tuple:
         """The per-window lists' lengths and the counters' values."""
@@ -142,9 +147,27 @@ class _Session:
         """Mark the current window whole."""
         with self.commit_lock:
             self.committed = self.snapshot()
+            self.protocol_undo.clear()
 
-    def rollback(self) -> None:
-        """Back to the last whole window; the caller holds ``commit_lock``."""
+    def note_protocol(self, protocol) -> None:
+        """Before ``protocol`` judges the current window: its state, to put back if
+        the window fails."""
+        if id(protocol) not in self.protocol_undo:
+            self.protocol_undo[id(protocol)] = (protocol, snapshot_protocol(protocol))
+
+    def rollback(self) -> list:
+        """Back to the last whole window, the protocols that judged the dropped one
+        included; the caller holds ``commit_lock``. Returns the protocols that
+        could not be put back."""
+        kept = []
+        # Newest first: a protocol noted after another had changed it (one it wraps,
+        # or a generator they share) is put back to the window's start last.
+        for protocol, state in reversed(list(self.protocol_undo.values())):
+            if state is None:
+                kept.append(protocol)
+            else:
+                restore_protocol(protocol, state)
+        self.protocol_undo.clear()
         lists, dicts, counters = self.committed
         for name, n in lists.items():
             del getattr(self, name)[n:]
@@ -154,6 +177,7 @@ class _Session:
                 del per_key[key][n:]
         for name, value in counters.items():
             setattr(self, name, value)
+        return kept
 
     def cut(self, snapshot: tuple) -> _Session:
         """A copy whose per-window lists stop at ``snapshot``.

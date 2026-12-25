@@ -26,10 +26,10 @@ from typing import Any, Optional
 
 import numpy as np
 
-from ._utils import evaluate_protocol, judged_threshold
+from ._utils import _Rollback, evaluate_protocol, judged_threshold
 
 
-class ShamProtocol:
+class ShamProtocol(_Rollback):
     """Wraps any NF protocol with sham (double-blind) feedback.
 
     In real-time NF, feedback is issued on every incoming window (e.g. every
@@ -84,6 +84,8 @@ class ShamProtocol:
 
     .. versionadded:: 1.0.0
     """
+
+    _GROWING = ("sham_log",)  # one entry per window, for the whole run
 
     _takes_time = True  # passed on to the inner protocol
 

@@ -353,12 +353,13 @@ def _skip_qt_handlers(app, what, name, obj, skip, options):
 
 
 def _public_bases(app, name, obj, options, bases):
-    # RTStream is assembled from private mixins (saving, the report): not API.
-    bases[:] = [
+    # Private mixins (RTStream's saving and report, the protocols' rollback): not API.
+    public = [
         b
         for b in bases
         if not (b.__name__.startswith("_") and b.__module__.startswith("mne_rt."))
     ]
+    bases[:] = public or [object]  # as for a class with no base of its own
 
 
 def setup(app):
