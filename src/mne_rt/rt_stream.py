@@ -70,6 +70,7 @@ from mne_rt._stats import (
     discounted_welford_std,
     zscore,
 )
+from mne_rt._viewers import _first_band, _ViewerContext, _Viewers
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
 from mne_rt.modalities import EdgeValues, ModalityMixin
@@ -3173,14 +3174,6 @@ class RTStream(ModalityMixin):
         self._operator_ended = False
         psd_options = o.viewer_options["psd"]
         spec_options = o.viewer_options["spectrogram"]
-        time_window = o.viewer_options["nf"]["time_window"]
-        display_smoothing = o.viewer_options["nf"]["smoothing"]
-        topo_bands = o.viewer_options["topo"]["bands"]
-        topo_display_smoothing = o.viewer_options["topo"]["smoothing"]
-        brain_surf = o.viewer_options["brain"]["surf"]
-        brain_mode = o.viewer_options["brain"]["mode"]
-        brain_freq_range = o.viewer_options["brain"]["freq_range"]
-        brain_display_smoothing = o.viewer_options["brain"]["smoothing"]
         zscore_normalize = o.normalize is not None
         zscore_warmup = (o.normalize or _record_options.NORMALIZE)["warmup"]
         zscore_alpha = (o.normalize or _record_options.NORMALIZE)["alpha"]
@@ -3612,11 +3605,6 @@ class RTStream(ModalityMixin):
             _default_scale = 1.0 if zscore_normalize else max(scales_dict.get(m, 1.0) for m in mods)
             scales_dict.setdefault(combined_name, _default_scale)
 
-        nf_plot: Optional[NFPlot] = None
-        raw_plot: Optional[RawPlot] = None
-        topo_plot: Optional[TopomapPlot] = None
-        psd_plot: Optional[PSDPlot] = None
-        brain_plot: Optional[BrainPlot] = None
         brain_kernel: Optional[tuple[np.ndarray, list[np.ndarray]]] = None
 
         # Before any window shows, so none is left open behind the error.
@@ -3673,149 +3661,44 @@ class RTStream(ModalityMixin):
 
             app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
-        if show_nf_signal:
-            nf_plot = viz.NFPlot(
-                modalities=_display_mods,
-                scales_dict=scales_dict,
-                sfreq=30.0,  # pump timer rate drives display at 30 fps
-                time_window=time_window,
-                display_smoothing=display_smoothing,
-                # Its row shows each modality's part of it (contributions()).
-                combined=combined_name if combiner is not None else None,
-                # z-scored values and thresholds are in standard deviations
-                units={
-                    m: "z" if zscore_normalize else _unit_for(m, self.mod_params_dict.get(m))
-                    for m in _display_mods
-                },
-                past_runs=list(getattr(self, "run_history", [])),
+        viewers = _Viewers()  # none, for a headless run
+        if needs_qt:
+            viewers = _Viewers.open(
+                viz,
+                _ViewerContext(
+                    rt=self,
+                    viewer_options=o.viewer_options,
+                    winsize=winsize,
+                    duration=duration,
+                    display_mods=_display_mods,
+                    scales=scales_dict,
+                    combined=combined_name if combiner is not None else None,
+                    zscored=zscore_normalize,
+                    first_band=_first_band(self, specs),
+                ),
+                [
+                    key
+                    for key, on in (
+                        ("nf", show_nf_signal),
+                        ("topo", show_topo),
+                        ("brain", show_brain_activation),
+                        ("raw", show_raw_signal),
+                        ("psd", show_psd),
+                        ("spectrogram", show_spec),
+                        ("connectivity", show_connectivity),
+                        ("operator", show_operator),
+                    )
+                    if on
+                ],
             )
-            nf_plot.show()
-
-        if show_topo:
-            # Every channel, bads included, which the topomap interpolates; it
-            # is fed windows of the good ones and puts them in place itself.
-            topo_plot = viz.TopomapPlot(
-                info=self.rec_info,
-                sfreq=self._sfreq,
-                bands=topo_bands,
-                display_smoothing=topo_display_smoothing,
-            )
-            topo_plot.show()
-
-        if show_brain_activation:
-            brain_plot = viz.BrainPlot(
-                subjects_fs_dir=self.subjects_fs_dir,
-                clim=[0, 0.6],
-                surf=brain_surf,
-                display_smoothing=brain_display_smoothing,
-            )
-            brain_plot.set_band(None if brain_mode == "activation" else tuple(brain_freq_range))
-
-        if show_raw_signal:
-            # Every good channel, not just `picks`: the viewer is for checking
-            # the whole recording, and its feed below fetches without picks.
-            raw_plot = viz.RawPlot(
-                ch_names=self._acquired_ch_names(use_picks=False),
-                sfreq=self._sfreq,
-                info=self._acquired_info(use_picks=False),
-            )
-            raw_plot.show()
-
-        # The PSD and spectrogram viewers mark the first modality's band unless
-        # a band is given, and compare with the baseline filtered as the stream.
-        _first_band = None
-        for _s in specs:
-            _fr = (self.mod_params_dict.get(_s.name) or {}).get("frange")
-            if _fr is not None and np.shape(_fr) == (2,):
-                _first_band = tuple(float(f) for f in _fr)
-                break
-
-        def _viewer_baseline() -> Optional[np.ndarray]:
-            if getattr(self, "raw_baseline", None) is None:
-                return None
-            _base = self.raw_baseline.get_data(picks=self._acquired_ch_names(use_picks=False))
-            # Already filtered when recorded after the stream's filters were on.
-            if getattr(self, "_prefiltered_baseline", None) is not self.raw_baseline:
-                _base = self._filter_as_stream(_base, float(self.raw_baseline.info["sfreq"]))
-            return _base
-
-        if show_psd:
-            # Every good channel, as RawPlot.
-            _psd_band = psd_options["band"] if psd_options["band"] is not None else _first_band
-            psd_plot = viz.PSDPlot(
-                info=self._acquired_info(use_picks=False),
-                sfreq=self._sfreq,
-                fmin=psd_options["fmin"],
-                fmax=psd_options["fmax"],
-                band=_psd_band,
-                log=psd_options["log"],
-                display_smoothing=psd_options["smoothing"],
-            )
-            try:
-                _base = _viewer_baseline()
-                if _base is not None:
-                    psd_plot.set_baseline(_base, n_times=self.window_size_s)
-            except Exception:
-                logger.warning("The PSD viewer could not draw the baseline.", exc_info=True)
-            psd_plot.show()
-
-        spec_plot: Optional[SpectrogramPlot] = None
-        if show_spec:
-            spec_plot = viz.SpectrogramPlot(
-                info=self._acquired_info(use_picks=False),
-                sfreq=self._sfreq,
-                step=winsize / 2.0,  # a column per hop
-                fmin=spec_options["fmin"],
-                fmax=spec_options["fmax"],
-                span=float(spec_options["span"]),
-                band=spec_options["band"] if spec_options["band"] is not None else _first_band,
-                relative=spec_options["relative"],
-            )
-            try:
-                _base = _viewer_baseline()
-                if _base is not None:
-                    spec_plot.set_baseline(_base, n_times=self.window_size_s)
-            except Exception:
-                logger.warning("The spectrogram could not use the baseline.", exc_info=True)
-            spec_plot.show()
-
-        conn_plot: Optional[ConnectivityPlot] = None
-        if show_connectivity:
-            conn_plot = viz.ConnectivityPlot(
-                ch_names=self._acquired_ch_names(),
-                info=self._acquired_info(),
-                rate=2.0 / winsize,  # one update per hop, half a window
-            )
-            conn_plot.show()
-
-        # The operator's marks and notes, (stream time, kind, text), and the
-        # pause it asks for, which withholds feedback as a closed gate does.
-        op_panel: Optional[OperatorPanel] = None
-        if show_operator:
-            op_panel = viz.OperatorPanel(
-                self._acquired_ch_names(),
-                self._acquired_info(),
-                duration=duration,
-                modalities=list(_display_mods),
-                marks=tuple(o.viewer_options["operator"]["marks"]),
-            )
-            op_panel.show()
+        nf_plot: Optional[NFPlot] = viewers.get("nf")
+        brain_plot: Optional[BrainPlot] = viewers.get("brain")
+        op_panel: Optional[OperatorPanel] = viewers.get("operator")
 
         if needs_qt and arrange_windows:
             # Tiled over the screen, the participant's NF window first, instead
             # of each at its own size wherever the window manager put it.
-            tile_windows(
-                [
-                    nf_plot,
-                    topo_plot,
-                    psd_plot,
-                    spec_plot,
-                    brain_plot.plotter.app_window if brain_plot is not None else None,
-                    raw_plot,
-                    conn_plot,
-                    op_panel,
-                ]
-            )
+            tile_windows(viewers.tiled())
 
         # Once per connection: mne-lsl appends to the filter chain and ArrayStream
         # filters its array in place, so each record_main would filter again.
@@ -3832,24 +3715,8 @@ class RTStream(ModalityMixin):
         nf_queue: _queue.Queue = _queue.Queue(maxsize=4)
         # NFPlot's history: every window's verdicts, never dropped as the trace's may be.
         hist_queue: _queue.SimpleQueue = _queue.SimpleQueue()
-        topo_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=2) if topo_plot is not None else None
-        )
-        # Every window is a column, so more are queued than for the PSD's latest.
-        spec_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=32) if spec_plot is not None else None
-        )
-        psd_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=2) if psd_plot is not None else None
-        )
-        brain_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=2) if brain_plot is not None else None
-        )
-        raw_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=4) if raw_plot is not None else None
-        )
-        conn_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=8) if conn_plot is not None else None
+        topo_queue, spec_queue, psd_queue, brain_queue, raw_queue, conn_queue = (
+            viewers.queue(k) for k in ("topo", "spectrogram", "psd", "brain", "raw", "connectivity")
         )
         # Stops an acquisition thread that outlives the join (windows closed early)
         # from stealing the next block's samples or submitting to a shut-down pool.
@@ -4286,30 +4153,12 @@ class RTStream(ModalityMixin):
                 if _finished[0]:
                     return
                 _finished[0] = True
-                # The last windows, still queued: a session shorter than a pump's
-                # interval would otherwise end without reaching the viewer.
-                if spec_timer is not None and spec_timer.isActive():
-                    _pump_spec()
-                if topo_timer is not None and topo_timer.isActive():
-                    _pump_topo_qt()
-                if psd_timer is not None and psd_timer.isActive():
-                    _pump_psd()
-                if raw_timer is not None and raw_timer.isActive():
-                    _pump_raw()
+                viewers.flush()
                 if nf_plot is not None and signal_timer.isActive():
                     _pump_signal()  # the last windows' history, still queued
-                for _t in (
-                    signal_timer,
-                    topo_timer,
-                    psd_timer,
-                    spec_timer,
-                    brain_timer,
-                    raw_timer,
-                    conn_timer,
-                    done_timer,
-                ):
-                    if _t is not None:
-                        _t.stop()
+                viewers.stop()
+                signal_timer.stop()
+                done_timer.stop()
                 if op_timer is not None and op_timer.isActive():
                     op_timer.stop()
                     _pump_operator()  # its last state, then shown as over
@@ -4380,27 +4229,6 @@ class RTStream(ModalityMixin):
                 # pyqtgraph.
                 nf_plot.closed.connect(signal_timer.stop)
 
-            # Connectivity: every window's pairs, in order, as they arrive.
-            conn_timer: Optional[QTimer] = None
-            if conn_plot is not None:
-                _conn_warned = [False]
-
-                def _pump_conn() -> None:
-                    try:
-                        while not conn_queue.empty():
-                            conn_plot.push(conn_queue.get_nowait())
-                    except Exception:
-                        # Once: a frozen viewer must not be the only sign.
-                        if not _conn_warned[0]:
-                            _conn_warned[0] = True
-                            logger.warning("Connectivity viewer update failed.", exc_info=True)
-
-                conn_timer = QTimer()
-                conn_timer.setInterval(250)
-                conn_timer.timeout.connect(_pump_conn)
-                conn_timer.start()
-                conn_plot.closed.connect(conn_timer.stop)
-
             # The operator panel: what the session is doing, ~4 times a second, and
             # what the operator asks for, acted on here on the main thread.
             op_timer: Optional[QTimer] = None
@@ -4467,144 +4295,10 @@ class RTStream(ModalityMixin):
                 op_timer.start()
                 op_panel.closed.connect(_op_closed)
 
-            # Topomap timer (~5 fps) — matplotlib redraws are slower than
-            # pyqtgraph so we use a separate slower timer.
-            topo_timer: Optional[QTimer] = None
-            if topo_plot is not None:
-                _topo_warned = [False]
-
-                def _pump_topo_qt() -> None:
-                    topo_data = None
-                    try:
-                        while not topo_queue.empty():
-                            topo_data = topo_queue.get_nowait()
-                        if topo_data is not None:
-                            topo_plot.push(topo_data)
-                    except Exception:
-                        # Once: an error in a Qt timer slot must not end the session.
-                        if not _topo_warned[0]:
-                            _topo_warned[0] = True
-                            logger.warning("Topomap viewer update failed.", exc_info=True)
-
-                topo_timer = QTimer()
-                topo_timer.setInterval(200)  # 5 fps
-                topo_timer.timeout.connect(_pump_topo_qt)
-                topo_timer.start()
-                topo_plot.closed.connect(topo_timer.stop)
-
-            psd_timer: Optional[QTimer] = None
-            if psd_plot is not None:
-                _psd_warned = [False]
-
-                def _pump_psd() -> None:
-                    window = None
-                    try:
-                        while not psd_queue.empty():
-                            window = psd_queue.get_nowait()
-                        if window is not None:
-                            psd_plot.push(window)
-                    except Exception:
-                        # Once: an error in a Qt timer slot must not end the session.
-                        if not _psd_warned[0]:
-                            _psd_warned[0] = True
-                            logger.warning("PSD viewer update failed.", exc_info=True)
-
-                psd_timer = QTimer()
-                psd_timer.setInterval(200)
-                psd_timer.timeout.connect(_pump_psd)
-                psd_timer.start()
-                psd_plot.closed.connect(psd_timer.stop)
-
-            spec_timer: Optional[QTimer] = None
-            if spec_plot is not None:
-                _spec_warned = [False]
-
-                def _pump_spec() -> None:
-                    try:
-                        while not spec_queue.empty():
-                            spec_plot.push(*spec_queue.get_nowait())
-                    except Exception:
-                        if not _spec_warned[0]:
-                            _spec_warned[0] = True
-                            logger.warning("Spectrogram update failed.", exc_info=True)
-
-                spec_timer = QTimer()
-                spec_timer.setInterval(200)
-                spec_timer.timeout.connect(_pump_spec)
-                spec_timer.start()
-                spec_plot.closed.connect(spec_timer.stop)
-
-            # Its own slower timer, so brain renders never block the signal pump: one
-            # render() at the end, after deferred updates.
-            brain_timer: Optional[QTimer] = None
-            if brain_plot is not None:
-                _brain_pump_warned = [False]
-
-                def _pump_brain() -> None:
-                    """Slow timer (~5 fps) — brain render only, newest frame only."""
-                    latest = None
-                    try:
-                        while True:
-                            latest = brain_queue.get_nowait()
-                    except _queue.Empty:
-                        pass
-                    if latest is None or latest[0] != brain_plot.band:
-                        return
-                    try:
-                        brain_plot.update_from_arrays(*latest[2:], deferred=True, scale=latest[1])
-                        brain_plot.plotter.render()
-                        brain_plot.write_frame_if_recording()
-                    except Exception:
-                        # Display only, but a frozen brain must not be the only
-                        # sign: the first failure is reported.
-                        if not _brain_pump_warned[0]:
-                            _brain_pump_warned[0] = True
-                            logger.warning("Updating the brain display failed.", exc_info=True)
-
-                brain_timer = QTimer()
-                brain_timer.setInterval(200)  # 5 fps — brain doesn't need more
-                brain_timer.timeout.connect(_pump_brain)
-                brain_timer.start()
-
-            raw_timer: Optional[QTimer] = None
-            if raw_plot is not None:
-                _raw_warned = [False]
-
-                def _pump_raw() -> None:
-                    try:
-                        while not raw_queue.empty():
-                            chunk = raw_queue.get_nowait()
-                            raw_plot.push(chunk)
-                    except Exception:
-                        # Report the first failure; an empty viewer is otherwise
-                        # indistinguishable from a stream with no data.
-                        if not _raw_warned[0]:
-                            _raw_warned[0] = True
-                            logger.warning("Raw viewer update failed.", exc_info=True)
-
-                raw_timer = QTimer()
-                raw_timer.setInterval(33)  # ~30 fps
-                raw_timer.timeout.connect(_pump_raw)
-                raw_timer.start()
-                raw_plot.closed.connect(raw_timer.stop)
-
+            viewers.start()
             # On a slow machine the viewers' timers stretch together rather than starve
             # the event loop. Not the NF pump: NFPlot counts each push as 1/30 s.
-            _paced = []
-            if topo_timer is not None:
-                _paced.append((topo_timer, 200))
-            if psd_timer is not None:
-                _paced.append((psd_timer, 200))
-            if spec_timer is not None:
-                _paced.append((spec_timer, 200))
-            if brain_timer is not None:
-                _paced.append((brain_timer, 200))
-            if raw_timer is not None:
-                _paced.append((raw_timer, 33))
-                _paced.append((raw_plot._flush_timer, 33))
-            if conn_timer is not None:
-                _paced.append((conn_timer, 250))
-            shedder = LoadShedder(_paced)
+            shedder = LoadShedder(viewers.paced())
             shedder.start()
             try:
                 app.exec()  # blocks here; drives all three windows in parallel
@@ -4744,30 +4438,12 @@ class RTStream(ModalityMixin):
 
         # Before saving, so a failed save leaves none on screen; all of them, or a
         # second block stacks a new set on top.
-        for _w in (nf_plot, raw_plot, topo_plot, psd_plot, spec_plot, conn_plot, op_panel):
-            if _w is not None:
-                try:
-                    _w.close()
-                except Exception:
-                    logger.debug("Closing %s failed.", type(_w).__name__, exc_info=True)
-        if brain_plot is not None:
-            # Not a QWidget: a PyVista plotter, with no close() of its own.
-            try:
-                brain_plot.stop_recording()
-            except Exception:
-                logger.debug("Stopping the brain recording failed.", exc_info=True)
-            try:
-                brain_plot.plotter.close()
-            except Exception:
-                logger.debug("Closing the brain plotter failed.", exc_info=True)
+        viewers.close()
         # Let go, so they are freed on this thread: a thread that outlived the join,
         # or a failed save's traceback, would keep them alive.
-        nf_plot = raw_plot = topo_plot = psd_plot = brain_plot = conn_plot = op_panel = None
+        viewers = nf_plot = brain_plot = op_panel = None
         loop.has_nf_plot = loop.has_op_panel = False
-        spec_plot = None
-        signal_timer = conn_timer = topo_timer = psd_timer = brain_timer = raw_timer = None
-        op_timer = done_timer = spec_timer = None
-        _paced = shedder = None
+        signal_timer = op_timer = done_timer = shedder = None
 
         try:
             saved_files = self.save(
