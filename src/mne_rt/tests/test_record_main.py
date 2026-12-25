@@ -74,9 +74,13 @@ def test_record_main_raises_when_acquisition_fails(tmp_path, array_info, monkeyp
 
 def test_failed_run_is_saved_with_whole_windows_only(tmp_path, array_info):
     """A window that fails part-way is rolled back: the second modality failing
-    must not leave the first one, the onsets or the counters a window ahead."""
+    must not leave the first one, the onsets, the counters or the protocol that
+    had already judged it a window ahead."""
     import json
 
+    from mne_rt.protocols import ThresholdProtocol
+
+    protocol = ThresholdProtocol(threshold=0.0, adaptive=True)
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     try:
         nf.connect_to_array(
@@ -85,8 +89,14 @@ def test_failed_run_is_saved_with_whole_windows_only(tmp_path, array_info):
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
         nf._band_ratio = _failing_after(3, RuntimeError("second modality died"))
         with pytest.raises(RuntimeError, match="second modality died"):
-            nf.record_main(duration=5.0, modality=["sensor_power", "band_ratio"], **_HEADLESS)
+            nf.record_main(
+                duration=5.0,
+                modality=["sensor_power", "band_ratio"],
+                protocol={"sensor_power": protocol},
+                **_HEADLESS,
+            )
         assert {m: len(v) for m, v in nf.nf_data.items()} == {"sensor_power": 3, "band_ratio": 3}
+        assert protocol._n_evaluated == 3 and len(protocol._values_history) == 3
         assert len(nf.window_onsets) == len(nf.window_durations) == 3
         assert nf.n_total_windows == 3
         assert len(nf._raw_chunks) == 3  # the raw FIF ends on the same window

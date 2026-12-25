@@ -483,6 +483,7 @@ class _AcquisitionLoop:
                             # in native units and must not meet a z-score threshold.
                             _m_warm = not zscore_normalize or sess.z_n[m] >= zscore_warmup
                             if _feedback_on and _m_warm and _active[m] is not None:
+                                sess.note_protocol(_active[m])
                                 _crossed, _mag = evaluate_protocol(_active[m], nf_val, _t_proto)
                                 sess.reward_data[m].append(_mag if _crossed else 0.0)
                                 sess.rewarded_data[m].append(int(bool(_crossed)))
@@ -535,6 +536,7 @@ class _AcquisitionLoop:
                             and _feedback_on
                             and _active.get(combined_name) is not None
                         ):
+                            sess.note_protocol(_active[combined_name])
                             _crossed, _mag = evaluate_protocol(
                                 _active[combined_name], _mixed, _t_proto
                             )
@@ -629,9 +631,11 @@ class _AcquisitionLoop:
             with sess.commit_lock:
                 abandoned = sess.abandoned.is_set()
                 if not abandoned:
-                    # Protocols are not rolled back: one that had already
-                    # evaluated the dropped window keeps it in its state.
-                    sess.rollback()
+                    for _p in sess.rollback():
+                        logger.warning(
+                            "%s cannot undo a window: it keeps the failed one in its state.",
+                            type(_p).__name__,
+                        )
                     sess.acq_error.append(exc)
             if abandoned:
                 logger.error("Acquisition failed after the run had ended.", exc_info=True)

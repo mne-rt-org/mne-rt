@@ -24,8 +24,10 @@ from typing import Optional
 
 import numpy as np
 
+from ._utils import _Rollback
 
-class UpDownStaircaseProtocol:
+
+class UpDownStaircaseProtocol(_Rollback):
     """Up-down adaptive staircase threshold protocol.
 
     Adjusts the reward threshold after each window based on consecutive
@@ -102,6 +104,8 @@ class UpDownStaircaseProtocol:
 
     .. versionadded:: 1.0.0
     """
+
+    _GROWING = ("reversal_thresholds",)
 
     def __init__(
         self,

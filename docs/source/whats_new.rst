@@ -112,6 +112,8 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- A window that fails after its protocols judged it is now undone in them too, as it already was in the saved data:
+  the report's thresholds and a protocol reused in the next block no longer count it. A custom protocol keeps it, with a warning.
 - Adaptive z-scoring (``normalize`` with ``alpha > 0``) overestimated the input variance by ``2/(2-alpha)``
   and, by scoring a window after folding it in, could never pass ``|z| = (1-alpha)/sqrt(alpha)`` (2.85 at
   ``alpha=0.1``). Each window is now scored first, then folded in with a discounted Welford update.

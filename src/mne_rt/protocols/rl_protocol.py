@@ -19,8 +19,10 @@ import numpy as np
 
 from mne_rt._stats import usable_std
 
+from ._utils import _Rollback
 
-class RLProtocol:
+
+class RLProtocol(_Rollback):
     """Adaptive NF protocol with reinforcement-learning threshold updates.
 
     Adjusts the decision threshold after every evaluation to maintain a target
