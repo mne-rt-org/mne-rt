@@ -561,6 +561,43 @@ def test_scp_trial_baseline_is_the_shift_since_the_latest_marker(tmp_path, array
         np.testing.assert_allclose(trial[start:end], level[start:end] - level[start], atol=1e-12)
 
 
+def test_a_late_trial_reference_is_reported(tmp_path, array_info, fast_clock):
+    """A trial's first windows without a value move its reference later, and its
+    shifts with it: that must not pass for a shift from the cue."""
+    import logging
+
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)
+    nf.connect_marker_array(codes=[1], onsets=[1000.0], marker_id={"speech": 1})  # none
+    calls = []
+
+    def scp(data, **_):  # no value for the run's first two windows
+        calls.append(1)
+        return (float("nan") if len(calls) <= 2 else float(len(calls))), 0.0
+
+    nf._scp = scp
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logging.getLogger("mne_rt").addHandler(handler)
+    try:
+        nf.record_main(
+            duration=4.0,
+            winsize=0.5,
+            modality="scp",
+            modality_params={"scp": {"baseline": "trial"}},
+            signal_smoothing=1.0,
+            viewers=[],
+        )
+    finally:
+        logging.getLogger("mne_rt").removeHandler(handler)
+        nf._disconnect()
+    values = nf.nf_data["scp"]
+    assert np.isnan(values[:2]).all() and values[2] == 0.0  # the reference: window 3
+    late = [r.getMessage() for r in records if "trial reference" in r.getMessage()]
+    assert len(late) == 1 and "2 window(s)" in late[0]
+
+
 def test_scp_trial_baseline_needs_a_marker_stream(tmp_path, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)

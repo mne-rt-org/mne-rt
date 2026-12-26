@@ -325,6 +325,7 @@ class _AcquisitionLoop:
                 sess.op_condition = _condition
                 if _n_win_markers:
                     sess.trial_pending.update(_trial_mods)
+                    sess.trial_armed.update(dict.fromkeys(_trial_mods, sess.n_total_windows))
                 # The protocols judging this window: a per-condition entry picks its own.
                 _active = {m: _protocol_for(p, _condition) for m, p in _proto_map.items()}
                 _in_gate = gate_conditions is None or _condition in gate_conditions
@@ -462,6 +463,18 @@ class _AcquisitionLoop:
                                 sess.trial_ref[m] = float(nf_val)
                                 sess.trial_pending.discard(m)
                                 sess.ema.pop(m, None)  # no smoothing across trials
+                                _late = sess.n_total_windows - 1 - sess.trial_armed.get(m, 0)
+                                if _late and not sess.trial_late_warned:
+                                    # Silent, the shifts would look measured from the cue.
+                                    sess.trial_late_warned = True
+                                    logger.warning(
+                                        "%s's trial reference is from %d window(s) after "
+                                        "its trial began: the first had no value or were "
+                                        "rejected, so the trial's shifts start from there. "
+                                        "Reported once per run.",
+                                        m,
+                                        _late,
+                                    )
                             nf_val = (
                                 float("nan")
                                 if m in sess.trial_pending

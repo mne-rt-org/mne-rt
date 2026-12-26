@@ -97,6 +97,8 @@ class _Session:
     n_counted: int = 0  # markers already counted, each in one window
     trial_ref: dict = field(default_factory=dict)
     trial_pending: set = field(default_factory=set)
+    trial_armed: dict = field(default_factory=dict)  # the window each trial began in
+    trial_late_warned: bool = False
 
     # Smoothing and z-scoring, per modality.
     ema: dict = field(default_factory=dict)  # seeded on the first window

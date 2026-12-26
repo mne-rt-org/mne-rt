@@ -258,7 +258,8 @@ SCP training rewards a shift from the level at each trial's start
 :footcite:p:`birbaumer1990slow`. With ``baseline="trial"`` (it needs a marker
 stream), each value is the shift from the level just before the latest marker:
 the value of the window that ends as it arrives (or of the session's first
-window). Give each condition its own protocol so that
+window). If that window has no value or is rejected, the next one with a value
+is the reference, and the run warns. Give each condition its own protocol so that
 negativity and positivity trials reward opposite directions:
 
 .. code-block:: python
