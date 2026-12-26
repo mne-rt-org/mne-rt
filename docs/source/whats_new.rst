@@ -112,6 +112,8 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- ``gate_conditions`` given as marker codes (``[1]``) muted the whole run: windows carry their code as a string. A code now matches, and
+  a name that no window can carry (without a ``marker_id`` map) is refused before the run, as a misspelt one already was.
 - A window that fails after its protocols judged it is now undone in them too, as it already was in the saved data:
   the report's thresholds and a protocol reused in the next block no longer count it. A custom protocol keeps it, with a warning.
 - Adaptive z-scoring (``normalize`` with ``alpha > 0``) overestimated the input variance by ``2/(2-alpha)``

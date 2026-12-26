@@ -28,6 +28,7 @@ import functools
 import gc
 import json
 import math
+import numbers
 import queue as _queue
 import threading
 import time
@@ -268,6 +269,56 @@ def _session_timing(stream) -> tuple:
     if isinstance(stream, ArrayStream):
         return _clock, _sleep
     return local_clock, time.sleep
+
+
+def _condition_label(key: Any, labels: dict) -> Optional[str]:
+    """The label of the windows a condition key stands for, or None if none can.
+
+    Windows are labelled by ``marker_id``'s name for a mapped code and by the code,
+    as a string, for any other. A key may be either: a name, or a code given as an
+    int or its digits. With a map, a code outside it is refused: more likely a typo
+    than a code the paradigm sends, and on a one-hot stream no window carries it.
+    """
+    if isinstance(key, str):
+        if key in labels.values():
+            return key
+        if not key.lstrip("-").isdigit():
+            return None
+        key = int(key)
+    elif not isinstance(key, numbers.Integral) or isinstance(key, bool):
+        return None
+    if labels:
+        return labels.get(int(key))
+    return str(int(key))
+
+
+def _resolve_conditions(
+    keys, labels: dict, what: str, where: str = "", *, unique: bool = False
+) -> list:
+    """Each key's window label (:func:`_condition_label`), refusing a key no window
+    can carry, which would mute its feedback in silence, and, when ``unique``, two
+    keys for one label."""
+    resolved = [_condition_label(k, labels) for k in keys]
+    bad = [k for k, label in zip(keys, resolved) if label is None]
+    if bad and labels:
+        raise ValueError(
+            f"{what} {bad}{where} are not in the marker stream's marker_id map, whose labels "
+            f"are {sorted(set(labels.values()))}, nor marker codes. A condition that "
+            "never matches would mute its feedback silently."
+        )
+    if bad:
+        raise ValueError(
+            f"{what} {bad}{where} can never match: the marker stream has no marker_id map, so "
+            "windows are labelled by their marker's code. Pass marker_id to "
+            "connect_marker_stream(), or give the codes."
+        )
+    twice = sorted({label for label in resolved if resolved.count(label) > 1})
+    if unique and twice:
+        raise ValueError(
+            f"The protocols{where} name the condition(s) {twice} twice, as a label and as "
+            "its code: keep one."
+        )
+    return resolved
 
 
 class _MarkerReader:
@@ -2738,7 +2789,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         protocol: Optional[Any] = None,
         combiner: Optional[Any] = None,
         combined_name: str = "combined",
-        gate_conditions: Optional[list[str]] = None,
+        gate_conditions: Optional[list[Union[str, int]]] = None,
         normalize: Union[bool, dict] = False,
         signal_smoothing: float = 0.25,
         viewers: Optional[Union[str, list[str]]] = None,
@@ -2828,7 +2879,9 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             its condition's protocol, as labelled by the marker stream, and a
             condition with no protocol is not judged (SCP training, say, rewards
             a negative shift in one condition and a positive one in another).
-            On each
+            A condition is a ``marker_id`` name or a marker code (``1`` or
+            ``"1"``); with a ``marker_id`` map, a code must be in it and stands
+            for its name.  On each
             window the protocol's ``evaluate(value)`` method is called and
             ``(crossed, magnitude)`` is recorded.  Results are accessible via
             :attr:`reward_data` (the magnitudes) and :attr:`rewarded_data` (whether
@@ -2854,10 +2907,11 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             See :mod:`mne_rt.combiners`.
         combined_name : str, default "combined"
             Name of the combined trace.  Must not collide with a modality name.
-        gate_conditions : list of str | None, default None
+        gate_conditions : list of str or int | None, default None
             Restrict feedback to windows running one of these conditions, as
             labelled by the marker stream attached with
-            :meth:`connect_marker_stream`.  ``None`` — the default — leaves
+            :meth:`connect_marker_stream`: ``marker_id`` names or marker codes,
+            as for a protocol per condition.  ``None`` — the default — leaves
             feedback running continuously, which is the behaviour of earlier
             versions.  A window outside the gate still computes its features
             and is saved, but no protocol is evaluated for it and nothing is
@@ -3329,24 +3383,27 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                     "A protocol per condition needs a marker stream to label the windows. "
                     "Call connect_marker_stream() (or connect_marker_array()) first."
                 )
-            _known = set(getattr(self, "marker_id", {}) or {})
-            for _key, _per in _by_condition.items():
-                if not _known:
-                    # Without a map, a window's label is its marker's code.
-                    _names = [c for c in _per if not str(c).lstrip("-").isdigit()]
-                    if _names:
-                        raise ValueError(
-                            f"Protocol condition(s) {_names} for {_key!r} can never match: "
-                            "the marker stream has no marker_id map, so windows are "
-                            "labelled by their marker's code. Pass marker_id to "
-                            "connect_marker_stream(), or key the protocols by code."
+            # Keyed by the labels the windows carry, so `_protocol_for` finds them.
+            _labels = getattr(self, "_marker_labels", {}) or {}
+            protocol = {
+                _key: (
+                    dict(
+                        zip(
+                            _resolve_conditions(
+                                list(_per),
+                                _labels,
+                                "Protocol condition(s)",
+                                f" for {_key!r}",
+                                unique=True,
+                            ),
+                            _per.values(),
                         )
-                _unknown = [c for c in _per if c not in _known]
-                if _known and _unknown:
-                    raise ValueError(
-                        f"Protocol condition(s) {_unknown} for {_key!r} are not in the "
-                        f"marker stream's marker_id map, whose labels are {sorted(_known)}."
                     )
+                    if isinstance(_per, dict)
+                    else _per
+                )
+                for _key, _per in protocol.items()
+            }
 
         if gate_conditions is not None:
             if getattr(self, "marker_stream", None) is None:
@@ -3360,14 +3417,9 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                     "`gate_conditions` is empty, which would mute the entire session. "
                     "Pass None to leave feedback ungated."
                 )
-            _known = set(getattr(self, "marker_id", {}) or {})
-            _unknown = [c for c in gate_conditions if c not in _known]
-            if _known and _unknown:
-                raise ValueError(
-                    f"Condition(s) {_unknown} are not in the marker stream's marker_id "
-                    f"map, whose labels are {sorted(_known)}. A condition that never "
-                    "matches would mute the whole session silently."
-                )
+            gate_conditions = _resolve_conditions(
+                gate_conditions, getattr(self, "_marker_labels", {}) or {}, "Condition(s)"
+            )
 
         # Snapshot the marker high-water mark here, before the slow setup below,
         # not when the thread starts: markers arriving during setup are this run's.
