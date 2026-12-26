@@ -1500,7 +1500,8 @@ class ModalityMixin:
 
         Positive SCP → cortical deactivation; negative SCP → activation.
         With ``baseline="trial"``, :meth:`record_main` reports the shift from
-        the value of the window that ends as each marker arrives instead.
+        the value of the window that ends as each marker arrives instead (or
+        of the first later one with a value, with a warning).
         """
         sig = data.copy()
 
