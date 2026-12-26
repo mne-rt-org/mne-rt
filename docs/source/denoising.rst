@@ -234,14 +234,18 @@ projection; single-sample chunks do not erase the covariance.
 ``update_covariance``. At a 0.5 Hz cutoff and a 20-second baseline, the
 slowest retained epoch is 15.36 seconds at 200 Hz or 12 seconds at 256 Hz.
 
-The default broadband pass includes the input 0.1 Hz Haar prefilter, the
-low-cut prefilter, and the broadband model's own 0.1 Hz prefilter, matching
-pyGEDAI's unfiltered-input path. Broadband SENSAI calibration uses overlapping
-one-second epochs; per-wavelet calibration uses non-overlapping epochs.
-``broadband_pass=False`` disables broadband cleaning and its additional
-prefilters, but retains the initial 0.1 Hz prefilter and band exclusion.
-In ``RTStream.fit_gedai``, use ``causal_broadband_pass=False`` to select this
-wavelet-only configuration and recalibrate its per-band SENSAI sensitivities.
+The default ``prefilter_mode="none"`` skips standalone prefilters and leaves
+low-frequency removal to wavelet-band exclusion; broadband GEDAI sees the raw
+low-frequency drift before wavelet exclusion. With ``prefilter_mode="reference"``,
+the broadband pass includes the input 0.1 Hz Haar prefilter, the low-cut
+prefilter, and the broadband model's own 0.1 Hz prefilter, matching pyGEDAI's
+unfiltered-input path. Broadband SENSAI calibration uses overlapping one-second
+epochs; per-wavelet calibration uses non-overlapping epochs.
+``broadband_pass=False`` disables broadband cleaning and, in ``"reference"``
+mode, its additional prefilters while retaining band exclusion (and the initial
+0.1 Hz prefilter). In ``RTStream.fit_gedai``, use ``causal_broadband_pass=False``
+to select this wavelet-only configuration and recalibrate its per-band SENSAI
+sensitivities.
 
 **Latency is explicit.** Symmetric Haar reconstruction needs future context
 relative to its output timestamp. The streaming implementation obtains that
@@ -251,7 +255,9 @@ The fixed delay is available as
 :attr:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser.latency`.
 Input sample index ``t`` produces output corresponding to
 ``t - delay_samples``. Startup output includes delayed calibration history.
-With the default broadband pass, 0.5 Hz cutoff, and a 20-second baseline,
+With the default broadband pass and ``prefilter_mode="none"``, a 0.5 Hz cutoff,
+and a 20-second baseline, the delay is 1.275 seconds at 200 Hz and
+0.99609375 seconds at 256 Hz (255 samples). With ``prefilter_mode="reference"``,
 the delay is 12.78 seconds at 200 Hz and 17.984375 seconds at 256 Hz.
 This excludes computation time and is not near-zero-latency processing.
 
@@ -283,14 +289,15 @@ For the low-delay, wavelet-only configuration::
         causal_broadband_pass=False,
     )
 
-**Optional shorter Haar cascades.** The default
-``causal_prefilter_mode="reference"`` retains the original prefilter cascade.
-``"lowcut"`` removes the two 0.1 Hz stages and keeps one Haar highpass at
-the requested cutoff. ``"none"`` skips standalone prefilters entirely;
-ignored wavelet bands are still excluded from output. In the latter case,
+**Optional Haar prefilter cascades.** The default
+``causal_prefilter_mode="none"`` skips standalone prefilters entirely;
+ignored wavelet bands are still excluded from output. In this mode,
 broadband GEDAI sees low-frequency activity before wavelet exclusion.
-Calibration follows the selected cascade, so changing modes requires
-refitting. These modes are not claims of offline pyGEDAI equivalence.
+``"lowcut"`` adds one Haar highpass at the requested cutoff, and
+``"reference"`` retains the original pyGEDAI prefilter cascade (at the cost
+of a much longer delay). Calibration follows the selected cascade, so
+changing modes requires refitting. These modes are not claims of offline
+pyGEDAI equivalence.
 
 At a 1 Hz cutoff, the ``"lowcut"`` / ``"none"`` fixed delays are respectively
 1.270 / 0.635 seconds at 200 Hz, 0.9921875 / 0.49609375 seconds at 256 Hz,

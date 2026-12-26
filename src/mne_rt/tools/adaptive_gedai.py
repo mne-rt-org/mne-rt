@@ -13,10 +13,13 @@ streaming uses one trailing-epoch spatial projection per acquired chunk.
 Thus the uncleaned Haar bands match after delay alignment, but denoised
 output is not guaranteed identical to the noncausal offline algorithm.
 
-By default, the 0.1 Hz input prefilter and, in broadband mode, low-cut and broadband
-0.1 Hz prefilters also use delayed Haar reconstruction. Their delays add
-to the common band delay. Consumers must account for ``delay_samples``;
-output starts with delayed calibration history, not current live samples.
+By default (``prefilter_mode="none"``), no standalone prefilters run and
+low-frequency removal comes from excluding sub-cutoff wavelet bands. With
+``prefilter_mode="reference"``, the 0.1 Hz input prefilter and, in broadband
+mode, low-cut and broadband 0.1 Hz prefilters also use delayed Haar
+reconstruction, adding their delays to the common band delay. Consumers must
+account for ``delay_samples``; output starts with delayed calibration history,
+not current live samples.
 
 License notice
 --------------
@@ -101,12 +104,12 @@ class AdaptiveMultibandGEDAIDenoiser:
         Calibrate and apply a broadband GEDAI pass before wavelet cleaning,
         matching pyGEDAI's default. The broadband covariance epoch is one
         second (or enough samples for the channel count).
-    prefilter_mode : {"reference", "lowcut", "none"}, default "reference"
-        ``"reference"`` preserves the pyGEDAI prefilter cascade. ``"lowcut"``
-        uses only one Haar highpass at ``wavelet_low_cutoff``, even without a
-        broadband pass. ``"none"`` skips standalone prefilters; sub-cutoff
-        wavelet bands are still excluded. The latter modes reduce delay but
-        change calibration and broadband cleaning, so require a new ``fit``.
+    prefilter_mode : {"reference", "lowcut", "none"}, default "none"
+        ``"none"`` skips standalone prefilters; sub-cutoff wavelet bands are
+        still excluded. ``"lowcut"`` uses only one Haar highpass at
+        ``wavelet_low_cutoff``, even without a broadband pass. ``"reference"``
+        preserves the pyGEDAI prefilter cascade. Changing modes alters
+        calibration and broadband cleaning, so requires a new ``fit``.
 
     Notes
     -----
@@ -151,7 +154,7 @@ class AdaptiveMultibandGEDAIDenoiser:
         n_jobs: int = 1,
         wavelet_low_cutoff: float = 0.5,
         broadband_pass: bool = True,
-        prefilter_mode: Literal["reference", "lowcut", "none"] = "reference",
+        prefilter_mode: Literal["reference", "lowcut", "none"] = "none",
     ) -> None:
         if _GEDAI_IMPORT_ERROR is not None:
             raise ImportError(

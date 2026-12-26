@@ -5189,7 +5189,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         cycles_per_wavelet: Optional[int] = None,
         gedai_n_jobs: int = 1,
         causal_wavelet_low_cutoff: float = 0.5,
-        causal_prefilter_mode: Literal["reference", "lowcut", "none"] = "reference",
+        causal_prefilter_mode: Literal["reference", "lowcut", "none"] = "none",
         causal_broadband_pass: bool = True,
     ) -> None:
         """Fit a GEDAI denoiser from the recorded baseline.
@@ -5257,11 +5257,12 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         causal_wavelet_low_cutoff : float, default 0.5
             Low cutoff (Hz) used by causal Haar GEDAI. Sub-cutoff wavelet
             bands are excluded and no residual from them is added back.
-        causal_prefilter_mode : {"reference", "lowcut", "none"}, default "reference"
+        causal_prefilter_mode : {"reference", "lowcut", "none"}, default "none"
             Standalone Haar prefilter cascade for causal multiband mode.
-            ``"lowcut"`` keeps only the low-cut highpass; ``"none"`` leaves
-            low-frequency removal to wavelet-band exclusion. Both reduce
-            delay but change calibration and output from reference mode.
+            ``"none"`` leaves low-frequency removal to wavelet-band exclusion;
+            ``"lowcut"`` keeps only the low-cut highpass; ``"reference"`` keeps
+            the pyGEDAI prefilter cascade (with a much longer delay). Changing
+            modes alters calibration and output, so requires a new ``fit``.
         causal_broadband_pass : bool, default True
             Whether causal GEDAI includes the broadband pre-cleaning stage.
             Set to ``False`` for wavelet-only GEDAI. Wavelet SENSAI is fitted
@@ -5360,8 +5361,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                 prefilter_mode=causal_prefilter_mode,
                 broadband_pass=causal_broadband_pass,
             )
-            # Unfiltered, as pyGEDAI expects: its prefilters do what a broad session
-            # filter does (same result at 1-40, 1-30 and 4-30 Hz on simulated blinks).
+            # Unfiltered, as pyGEDAI expects: prefilters run only in "lowcut"/"reference"
+            # mode, while default "none" relies on excluding sub-cutoff wavelet bands.
             bp = self.bandpass_freq
             if bp is not None and ((bp[0] or 0) > 4.0 or (bp[1] or np.inf) < 30.0):
                 warn(

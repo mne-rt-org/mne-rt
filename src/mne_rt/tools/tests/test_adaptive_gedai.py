@@ -324,10 +324,11 @@ def test_parallel_and_serial_outputs_match(denoiser):
 def test_zero_level_keeps_only_preprocessing_delay():
     from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
 
-    model = AdaptiveMultibandGEDAIDenoiser(N_CH, SFREQ, wavelet_level=0)
+    model = AdaptiveMultibandGEDAIDenoiser(N_CH, SFREQ, wavelet_level=0, prefilter_mode="reference")
     model.fit(_make_baseline())
     assert model.n_bands == 1
     data = _make_chunk()
+    assert model.delay_samples > 0
     assert model.delay_samples == (len(model._prefilter_kernel) - 1) // 2
     np.testing.assert_array_equal(model._filter_kernels[0], np.ones(1))
     assert model.update_and_denoise(data, n_artifact=0).shape == data.shape
@@ -425,6 +426,16 @@ def test_shortened_haar_delay_and_epochs(sfreq, radius, cycles, mode):
         np.testing.assert_array_equal(model._prefilter_kernel, [1])
     result = model.update_and_denoise(data[:, :25])
     assert np.isfinite(result).all()
+
+
+def test_default_prefilter_mode_is_none():
+    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+
+    model = AdaptiveMultibandGEDAIDenoiser(N_CH, SFREQ).fit(_make_baseline())
+    assert model.prefilter_mode == "none"
+    np.testing.assert_array_equal(model._prefilter_kernel, [1.0])
+    assert model.delay_samples == 2**model.wavelet_level - 1
+    assert model.latency == model.delay_samples / SFREQ
 
 
 def test_invalid_prefilter_mode():
