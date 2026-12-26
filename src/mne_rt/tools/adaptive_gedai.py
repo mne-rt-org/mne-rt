@@ -39,7 +39,7 @@ from typing import Literal
 import numpy as np
 from joblib import Parallel, delayed
 from scipy import linalg
-from scipy.signal import lfilter
+from scipy.signal import fftconvolve
 
 try:
     from gedai.gedai.adaptive import _compute_wavelet_parameters
@@ -203,10 +203,16 @@ class AdaptiveMultibandGEDAIDenoiser:
         self._bands: list[dict] | None = None
         self._reference_cov: np.ndarray | None = None
         self._reference_is_leadfield = False
+        self._ref_cov_for_chol: np.ndarray | None = None
+        self._ref_chol: np.ndarray | None = None
+        self._ref_inv_chol: np.ndarray | None = None
         self._filter_kernels: list[np.ndarray] = []
-        self._filter_zi: list[np.ndarray] = []
+        self._active_band_idx: list[int] = []
+        self._active_kernels_rev = np.empty((0, 0))
+        self._band_buf = np.empty((self.n_channels, 0))
         self._prefilter_kernel = np.ones(1)
-        self._prefilter_zi = np.empty((self.n_channels, 0))
+        self._prefilter_kernel_rev = np.ones(1)
+        self._prefilter_buf = np.empty((self.n_channels, 0))
         self._broadband: dict | None = None
         self._delay_samples = 0
 
@@ -262,6 +268,7 @@ class AdaptiveMultibandGEDAIDenoiser:
             raise ValueError("Baseline must have nonzero variance in band-filter mode")
         R_ref = (1 - self.shrinkage) * R_ref + reg * np.eye(self.n_channels)
         self._reference_cov = R_ref
+        self._update_ref_chol()
 
         if self._requested_wavelet_level == "auto":
             self.wavelet_level = compute_wavelet_level(
@@ -294,10 +301,9 @@ class AdaptiveMultibandGEDAIDenoiser:
             baseline = _apply_wavelet_highpass_prefilter(
                 baseline, self.sfreq, lowcut_hz=cutoff, engine="numpy"
             )
-        self._prefilter_zi = self._initial_state(self._prefilter_kernel, data[:, 0])
-        streamed_baseline, self._prefilter_zi = lfilter(
-            self._prefilter_kernel, [1.0], data, axis=1, zi=self._prefilter_zi
-        )
+        self._prefilter_kernel_rev = np.ascontiguousarray(self._prefilter_kernel[::-1])
+        self._prefilter_buf = self._repeat_first(data[:, :1], len(self._prefilter_kernel) - 1)
+        streamed_baseline = self._apply_prefilter(data)
         prefilter_delay = (len(self._prefilter_kernel) - 1) // 2
         self._broadband = None
         if self.broadband_pass:
@@ -354,9 +360,15 @@ class AdaptiveMultibandGEDAIDenoiser:
                 values = np.zeros_like(baseline)
             self._filter_kernels.append(kernel)
             baseline_bands.append(values)
-        self._filter_zi = [
-            self._initial_state(kernel, streamed_baseline[:, 0]) for kernel in self._filter_kernels
-        ]
+        self._active_band_idx = [i for i, keep in enumerate(active) if keep]
+        self._active_kernels_rev = (
+            np.ascontiguousarray(
+                np.stack([self._filter_kernels[i][::-1] for i in self._active_band_idx])
+            )
+            if self._active_band_idx
+            else np.empty((0, 2 * band_delay + 1))
+        )
+        self._band_buf = self._repeat_first(streamed_baseline[:, :1], 2 * band_delay)
         self._bands = [
             self._init_band(
                 i,
@@ -409,14 +421,56 @@ class AdaptiveMultibandGEDAIDenoiser:
         return kernel
 
     @staticmethod
-    def _initial_state(kernel: np.ndarray, first_sample: np.ndarray) -> np.ndarray:
-        return first_sample[:, None] * np.cumsum(kernel[:0:-1])[::-1][None, :]
+    def _repeat_first(first_sample: np.ndarray, n_pad: int) -> np.ndarray:
+        return (
+            np.repeat(first_sample, n_pad, axis=1)
+            if n_pad > 0
+            else np.empty((first_sample.shape[0], 0))
+        )
+
+    @staticmethod
+    def _fir_step(
+        buf: np.ndarray, data: np.ndarray, kernels_rev: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        n_taps = kernels_rev.shape[-1]
+        n_new = data.shape[1]
+        if n_taps == 1:
+            if kernels_rev.ndim == 1:
+                return data * kernels_rev[0], buf
+            return data[:, :, None] * kernels_rev[:, 0], buf
+        x = np.concatenate([buf, data], axis=1)
+        new_buf = x[:, 1 - n_taps :].copy()
+        if n_new <= 128:
+            out_shape = (
+                (data.shape[0], n_new)
+                if kernels_rev.ndim == 1
+                else (data.shape[0], n_new, kernels_rev.shape[0])
+            )
+            out = np.empty(out_shape)
+            kt = kernels_rev.T
+            for j in range(n_new):
+                out[:, j] = x[:, j : j + n_taps] @ kt
+            return out, new_buf
+        if kernels_rev.ndim == 1:
+            return fftconvolve(x, kernels_rev[None, ::-1], mode="valid", axes=1), new_buf
+        out = np.empty((data.shape[0], n_new, kernels_rev.shape[0]))
+        for b, k_rev in enumerate(kernels_rev):
+            out[:, :, b] = fftconvolve(x, k_rev[None, ::-1], mode="valid", axes=1)
+        return out, new_buf
+
+    def _apply_prefilter(self, data: np.ndarray) -> np.ndarray:
+        out, self._prefilter_buf = self._fir_step(
+            self._prefilter_buf, data, self._prefilter_kernel_rev
+        )
+        return out
 
     def _split_bands(self, data: np.ndarray) -> list[np.ndarray]:
-        bands = []
-        for i, kernel in enumerate(self._filter_kernels):
-            values, self._filter_zi[i] = lfilter(kernel, [1.0], data, axis=1, zi=self._filter_zi[i])
-            bands.append(values)
+        bands = [np.zeros_like(data) for _ in self._filter_kernels]
+        if not self._active_band_idx:
+            return bands
+        active_out, self._band_buf = self._fir_step(self._band_buf, data, self._active_kernels_rev)
+        for col, i in enumerate(self._active_band_idx):
+            bands[i] = active_out[:, :, col]
         return bands
 
     def _init_band(
@@ -507,20 +561,45 @@ class AdaptiveMultibandGEDAIDenoiser:
         )
         return float(eigen_threshold), float(sensitivity)
 
-    def _seed_history(self, band: dict, data: np.ndarray) -> None:
-        history = data[:, -band["epoch_samples"] :].copy()
+    def _reset_cov_state(self, band: dict, history: np.ndarray) -> None:
+        origin = history.mean(axis=1)
+        hx = history - origin[:, None]
+        sum_x = hx.sum(axis=1)
+        sum_xx = hx @ hx.T
+        n = history.shape[1]
         band["history"] = history
-        band["mean"] = history.mean(axis=1)
-        centered = history - band["mean"][:, None]
-        band["R"] = centered @ centered.T / max(1, history.shape[1] - 1)
+        band["pos"] = 0
+        band["origin"] = origin
+        band["sum_x"] = sum_x
+        band["sum_xx"] = sum_xx
+        band["cov_updates"] = 0
+        band["mean"] = origin + sum_x / n
+        band["R"] = (sum_xx - np.outer(sum_x, sum_x) / n) / max(1, n - 1)
+
+    def _seed_history(self, band: dict, data: np.ndarray) -> None:
+        self._reset_cov_state(band, data[:, -band["epoch_samples"] :].copy())
         band["W"], band["A"], band["eigenvalues"] = self._solve_ged(band["R"])
 
+    def _update_ref_chol(self) -> None:
+        R_ref = self._reference_cov
+        L = np.linalg.cholesky(R_ref)
+        self._ref_chol = L
+        self._ref_inv_chol = linalg.solve_triangular(
+            L, np.eye(L.shape[0]), lower=True, check_finite=False
+        )
+        self._ref_cov_for_chol = R_ref
+
     def _solve_ged(self, R_band: np.ndarray):
-        eigenvalues, W = linalg.eigh(R_band, self._reference_cov)
-        order = np.argsort(eigenvalues)[::-1]
-        eigenvalues = eigenvalues[order]
-        W = W[:, order]
-        A = self._reference_cov @ W
+        if self._ref_cov_for_chol is not self._reference_cov:
+            self._update_ref_chol()
+        L = self._ref_chol
+        inv_L = self._ref_inv_chol
+        whitened = inv_L @ R_band @ inv_L.T
+        eigenvalues, V = linalg.eigh(whitened, check_finite=False)
+        eigenvalues = eigenvalues[::-1]
+        V = V[:, ::-1]
+        W = inv_L.T @ V
+        A = L @ V
         return W, A, eigenvalues
 
     # Streaming denoise
@@ -589,9 +668,10 @@ class AdaptiveMultibandGEDAIDenoiser:
             ):
                 raise ValueError("template_map must be finite, nonconstant, and match n_channels")
 
-        data, self._prefilter_zi = lfilter(
-            self._prefilter_kernel, [1.0], data, axis=1, zi=self._prefilter_zi
-        )
+        data = self._apply_prefilter(data)
+        # Before Parallel so worker threads only read the cached Cholesky factor.
+        if self._ref_cov_for_chol is not self._reference_cov:
+            self._update_ref_chol()
         if self._broadband is not None:
             data = data - self._process_band(
                 self._broadband,
@@ -630,12 +710,55 @@ class AdaptiveMultibandGEDAIDenoiser:
             return np.zeros_like(band_data)
 
         if update_covariance:
-            history = np.concatenate([band["history"], band_data], axis=1)
-            history = history[:, -band["epoch_samples"] :]
-            band["history"] = history
-            band["mean"] = history.mean(axis=1)
-            centered = history - band["mean"][:, None]
-            band["R"] = centered @ centered.T / max(1, history.shape[1] - 1)
+            epoch = band["epoch_samples"]
+            n_new = band_data.shape[1]
+            history = band["history"]
+            if n_new >= epoch:
+                self._reset_cov_state(band, band_data[:, -epoch:].copy())
+            elif history.shape[1] < epoch:
+                self._reset_cov_state(
+                    band, np.concatenate([history, band_data], axis=1)[:, -epoch:]
+                )
+            else:
+                band["cov_updates"] += 1
+                pos = band["pos"]
+                end = pos + n_new
+                if end <= epoch:
+                    drop = history[:, pos:end].copy()
+                    history[:, pos:end] = band_data
+                    new_pos = 0 if end == epoch else end
+                else:
+                    first = epoch - pos
+                    rest = n_new - first
+                    drop = np.concatenate([history[:, pos:], history[:, :rest]], axis=1)
+                    history[:, pos:] = band_data[:, :first]
+                    history[:, :rest] = band_data[:, first:]
+                    new_pos = rest
+                band["pos"] = new_pos
+                if band["cov_updates"] >= 64:
+                    self._reset_cov_state(band, history)
+                    band["pos"] = new_pos
+                else:
+                    origin = band["origin"]
+                    bx = band_data - origin[:, None]
+                    dx = drop - origin[:, None]
+                    drop_xx = dx @ dx.T
+                    sum_x = band["sum_x"] + bx.sum(axis=1) - dx.sum(axis=1)
+                    sum_xx = band["sum_xx"] + bx @ bx.T - drop_xx
+                    R = (sum_xx - np.outer(sum_x, sum_x) / epoch) / max(1, epoch - 1)
+                    remaining = float(np.trace(R)) * epoch
+                    if (
+                        float(np.trace(drop_xx)) > 1e3 * remaining
+                        or float(np.trace(sum_xx)) > 1e6 * remaining
+                        or np.any(np.diag(R) < 0)
+                    ):
+                        self._reset_cov_state(band, history)
+                        band["pos"] = new_pos
+                    else:
+                        band["sum_x"] = sum_x
+                        band["sum_xx"] = sum_xx
+                        band["mean"] = origin + sum_x / epoch
+                        band["R"] = R
         if refit:
             band["W"], band["A"], band["eigenvalues"] = self._solve_ged(band["R"])
 
@@ -664,6 +787,8 @@ class AdaptiveMultibandGEDAIDenoiser:
                 else np.arange(A.shape[1] - n, A.shape[1])
             )
 
+        if not len(artifact_idx):
+            return np.zeros_like(band_data)
         return A[:, artifact_idx] @ (W[:, artifact_idx].T @ band_data)
 
     def _validate_data(self, data: np.ndarray) -> np.ndarray:

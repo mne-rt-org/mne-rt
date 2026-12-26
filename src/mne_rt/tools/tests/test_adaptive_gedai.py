@@ -181,12 +181,40 @@ def test_covariance_does_not_depend_on_chunk_partition(denoiser):
     rng = np.random.default_rng(42)
     denoiser.fit(rng.normal(size=(N_CH, 2048)))
     samplewise = copy.deepcopy(denoiser)
+    wrapped = copy.deepcopy(denoiser)
     data = rng.normal(size=(N_CH, 501)) + np.linspace(0, 3, 501)
-    denoiser.update_and_denoise(data, n_artifact=0, refit=False)
-    for i in range(data.shape[1]):
-        samplewise.update_and_denoise(data[:, i : i + 1], n_artifact=0, refit=False)
-    for batch_band, sample_band in zip(denoiser._bands, samplewise._bands):
+    batch_out = denoiser.update_and_denoise(data, n_artifact=0, refit=False)
+    sample_out = np.concatenate(
+        [
+            samplewise.update_and_denoise(data[:, i : i + 1], n_artifact=0, refit=False)
+            for i in range(data.shape[1])
+        ],
+        axis=1,
+    )
+    wrapped_out = np.concatenate(
+        [
+            wrapped.update_and_denoise(data[:, i : i + 37], n_artifact=0, refit=False)
+            for i in range(0, data.shape[1], 37)
+        ],
+        axis=1,
+    )
+    np.testing.assert_allclose(batch_out, sample_out, atol=1e-12)
+    np.testing.assert_allclose(batch_out, wrapped_out, atol=1e-12)
+    for batch_band, sample_band, wrapped_band in zip(
+        denoiser._bands, samplewise._bands, wrapped._bands
+    ):
         np.testing.assert_allclose(batch_band["R"], sample_band["R"], atol=1e-12)
+        np.testing.assert_allclose(batch_band["R"], wrapped_band["R"], atol=1e-12)
+    band = wrapped._bands[2]
+    spike = rng.normal(size=(N_CH, 13))
+    spike[0, 0] += 1e9
+    wrapped._process_band(band, spike, None, 0.7, 0, True, False)
+    for _ in range(band["epoch_samples"] // 13 + 2):
+        wrapped._process_band(band, rng.normal(size=(N_CH, 13)), None, 0.7, 0, True, False)
+    centered = band["history"] - band["history"].mean(axis=1, keepdims=True)
+    np.testing.assert_allclose(
+        band["R"], centered @ centered.T / (band["epoch_samples"] - 1), rtol=1e-12
+    )
 
 
 def test_refit_can_be_requested_after_covariance_update(denoiser):
