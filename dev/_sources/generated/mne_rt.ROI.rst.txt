@@ -1,0 +1,33 @@
+﻿mne\_rt.ROI
+===========
+
+.. currentmodule:: mne_rt
+
+.. autoclass:: ROI
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~ROI.__init__
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~ROI.name
+      ~ROI.members
+      ~ROI.kind
+   
+   
+
+.. minigallery:: mne_rt.ROI
+   :add-heading: Examples using ``ROI``

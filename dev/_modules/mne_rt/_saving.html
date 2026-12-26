@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>mne_rt._saving &#8212; MNE-RT</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=b8ea96e0" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../../_static/documentation_options.js?v=7a9cdf0a"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/mne_rt/_saving';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://mne-rt-org.github.io/mne-rt/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../../_static/mne_rt_logo.png" class="logo__image only-light" alt="MNE-RT - Home"/>
+    <img src="../../_static/mne_rt_logo_dark.png" class="logo__image only-dark pst-js-only" alt="MNE-RT - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../get_started.html">
+    Get started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../auto_tutorials/index.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API Reference
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../visualization.html">
+    Visualisation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../cli.html">
+    CLI
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../denoising.html">
+    Artifact Correction
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../modalities.html">
+    Real-time Feature Modalities
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../decoding.html">
+    Real-time Decoding
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../protocols.html">
+    NF Protocols
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../latency.html">
+    Latency
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../whats_new.html">
+    What’s new
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../roadmap.html">
+    Roadmap
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../get_started.html">
+    Get started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../auto_tutorials/index.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API Reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../visualization.html">
+    Visualisation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../cli.html">
+    CLI
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../denoising.html">
+    Artifact Correction
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../modalities.html">
+    Real-time Feature Modalities
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../decoding.html">
+    Real-time Decoding
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../protocols.html">
+    NF Protocols
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../latency.html">
+    Latency
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../whats_new.html">
+    What’s new
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../roadmap.html">
+    Roadmap
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Module code</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">mne_rt._saving</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <h1>Source code for mne_rt._saving</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Saving a session: the JSON record, the BIDS files and the raw recording.</span>
+
+<span class="sd">:class:`_SaveMixin` holds :class:`~mne_rt.RTStream`'s saving and loading, kept</span>
+<span class="sd">apart from the connection and the real-time loop.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">warnings</span><span class="w"> </span><span class="kn">import</span> <span class="n">warn</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">mne</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne</span><span class="w"> </span><span class="kn">import</span> <span class="n">Report</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">RawArray</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt._logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">logger</span><span class="p">,</span> <span class="n">verbose</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt._naming</span><span class="w"> </span><span class="kn">import</span> <span class="n">split_modality</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt.tools.bids_io</span><span class="w"> </span><span class="kn">import</span> <span class="n">_build_bids_stem</span><span class="p">,</span> <span class="n">describe_nf_columns</span><span class="p">,</span> <span class="n">write_nf_beh_tsv</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt.viz._labels</span><span class="w"> </span><span class="kn">import</span> <span class="n">_label_for</span><span class="p">,</span> <span class="n">_unit_for</span>
+
+<span class="n">_BASELINE_ID</span> <span class="o">=</span> <span class="s2">"mne-rt baseline "</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_baseline_id</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The id record_baseline gave this baseline, ``None`` for one set by hand."""</span>
+    <span class="n">desc</span> <span class="o">=</span> <span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"description"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span> <span class="k">if</span> <span class="n">raw</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="n">desc</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">_BASELINE_ID</span><span class="p">)</span> <span class="p">:]</span> <span class="k">if</span> <span class="n">desc</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_BASELINE_ID</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_matching_verdicts</span><span class="p">(</span><span class="n">nf</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Each feature's rewarded flags, where they match its saved magnitudes.</span>
+
+<span class="sd">    ``reward_data`` set by hand after a session leaves the session's flags behind:</span>
+<span class="sd">    they then describe other windows, and are left out.</span>
+<span class="sd">    """</span>
+    <span class="n">reward</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">nf</span><span class="p">,</span> <span class="s2">"reward_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="n">m</span><span class="p">:</span> <span class="n">v</span>
+        <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">nf</span><span class="p">,</span> <span class="s2">"rewarded_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">reward</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">reward</span><span class="p">[</span><span class="n">m</span><span class="p">])</span>
+    <span class="p">}</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_SaveMixin</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":meth:`~mne_rt.RTStream.save`, :meth:`~mne_rt.RTStream.load_nf_data` and</span>
+<span class="sd">    the tables they write. Mixed into :class:`~mne_rt.RTStream`."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_session_windows</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">with_t0</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The per-window table: onsets, durations, and the marker columns.</span>
+
+<span class="sd">        The counterpart of :meth:`_session_meta`, and shared for the same</span>
+<span class="sd">        reason: :meth:`save` writes this into the JSON and the TSV, and</span>
+<span class="sd">        :meth:`create_report` renders the column dictionary from it.  Building</span>
+<span class="sd">        it twice is how the two come to describe different tables.</span>
+
+<span class="sd">        Kept out of ``data``: everything there is treated as a modality — by</span>
+<span class="sd">        ``meta["modalities"]``, ``meta["n_windows"]``, the TSV columns and</span>
+<span class="sd">        ``TransferProtocol`` alike.</span>
+<span class="sd">        """</span>
+        <span class="n">nf_data</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"nf_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="c1"># Only rows already in `data`: the daemon acquisition thread may still append.</span>
+        <span class="n">n_rows</span> <span class="o">=</span> <span class="nb">max</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">nf_data</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span> <span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">_take</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+            <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])[:</span><span class="n">n_rows</span><span class="p">]</span>
+
+        <span class="n">onsets</span> <span class="o">=</span> <span class="n">_take</span><span class="p">(</span><span class="s2">"window_onsets"</span><span class="p">)</span>
+        <span class="n">finite</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">onsets</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">t</span><span class="p">)]</span>
+        <span class="n">t0</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">finite</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">if</span> <span class="n">finite</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">windows</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">if</span> <span class="n">t0</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">windows</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="c1"># Session-relative, so the first window is exactly 0.0.</span>
+                <span class="c1"># `None` where the stream had not timestamped the window yet.</span>
+                <span class="s2">"onset"</span><span class="p">:</span> <span class="p">[</span><span class="kc">None</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">t</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">onsets</span><span class="p">],</span>
+                <span class="s2">"duration"</span><span class="p">:</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="p">)</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">_take</span><span class="p">(</span><span class="s2">"window_durations"</span><span class="p">)],</span>
+                <span class="c1"># Absolute, for alignment against a stimulus log without</span>
+                <span class="c1"># having to reapply the offset.</span>
+                <span class="s2">"onset_lsl"</span><span class="p">:</span> <span class="p">[</span><span class="kc">None</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">onsets</span><span class="p">],</span>
+            <span class="p">}</span>
+        <span class="c1"># Even with every onset unknown the gate ran: this says why the subject got</span>
+        <span class="c1"># nothing.</span>
+        <span class="n">conditions</span> <span class="o">=</span> <span class="n">_take</span><span class="p">(</span><span class="s2">"window_conditions"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">conditions</span><span class="p">:</span>
+            <span class="n">windows</span><span class="p">[</span><span class="s2">"condition"</span><span class="p">]</span> <span class="o">=</span> <span class="n">conditions</span>
+            <span class="n">windows</span><span class="p">[</span><span class="s2">"n_markers"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">_take</span><span class="p">(</span><span class="s2">"window_marker_counts"</span><span class="p">)]</span>
+            <span class="n">windows</span><span class="p">[</span><span class="s2">"gated"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">_take</span><span class="p">(</span><span class="s2">"window_gated"</span><span class="p">)]</span>
+        <span class="n">paused</span> <span class="o">=</span> <span class="n">_take</span><span class="p">(</span><span class="s2">"window_paused"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">paused</span><span class="p">:</span>
+            <span class="n">windows</span><span class="p">[</span><span class="s2">"paused"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">paused</span><span class="p">]</span>
+        <span class="n">rejected</span> <span class="o">=</span> <span class="n">_take</span><span class="p">(</span><span class="s2">"window_rejected"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">rejected</span><span class="p">:</span>
+            <span class="n">windows</span><span class="p">[</span><span class="s2">"rejected"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">rejected</span><span class="p">]</span>
+        <span class="n">artifact</span> <span class="o">=</span> <span class="n">_take</span><span class="p">(</span><span class="s2">"window_artifact"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">artifact</span><span class="p">:</span>
+            <span class="n">windows</span><span class="p">[</span><span class="s2">"artifact"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">artifact</span><span class="p">]</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">windows</span><span class="p">,</span> <span class="n">t0</span><span class="p">)</span> <span class="k">if</span> <span class="n">with_t0</span> <span class="k">else</span> <span class="n">windows</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_session_meta</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">start_iso</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Describe the session that just ran.</span>
+
+<span class="sd">        The single source of truth for the ``meta`` block: :meth:`save` writes it</span>
+<span class="sd">        into the JSON and :meth:`create_report` renders it into the HTML.  They</span>
+<span class="sd">        used to be written independently, which is how a report can end up</span>
+<span class="sd">        claiming something the saved record contradicts.</span>
+
+<span class="sd">        Every field is read defensively, so this is also callable after a</span>
+<span class="sd">        baseline-only session, where most of them do not exist yet.</span>
+<span class="sd">        """</span>
+        <span class="n">nf_data</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"nf_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="k">if</span> <span class="n">start_iso</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_session_start_time"</span><span class="p">):</span>
+            <span class="n">start_iso</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_start_time</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"subject_id"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject_id</span><span class="p">,</span>
+            <span class="s2">"session"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">session</span><span class="p">,</span>
+            <span class="s2">"data_type"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_type</span><span class="p">,</span>
+            <span class="s2">"modalities"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">nf_data</span><span class="o">.</span><span class="n">keys</span><span class="p">()),</span>
+            <span class="c1"># Instance name -&gt; base modality, so a reader can group the</span>
+            <span class="c1"># bands of one measure without knowing the separator.</span>
+            <span class="s2">"modality_bases"</span><span class="p">:</span> <span class="p">{</span><span class="n">s</span><span class="o">.</span><span class="n">name</span><span class="p">:</span> <span class="n">s</span><span class="o">.</span><span class="n">base</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_mod_specs"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[]},</span>
+            <span class="s2">"sfreq_hz"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_sfreq"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
+            <span class="s2">"winsize_s"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"winsize"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
+            <span class="s2">"duration_s"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"duration"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
+            <span class="s2">"n_windows"</span><span class="p">:</span> <span class="p">{</span><span class="n">m</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">nf_data</span><span class="o">.</span><span class="n">items</span><span class="p">()},</span>
+            <span class="s2">"artifact_correction"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">artifact_correction</span><span class="p">),</span>
+            <span class="s2">"artifact_rate"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"artifact_rate"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+            <span class="c1"># None when not tracked, so a reader can tell "none" from "not checked".</span>
+            <span class="s2">"bad_window_rate"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"bad_window_rate"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+            <span class="s2">"bad_channels_found"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"bad_channels_found"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+            <span class="s2">"hop_s"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"winsize"</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">,</span>
+            <span class="c1"># The stream's filters, and whether the baseline went through them, so</span>
+            <span class="c1"># a reader can compare the two (SessionReplay does).</span>
+            <span class="s2">"bandpass_hz"</span><span class="p">:</span> <span class="p">(</span>
+                <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="k">if</span> <span class="n">f</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">bandpass_freq</span><span class="p">]</span>
+                <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"bandpass_freq"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="k">else</span> <span class="kc">None</span>
+            <span class="p">),</span>
+            <span class="s2">"notch_hz"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_notch_freqs</span><span class="p">()</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"notch_freq"</span><span class="p">)</span> <span class="k">else</span> <span class="p">[],</span>
+            <span class="s2">"baseline_id"</span><span class="p">:</span> <span class="n">_baseline_id</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"raw_baseline"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)),</span>
+            <span class="c1"># Where the values went: none means no participant display got them.</span>
+            <span class="s2">"feedback_outputs"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"feedback_outputs"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+            <span class="s2">"baseline_filtered"</span><span class="p">:</span> <span class="p">(</span>
+                <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"raw_baseline"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_prefiltered_baseline"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="bp">self</span><span class="o">.</span><span class="n">raw_baseline</span>
+            <span class="p">),</span>
+            <span class="s2">"zscore_normalize"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_zscore_normalize"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span>
+            <span class="c1"># Each feature on the baseline, for RunComparison; or why there is none.</span>
+            <span class="s2">"baseline_reference"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_baseline_ref"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+            <span class="s2">"baseline_reference_note"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_baseline_ref_note"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+            <span class="c1"># Unconditional: when every window is dropped this is the</span>
+            <span class="c1"># only durable record of why the session came out empty.</span>
+            <span class="s2">"n_short_windows"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"n_short_windows"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
+            <span class="c1"># As for n_short_windows: when the gate never opened, the only record of why.</span>
+            <span class="s2">"gate_conditions"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"gate_conditions"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+            <span class="s2">"n_gated_windows"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"n_gated_windows"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
+            <span class="s2">"marker_id"</span><span class="p">:</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"marker_id"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}),</span>
+            <span class="s2">"start_time"</span><span class="p">:</span> <span class="n">start_iso</span><span class="p">,</span>
+            <span class="s2">"end_time"</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">datetime</span><span class="o">.</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span><span class="o">.</span><span class="n">isoformat</span><span class="p">(),</span>
+        <span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">nf_data</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">acq_delay</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">artifact_delay</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">method_delay</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">raw_data</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">bids_tsv</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="nb">format</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"json"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"json"</span><span class="p">,</span>
+        <span class="n">delay_include_trace</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">disconnect</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Save session outputs and, by default, disconnect the LSL stream.</span>
+
+<span class="sd">        All output files share the stem set at the start of</span>
+<span class="sd">        :meth:`record_main` — see Notes for its shape. Two sessions saved</span>
+<span class="sd">        without a ``run`` index **do** overwrite each other; pass ``run=`` to</span>
+<span class="sd">        :meth:`record_main`, as :meth:`run_blocks` does.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        nf_data : bool, default True</span>
+<span class="sd">            Save feature time-series as</span>
+<span class="sd">            ``beh/&lt;stem&gt;_beh.json``.  The JSON contains a</span>
+<span class="sd">            ``"meta"`` block (subject, modalities, sfreq, duration, artifact</span>
+<span class="sd">            correction, artifact rate, SNR, start/end timestamps) and a</span>
+<span class="sd">            ``"data"`` block with per-modality value lists.  When</span>
+<span class="sd">            ``track`` of :meth:`record_main` included ``"snr"``, the</span>
+<span class="sd">            per-window SNR series is included in ``"data"`` under the key</span>
+<span class="sd">            ``"snr_db"``.  For each modality with a protocol, ``"data"`` also</span>
+<span class="sd">            holds ``"reward_&lt;modality&gt;"`` (the reward magnitude per window),</span>
+<span class="sd">            ``"rewarded_&lt;modality&gt;"`` (1 when the window was rewarded) and</span>
+<span class="sd">            ``"threshold_&lt;modality&gt;"`` (the threshold it was judged against).</span>
+<span class="sd">        acq_delay : bool, default True</span>
+<span class="sd">            Include acquisition-loop timing in the delays file (only</span>
+<span class="sd">            written when ``estimate_delays=True`` was set in</span>
+<span class="sd">            :meth:`record_main`).</span>
+<span class="sd">        artifact_delay : bool, default True</span>
+<span class="sd">            Include artifact-correction timing in the delays file.</span>
+<span class="sd">        method_delay : bool, default True</span>
+<span class="sd">            Include per-modality feature-extraction timing in the delays</span>
+<span class="sd">            file.</span>
+<span class="sd">        raw_data : bool, default False</span>
+<span class="sd">            Save the pre-correction M/EEG acquired during the main</span>
+<span class="sd">            session as ``eeg/&lt;stem&gt;_eeg.fif``.</span>
+<span class="sd">        bids_tsv : bool, default False</span>
+<span class="sd">            Additionally write a BIDS-compliant tab-separated values file</span>
+<span class="sd">            ``beh/&lt;stem&gt;_beh.tsv`` alongside the JSON.</span>
+<span class="sd">            Columns are: one per modality, the ``reward_``, ``rewarded_`` and</span>
+<span class="sd">            ``threshold_`` columns of each modality with a protocol, and</span>
+<span class="sd">            ``snr_db`` when available.  Each row is one</span>
+<span class="sd">            analysis window.  This file passes a BIDS validator and can be</span>
+<span class="sd">            loaded directly by EEGLAB, Fieldtrip, or any TSV reader.</span>
+<span class="sd">        format : str, default "json"</span>
+<span class="sd">            Serialisation format for NF data and delays.  Currently only</span>
+<span class="sd">            ``"json"`` is supported.</span>
+<span class="sd">        delay_include_trace : bool, default False</span>
+<span class="sd">            Embed the full per-window delay trace (ms) in the delays JSON</span>
+<span class="sd">            alongside the summary statistics.  Can be large for long sessions.</span>
+<span class="sd">        disconnect : bool, default True</span>
+<span class="sd">            Disconnect the stream once saved. ``False`` keeps it open for</span>
+<span class="sd">            another :meth:`record_main` call; see Notes.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        saved : dict[str, Path]</span>
+<span class="sd">            Maps output type (``"nf_data"``, ``"nf_tsv"``, ``"delays"``,</span>
+<span class="sd">            ``"raw"``) to the saved file path.  Only keys for files actually</span>
+<span class="sd">            written are included.</span>
+
+<span class="sd">        Raises</span>
+<span class="sd">        ------</span>
+<span class="sd">        ValueError</span>
+<span class="sd">            If ``format`` is not ``"json"``. Nothing is written and the stream</span>
+<span class="sd">            stays connected.</span>
+
+<span class="sd">        Notes</span>
+<span class="sd">        -----</span>
+<span class="sd">        Output filenames are built from the BIDS stem</span>
+<span class="sd">        ``sub-&lt;ID&gt;_ses-&lt;session&gt;_task-neurofeedback``, plus a ``_run-&lt;NN&gt;``</span>
+<span class="sd">        entity when :meth:`record_main` was given one.</span>
+
+<span class="sd">        Disconnects the LSL stream as a side effect, because the stream is not</span>
+<span class="sd">        normally needed once the session ends.  Pass ``disconnect=False`` to</span>
+<span class="sd">        keep it — :meth:`run_blocks` does, since a block is not the end of the</span>
+<span class="sd">        session.  Note the mock player is *stopped* rather than paused, and</span>
+<span class="sd">        :meth:`connect_to_lsl` builds a new one, so a disconnected mock session</span>
+<span class="sd">        cannot be resumed by reconnecting the stream alone.</span>
+
+<span class="sd">        Examples</span>
+<span class="sd">        --------</span>
+<span class="sd">        :meth:`record_main` saves on its own; call this to save again, with</span>
+<span class="sd">        other outputs::</span>
+
+<span class="sd">            paths = nf.save(raw_data=True, bids_tsv=True, disconnect=False)</span>
+<span class="sd">            paths["nf_data"]  # the session JSON</span>
+<span class="sd">        """</span>
+        <span class="c1"># Before anything else, so a bad value neither disconnects the stream</span>
+        <span class="c1"># nor writes a JSON file the caller did not ask for.</span>
+        <span class="k">if</span> <span class="nb">format</span> <span class="o">!=</span> <span class="s2">"json"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'`format` must be "json", the only one supported; got </span><span class="si">{</span><span class="nb">format</span><span class="si">!r}</span><span class="s1">.'</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">disconnect</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_disconnect</span><span class="p">()</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_dirs</span><span class="p">()</span>
+
+        <span class="c1"># With the `task-` and any `run-` entity; the fallback, for save() without</span>
+        <span class="c1"># record_main(), builds the same.</span>
+        <span class="n">stem</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span>
+            <span class="bp">self</span><span class="p">,</span>
+            <span class="s2">"_session_stem"</span><span class="p">,</span>
+            <span class="n">_build_bids_stem</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">subject_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">session</span><span class="p">,</span> <span class="s2">"neurofeedback"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+        <span class="p">)</span>
+        <span class="n">saved</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="c1"># helpers</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">_summarize</span><span class="p">(</span><span class="n">vals</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">include_trace</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">            </span><span class="sd">"""Convert a list of wall-clock seconds to a ms summary dict."""</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">vals</span><span class="p">:</span>
+                <span class="k">return</span> <span class="p">{</span><span class="s2">"n"</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
+            <span class="n">arr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">vals</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span> <span class="o">*</span> <span class="mf">1000.0</span>
+            <span class="n">out</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="s2">"mean_ms"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">arr</span><span class="o">.</span><span class="n">mean</span><span class="p">()),</span> <span class="mi">4</span><span class="p">),</span>
+                <span class="s2">"std_ms"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">arr</span><span class="o">.</span><span class="n">std</span><span class="p">()),</span> <span class="mi">4</span><span class="p">),</span>
+                <span class="s2">"min_ms"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">arr</span><span class="o">.</span><span class="n">min</span><span class="p">()),</span> <span class="mi">4</span><span class="p">),</span>
+                <span class="s2">"max_ms"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">arr</span><span class="o">.</span><span class="n">max</span><span class="p">()),</span> <span class="mi">4</span><span class="p">),</span>
+                <span class="s2">"p95_ms"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">percentile</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="mi">95</span><span class="p">)),</span> <span class="mi">4</span><span class="p">),</span>
+                <span class="s2">"n"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">arr</span><span class="p">)),</span>
+            <span class="p">}</span>
+            <span class="k">if</span> <span class="n">include_trace</span><span class="p">:</span>
+                <span class="n">out</span><span class="p">[</span><span class="s2">"trace_ms"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">arr</span><span class="o">.</span><span class="n">tolist</span><span class="p">()]</span>
+            <span class="k">return</span> <span class="n">out</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">_ser</span><span class="p">(</span><span class="n">v</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">):</span>
+                <span class="k">return</span> <span class="n">v</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">floating</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">integer</span><span class="p">)):</span>
+                <span class="n">v</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">v</span><span class="p">):</span>
+                <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># JSON has no NaN: a rejected window's value is missing</span>
+            <span class="k">return</span> <span class="n">v</span>
+
+        <span class="c1"># feature time-series</span>
+
+        <span class="k">if</span> <span class="n">nf_data</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"nf_data"</span><span class="p">):</span>
+            <span class="n">start_iso</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_session_start_time</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span>
+                <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_session_start_time"</span><span class="p">)</span>
+                <span class="k">else</span> <span class="kc">None</span>
+            <span class="p">)</span>
+            <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="s2">"meta"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_meta</span><span class="p">(</span><span class="n">start_iso</span><span class="o">=</span><span class="n">start_iso</span><span class="p">),</span>
+                <span class="s2">"data"</span><span class="p">:</span> <span class="p">{</span><span class="n">m</span><span class="p">:</span> <span class="p">[</span><span class="n">_ser</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">vals</span><span class="p">]</span> <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">vals</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">nf_data</span><span class="o">.</span><span class="n">items</span><span class="p">()},</span>
+            <span class="p">}</span>
+            <span class="c1"># Per-window timing, kept out of `data`, where everything is a modality.</span>
+            <span class="c1"># Truncated to the rows in `data`: the acquisition thread may still append.</span>
+            <span class="n">_windows</span><span class="p">,</span> <span class="n">_t0</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_windows</span><span class="p">(</span><span class="n">with_t0</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">_t0</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">payload</span><span class="p">[</span><span class="s2">"meta"</span><span class="p">][</span><span class="s2">"t0_lsl"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_t0</span>
+                <span class="c1"># The acquisition stream's own LSL clock. With a remote sender and</span>
+                <span class="c1"># no clocksync this is the sender's, not this host's.</span>
+                <span class="n">payload</span><span class="p">[</span><span class="s2">"meta"</span><span class="p">][</span><span class="s2">"clock"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"lsl_stream_clock"</span>
+            <span class="k">if</span> <span class="n">_windows</span><span class="p">:</span>
+                <span class="n">payload</span><span class="p">[</span><span class="s2">"windows"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_windows</span>
+            <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_raw_chunks"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+                <span class="c1"># Where the saved raw file starts on the stream's clock, to place it</span>
+                <span class="c1"># against the windows' onset_lsl.</span>
+                <span class="n">_</span><span class="p">,</span> <span class="n">payload</span><span class="p">[</span><span class="s2">"meta"</span><span class="p">][</span><span class="s2">"raw_t0_lsl"</span><span class="p">],</span> <span class="n">payload</span><span class="p">[</span><span class="s2">"meta"</span><span class="p">][</span><span class="s2">"raw_t1_lsl"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_raw_layout</span><span class="p">()</span>
+            <span class="c1"># The markers as received: one in a dropped short window is in no column</span>
+            <span class="c1"># above.</span>
+            <span class="n">_markers</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"markers"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])</span>
+            <span class="k">if</span> <span class="n">_markers</span><span class="p">:</span>
+                <span class="n">payload</span><span class="p">[</span><span class="s2">"markers"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+                    <span class="s2">"onset_lsl"</span><span class="p">:</span> <span class="p">[</span><span class="n">_ser</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">_markers</span><span class="p">],</span>
+                    <span class="s2">"code"</span><span class="p">:</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">_markers</span><span class="p">],</span>
+                <span class="p">}</span>
+            <span class="c1"># The operator panel's pauses, marks, notes and end, on the same clock.</span>
+            <span class="n">_op</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"operator_events"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])</span>
+            <span class="k">if</span> <span class="n">_op</span><span class="p">:</span>
+                <span class="n">payload</span><span class="p">[</span><span class="s2">"operator"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+                    <span class="s2">"onset_lsl"</span><span class="p">:</span> <span class="p">[</span><span class="n">_ser</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">_op</span><span class="p">],</span>
+                    <span class="s2">"kind"</span><span class="p">:</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">_op</span><span class="p">],</span>
+                    <span class="s2">"text"</span><span class="p">:</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">_op</span><span class="p">],</span>
+                <span class="p">}</span>
+
+            <span class="n">snr</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"snr_data"</span><span class="p">,</span> <span class="p">[])</span>
+            <span class="k">if</span> <span class="n">snr</span><span class="p">:</span>
+                <span class="n">payload</span><span class="p">[</span><span class="s2">"data"</span><span class="p">][</span><span class="s2">"snr_db"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">_ser</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">snr</span><span class="p">]</span>
+            <span class="n">reward</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"reward_data"</span><span class="p">,</span> <span class="p">{})</span>
+            <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">vals</span> <span class="ow">in</span> <span class="n">reward</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">if</span> <span class="n">vals</span><span class="p">:</span>
+                    <span class="n">payload</span><span class="p">[</span><span class="s2">"data"</span><span class="p">][</span><span class="sa">f</span><span class="s2">"reward_</span><span class="si">{</span><span class="n">m</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">_ser</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">vals</span><span class="p">]</span>
+            <span class="n">rewarded</span> <span class="o">=</span> <span class="n">_matching_verdicts</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">vals</span> <span class="ow">in</span> <span class="n">rewarded</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">if</span> <span class="n">vals</span><span class="p">:</span>
+                    <span class="n">payload</span><span class="p">[</span><span class="s2">"data"</span><span class="p">][</span><span class="sa">f</span><span class="s2">"rewarded_</span><span class="si">{</span><span class="n">m</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">vals</span><span class="p">]</span>
+            <span class="n">threshold</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"threshold_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+            <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">vals</span> <span class="ow">in</span> <span class="n">threshold</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">if</span> <span class="n">vals</span><span class="p">:</span>
+                    <span class="n">payload</span><span class="p">[</span><span class="s2">"data"</span><span class="p">][</span><span class="sa">f</span><span class="s2">"threshold_</span><span class="si">{</span><span class="n">m</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">_ser</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">vals</span><span class="p">]</span>
+            <span class="n">payload</span><span class="p">[</span><span class="s2">"columns"</span><span class="p">]</span> <span class="o">=</span> <span class="n">describe_nf_columns</span><span class="p">(</span>
+                <span class="n">nf_data</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nf_data</span><span class="p">,</span>
+                <span class="n">windows</span><span class="o">=</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"windows"</span><span class="p">),</span>
+                <span class="n">reward</span><span class="o">=</span><span class="n">reward</span><span class="p">,</span>
+                <span class="n">snr</span><span class="o">=</span><span class="n">snr</span><span class="p">,</span>
+                <span class="n">meta</span><span class="o">=</span><span class="n">payload</span><span class="p">[</span><span class="s2">"meta"</span><span class="p">],</span>
+                <span class="n">threshold</span><span class="o">=</span><span class="n">threshold</span><span class="p">,</span>
+                <span class="n">rewarded</span><span class="o">=</span><span class="n">rewarded</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="n">p</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject_dir</span> <span class="o">/</span> <span class="s2">"beh"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stem</span><span class="si">}</span><span class="s2">_beh.json"</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
+                <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">payload</span><span class="p">,</span> <span class="n">fh</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+            <span class="n">saved</span><span class="p">[</span><span class="s2">"nf_data"</span><span class="p">]</span> <span class="o">=</span> <span class="n">p</span>
+
+            <span class="k">if</span> <span class="n">bids_tsv</span><span class="p">:</span>
+                <span class="n">tsv_p</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject_dir</span> <span class="o">/</span> <span class="s2">"beh"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stem</span><span class="si">}</span><span class="s2">_beh.tsv"</span>
+                <span class="c1"># sidecar=False: BIDS would name it `&lt;stem&gt;_beh.json`, the payload's own</span>
+                <span class="c1"># filename, so the descriptions go into the payload, under "columns".</span>
+                <span class="n">write_nf_beh_tsv</span><span class="p">(</span>
+                    <span class="n">tsv_p</span><span class="p">,</span>
+                    <span class="n">nf_data</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nf_data</span><span class="p">,</span>
+                    <span class="n">windows</span><span class="o">=</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"windows"</span><span class="p">),</span>
+                    <span class="n">reward</span><span class="o">=</span><span class="n">reward</span><span class="p">,</span>
+                    <span class="n">snr</span><span class="o">=</span><span class="n">snr</span><span class="p">,</span>
+                    <span class="n">threshold</span><span class="o">=</span><span class="n">threshold</span><span class="p">,</span>
+                    <span class="n">rewarded</span><span class="o">=</span><span class="n">rewarded</span><span class="p">,</span>
+                    <span class="n">sidecar</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+                    <span class="n">meta</span><span class="o">=</span><span class="n">payload</span><span class="p">[</span><span class="s2">"meta"</span><span class="p">],</span>
+                <span class="p">)</span>
+                <span class="n">saved</span><span class="p">[</span><span class="s2">"nf_tsv"</span><span class="p">]</span> <span class="o">=</span> <span class="n">tsv_p</span>
+
+        <span class="c1"># Timing / delay statistics</span>
+
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"estimate_delays"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span>
+            <span class="n">acq_delay</span> <span class="ow">or</span> <span class="n">artifact_delay</span> <span class="ow">or</span> <span class="n">method_delay</span>
+        <span class="p">):</span>
+            <span class="n">delays_payload</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="k">if</span> <span class="n">acq_delay</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"acq_delays"</span><span class="p">):</span>
+                <span class="n">delays_payload</span><span class="p">[</span><span class="s2">"acquisition"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_summarize</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">acq_delays</span><span class="p">,</span> <span class="n">delay_include_trace</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">artifact_delay</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"artifact_delays"</span><span class="p">):</span>
+                <span class="n">delays_payload</span><span class="p">[</span><span class="s2">"artifact_correction"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_summarize</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">artifact_delays</span><span class="p">,</span> <span class="n">delay_include_trace</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">acq_delay</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"latencies"</span><span class="p">):</span>
+                <span class="n">delays_payload</span><span class="p">[</span><span class="s2">"latency"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+                    <span class="n">k</span><span class="p">:</span> <span class="n">_summarize</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">delay_include_trace</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">latencies</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+                <span class="p">}</span>
+            <span class="k">if</span> <span class="n">method_delay</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"method_delays"</span><span class="p">):</span>
+                <span class="n">delays_payload</span><span class="p">[</span><span class="s2">"methods"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+                    <span class="n">m</span><span class="p">:</span> <span class="n">_summarize</span><span class="p">([</span><span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">vals</span><span class="p">],</span> <span class="n">delay_include_trace</span><span class="p">)</span>
+                    <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">vals</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">method_delays</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+                <span class="p">}</span>
+            <span class="n">p</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject_dir</span> <span class="o">/</span> <span class="s2">"delays"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stem</span><span class="si">}</span><span class="s2">_delays.json"</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
+                <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">delays_payload</span><span class="p">,</span> <span class="n">fh</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+            <span class="n">saved</span><span class="p">[</span><span class="s2">"delays"</span><span class="p">]</span> <span class="o">=</span> <span class="n">p</span>
+
+        <span class="c1"># Raw M/EEG (pre-correction)</span>
+
+        <span class="k">if</span> <span class="n">raw_data</span><span class="p">:</span>
+            <span class="n">chunks</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_raw_chunks"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">chunks</span><span class="p">:</span>
+                <span class="n">raw_all</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">skips</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_continuous_raw</span><span class="p">()</span>
+                <span class="c1"># The analysed channels: `picks`, bads left out.</span>
+                <span class="n">raw_nf</span> <span class="o">=</span> <span class="n">RawArray</span><span class="p">(</span><span class="n">raw_all</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_acquired_info</span><span class="p">(),</span> <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">skips</span><span class="p">:</span>
+                    <span class="n">raw_nf</span><span class="o">.</span><span class="n">set_annotations</span><span class="p">(</span>
+                        <span class="n">mne</span><span class="o">.</span><span class="n">Annotations</span><span class="p">(</span>
+                            <span class="p">[</span><span class="n">a</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">skips</span><span class="p">],</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">skips</span><span class="p">],</span> <span class="s2">"BAD_ACQ_SKIP"</span>
+                        <span class="p">)</span>
+                    <span class="p">)</span>
+                <span class="n">p</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject_dir</span> <span class="o">/</span> <span class="s2">"eeg"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stem</span><span class="si">}</span><span class="s2">_eeg.fif"</span>
+                <span class="n">raw_nf</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">overwrite</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+                <span class="n">saved</span><span class="p">[</span><span class="s2">"raw"</span><span class="p">]</span> <span class="o">=</span> <span class="n">p</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">warn</span><span class="p">(</span>
+                    <span class="s2">"save(raw_data=True) but no raw chunks were accumulated. "</span>
+                    <span class="s2">"Did record_main() complete successfully?"</span><span class="p">,</span>
+                    <span class="ne">RuntimeWarning</span><span class="p">,</span>
+                    <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+                <span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">saved</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_raw_layout</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""The kept pieces in order, each with the zeros to put before it.</span>
+
+<span class="sd">        Returns ``([(piece, n_zeros), ...], t0, t1)``: the stream times of the</span>
+<span class="sd">        recording's first and last samples, ``None`` if no piece was timed. A</span>
+<span class="sd">        gap is measured from the previous timed piece's last sample, so clock</span>
+<span class="sd">        drift and jitter do not open one; a clock that goes back opens none, and</span>
+<span class="sd">        a jump longer than the session is the clock's, not a stall, so it is not</span>
+<span class="sd">        filled either.</span>
+<span class="sd">        """</span>
+        <span class="n">chunks</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_raw_chunks"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])</span>
+        <span class="n">n_pieces</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">)</span>
+        <span class="n">starts</span> <span class="o">=</span> <span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_raw_starts"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])</span> <span class="o">+</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">]</span> <span class="o">*</span> <span class="n">n_pieces</span><span class="p">)[:</span><span class="n">n_pieces</span><span class="p">]</span>
+        <span class="n">ends</span> <span class="o">=</span> <span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_raw_ends"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])</span> <span class="o">+</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">]</span> <span class="o">*</span> <span class="n">n_pieces</span><span class="p">)[:</span><span class="n">n_pieces</span><span class="p">]</span>
+        <span class="n">sfreq</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_sfreq</span><span class="p">)</span>
+        <span class="n">longest</span> <span class="o">=</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"duration"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mf">60.0</span><span class="p">)</span> <span class="o">*</span> <span class="n">sfreq</span>
+        <span class="n">layout</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">last_end</span> <span class="o">=</span> <span class="p">[],</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">None</span>
+        <span class="k">for</span> <span class="n">chunk</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">end</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">chunks</span><span class="p">,</span> <span class="n">starts</span><span class="p">,</span> <span class="n">ends</span><span class="p">):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">chunk</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
+                <span class="k">continue</span>
+            <span class="n">zeros</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">start</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">t0</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">t0</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">start</span><span class="p">)</span> <span class="o">-</span> <span class="n">n</span> <span class="o">/</span> <span class="n">sfreq</span>  <span class="c1"># untimed pieces before it come first</span>
+                <span class="k">if</span> <span class="n">last_end</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">zeros</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">((</span><span class="n">start</span> <span class="o">-</span> <span class="n">last_end</span><span class="p">)</span> <span class="o">*</span> <span class="n">sfreq</span><span class="p">))</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">zeros</span> <span class="o">&gt;</span> <span class="n">longest</span><span class="p">:</span>
+                    <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                        <span class="s2">"The stream's clock jumped </span><span class="si">%.0f</span><span class="s2"> s, longer than the session; the "</span>
+                        <span class="s2">"saved raw file joins the samples on either side."</span><span class="p">,</span>
+                        <span class="n">zeros</span> <span class="o">/</span> <span class="n">sfreq</span><span class="p">,</span>
+                    <span class="p">)</span>
+                    <span class="n">zeros</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="n">layout</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">chunk</span><span class="p">,</span> <span class="n">zeros</span><span class="p">))</span>
+            <span class="n">n</span> <span class="o">+=</span> <span class="n">zeros</span> <span class="o">+</span> <span class="n">chunk</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">end</span><span class="p">):</span>
+                <span class="n">last_end</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">end</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">layout</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">last_end</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_continuous_raw</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span> <span class="nb">list</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The session's recording from the kept pieces, each at its time.</span>
+
+<span class="sd">        Returns ``(data, t0, skips)``: the samples, the stream time of the first</span>
+<span class="sd">        (``None`` if no piece was timed), and ``(onset, duration)`` in seconds</span>
+<span class="sd">        of each gap the session did not read, filled with zeros.</span>
+<span class="sd">        """</span>
+        <span class="n">layout</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_raw_layout</span><span class="p">()</span>
+        <span class="n">sfreq</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_sfreq</span><span class="p">)</span>
+        <span class="n">n_ch</span> <span class="o">=</span> <span class="n">layout</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">layout</span> <span class="k">else</span> <span class="mi">0</span>
+        <span class="c1"># One allocation: a long session's recording is the largest thing saved.</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_ch</span><span class="p">,</span> <span class="nb">sum</span><span class="p">(</span><span class="n">z</span> <span class="o">+</span> <span class="n">c</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">z</span> <span class="ow">in</span> <span class="n">layout</span><span class="p">)))</span>
+        <span class="n">skips</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="p">[],</span> <span class="mi">0</span>
+        <span class="k">for</span> <span class="n">chunk</span><span class="p">,</span> <span class="n">zeros</span> <span class="ow">in</span> <span class="n">layout</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">zeros</span><span class="p">:</span>
+                <span class="n">skips</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">n</span> <span class="o">/</span> <span class="n">sfreq</span><span class="p">,</span> <span class="n">zeros</span> <span class="o">/</span> <span class="n">sfreq</span><span class="p">))</span>
+                <span class="n">n</span> <span class="o">+=</span> <span class="n">zeros</span>
+            <span class="n">data</span><span class="p">[:,</span> <span class="n">n</span> <span class="p">:</span> <span class="n">n</span> <span class="o">+</span> <span class="n">chunk</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span> <span class="o">=</span> <span class="n">chunk</span>
+            <span class="n">n</span> <span class="o">+=</span> <span class="n">chunk</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">data</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">skips</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">load_nf_data</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Load a saved NF data file produced by :meth:`save`.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        path : str | Path</span>
+<span class="sd">            Path to a ``*_nf.json`` file.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        payload : dict</span>
+<span class="sd">            Dict with two keys:</span>
+
+<span class="sd">            * ``"meta"`` — session metadata: subject ID, session</span>
+<span class="sd">              type, modalities, sfreq, winsize, duration, n_windows,</span>
+<span class="sd">              artifact correction, start/end timestamps.</span>
+<span class="sd">            * ``"data"`` — ``{modality: [values, …]}`` per-modality lists.</span>
+
+<span class="sd">        Examples</span>
+<span class="sd">        --------</span>
+<span class="sd">        &gt;&gt;&gt; d = RTStream.load_nf_data("subjects/sub-sub01/ses-01/beh/sub-sub01_ses-01_task-neurofeedback_beh.json")</span>
+<span class="sd">        &gt;&gt;&gt; import numpy as np</span>
+<span class="sd">        &gt;&gt;&gt; alpha = np.array(d["data"]["sensor_power"])</span>
+<span class="sd">        &gt;&gt;&gt; print(f"Mean alpha power: {alpha.mean():.3e}")</span>
+<span class="sd">        &gt;&gt;&gt; print(f"Session sfreq: {d['meta']['sfreq_hz']} Hz")</span>
+<span class="sd">        """</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">))</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">fh</span><span class="p">)</span>
+</pre></div>
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2024-2026, Payam S. Shabestari.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

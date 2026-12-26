@@ -1,0 +1,87 @@
+
+
+.. _sphx_glr_auto_tutorials_artifacts:
+
+Artifact correction
+-------------------
+
+Finding bad channels and windows, and removing blinks and bursts as the data
+arrive, each shown on simulated artifacts against the clean signal.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Before correcting artifacts, find what cannot be corrected: channels that record nothing useful, and windows too disturbed to trust. Both detectors here work window by window, as the data arrive.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/artifacts/images/thumb/sphx_glr_10_bad_channels_and_windows_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/artifacts/10_bad_channels_and_windows`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Bad channels and bad windows</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Blinks are the largest artifact over the front of the head, and they fall in the low frequencies that much feedback is about. Two methods remove them as the data arrive: LMS subtracts what an EOG reference predicts, and ORICA removes the independent component that has a blink&#x27;s map.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/artifacts/images/thumb/sphx_glr_20_eye_blinks_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/artifacts/20_eye_blinks`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Eye blinks: LMS and ORICA</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Movement, electrode pops and muscle bursts are short and large, and each has a map of its own. Artifact Subspace Reconstruction (ASR) learns from a clean calibration how strong the data are allowed to be in every direction, and in each window replaces what is far stronger by what the clean directions predict.">
+
+.. only:: html
+
+  .. image:: /auto_tutorials/artifacts/images/thumb/sphx_glr_30_bursts_asr_thumb.png
+    :alt:
+
+  :doc:`/auto_tutorials/artifacts/30_bursts_asr`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Bursts: Artifact Subspace Reconstruction</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_tutorials/artifacts/10_bad_channels_and_windows
+   /auto_tutorials/artifacts/20_eye_blinks
+   /auto_tutorials/artifacts/30_bursts_asr
+

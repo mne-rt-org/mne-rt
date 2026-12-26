@@ -1,0 +1,69 @@
+
+
+.. _sphx_glr_auto_examples_studies:
+
+Study design
+------------
+
+Whole studies: control conditions, transfer runs, several sessions saved as
+BIDS, and the analysis afterwards.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A fixed against an adaptive threshold, the order counterbalanced across sessions.">
+
+.. only:: html
+
+  .. image:: /auto_examples/studies/images/thumb/sphx_glr_ex_comparing_protocols_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/studies/ex_comparing_protocols`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Comparing two protocols in a crossover design</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Real against sham feedback, with transfer runs, saved in BIDS and analysed offline.">
+
+.. only:: html
+
+  .. image:: /auto_examples/studies/images/thumb/sphx_glr_ex_sham_controlled_study_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/studies/ex_sham_controlled_study`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">A sham-controlled study over two sessions</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_examples/studies/ex_comparing_protocols
+   /auto_examples/studies/ex_sham_controlled_study
+

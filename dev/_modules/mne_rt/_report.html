@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>mne_rt._report &#8212; MNE-RT</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=b8ea96e0" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../../_static/documentation_options.js?v=7a9cdf0a"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/mne_rt/_report';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://mne-rt-org.github.io/mne-rt/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../../_static/mne_rt_logo.png" class="logo__image only-light" alt="MNE-RT - Home"/>
+    <img src="../../_static/mne_rt_logo_dark.png" class="logo__image only-dark pst-js-only" alt="MNE-RT - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../get_started.html">
+    Get started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../auto_tutorials/index.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API Reference
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../visualization.html">
+    Visualisation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../cli.html">
+    CLI
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../denoising.html">
+    Artifact Correction
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../modalities.html">
+    Real-time Feature Modalities
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../decoding.html">
+    Real-time Decoding
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../protocols.html">
+    NF Protocols
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../latency.html">
+    Latency
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../whats_new.html">
+    What’s new
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../../roadmap.html">
+    Roadmap
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../get_started.html">
+    Get started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../auto_tutorials/index.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API Reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../visualization.html">
+    Visualisation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../cli.html">
+    CLI
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../denoising.html">
+    Artifact Correction
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../modalities.html">
+    Real-time Feature Modalities
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../decoding.html">
+    Real-time Decoding
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../protocols.html">
+    NF Protocols
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../latency.html">
+    Latency
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../whats_new.html">
+    What’s new
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../roadmap.html">
+    Roadmap
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Module code</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">mne_rt._report</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <h1>Source code for mne_rt._report</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""A session's HTML report.</span>
+
+<span class="sd">:class:`_ReportMixin` holds :meth:`~mne_rt.RTStream.create_report` and the</span>
+<span class="sd">sections and figures it is built from.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">warnings</span><span class="w"> </span><span class="kn">import</span> <span class="n">warn</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">mne</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne</span><span class="w"> </span><span class="kn">import</span> <span class="n">Report</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">RawArray</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt._logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">logger</span><span class="p">,</span> <span class="n">verbose</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt._naming</span><span class="w"> </span><span class="kn">import</span> <span class="n">split_modality</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt._saving</span><span class="w"> </span><span class="kn">import</span> <span class="n">_matching_verdicts</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt.tools.bids_io</span><span class="w"> </span><span class="kn">import</span> <span class="n">_build_bids_stem</span><span class="p">,</span> <span class="n">describe_nf_columns</span><span class="p">,</span> <span class="n">write_nf_beh_tsv</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt.viz._labels</span><span class="w"> </span><span class="kn">import</span> <span class="n">_label_for</span><span class="p">,</span> <span class="n">_unit_for</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_ReportMixin</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":meth:`~mne_rt.RTStream.create_report`. Mixed into :class:`~mne_rt.RTStream`."""</span>
+
+    <span class="c1"># report helpers</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_report_runs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">report</span><span class="p">,</span> <span class="n">modalities</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The subject's neurofeedback runs up to this one, compared, if there</span>
+<span class="sd">        are at least two."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt</span><span class="w"> </span><span class="kn">import</span> <span class="n">_runs</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">files</span><span class="p">,</span> <span class="n">labels</span><span class="p">,</span> <span class="n">starts</span> <span class="o">=</span> <span class="n">_runs</span><span class="o">.</span><span class="n">subject_runs</span><span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">subject_dir</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">bids_task</span><span class="o">=</span><span class="s2">"neurofeedback"</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>  <span class="c1"># several subjects in one folder, say</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"The report has no run comparison: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">err</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="n">stem</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_session_stem"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">this</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject_dir</span> <span class="o">/</span> <span class="s2">"beh"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stem</span><span class="si">}</span><span class="s2">_beh.json"</span> <span class="k">if</span> <span class="n">stem</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">started</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_meta</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"start_time"</span><span class="p">)</span>
+        <span class="c1"># Its file, unless an earlier recording under the same name (no run=)</span>
+        <span class="c1"># is still there: then this one is not saved yet.</span>
+        <span class="n">k</span> <span class="o">=</span> <span class="n">files</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">this</span><span class="p">)</span> <span class="k">if</span> <span class="n">this</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">this</span> <span class="ow">in</span> <span class="n">files</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">started</span> <span class="ow">and</span> <span class="n">starts</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="ow">and</span> <span class="n">starts</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">!=</span> <span class="n">started</span><span class="p">:</span>
+            <span class="n">k</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">keep</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>  <span class="c1"># not saved yet: the runs recorded before it (a file with no time, before 1.4)</span>
+            <span class="n">this</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="n">keep</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">starts</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">started</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">t</span> <span class="ow">or</span> <span class="n">t</span> <span class="o">&lt;</span> <span class="n">started</span><span class="p">]</span>
+        <span class="n">files</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="p">[</span><span class="n">files</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">keep</span><span class="p">],</span> <span class="p">[</span><span class="n">labels</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">keep</span><span class="p">]</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">files</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">runs</span> <span class="o">=</span> <span class="n">_runs</span><span class="o">.</span><span class="n">load_runs</span><span class="p">(</span><span class="n">files</span><span class="p">,</span> <span class="n">labels</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"The report has no run comparison: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">err</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="n">shared</span> <span class="o">=</span> <span class="p">[</span><span class="n">m</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">modalities</span> <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">m</span> <span class="ow">in</span> <span class="n">r</span><span class="o">.</span><span class="n">_mods</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">shared</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">m</span> <span class="o">=</span> <span class="n">shared</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_combined_name"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">in</span> <span class="n">shared</span> <span class="k">else</span> <span class="n">shared</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">conds</span> <span class="o">=</span> <span class="n">_runs</span><span class="o">.</span><span class="n">conditions</span><span class="p">(</span><span class="n">runs</span><span class="p">)</span>
+        <span class="n">task</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="n">_runs</span><span class="o">.</span><span class="n">task_and_rest</span><span class="p">(</span><span class="n">conds</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="c1"># A run with no rewards for the feature had no feedback: a transfer run.</span>
+        <span class="n">transfer</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">m</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">r</span><span class="o">.</span><span class="n">_rewarded</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">])</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">runs</span><span class="p">)</span>
+        <span class="n">rows</span> <span class="o">=</span> <span class="n">_runs</span><span class="o">.</span><span class="n">table_rows</span><span class="p">(</span>
+            <span class="n">runs</span><span class="p">,</span>
+            <span class="n">runs</span><span class="p">,</span>
+            <span class="n">m</span><span class="p">,</span>
+            <span class="n">conds</span><span class="o">=</span><span class="n">conds</span><span class="p">,</span>
+            <span class="n">task</span><span class="o">=</span><span class="n">task</span><span class="p">,</span>
+            <span class="n">rest</span><span class="o">=</span><span class="n">rest</span><span class="p">,</span>
+            <span class="n">transfer</span><span class="o">=</span><span class="n">transfer</span><span class="p">,</span>
+            <span class="n">offsets</span><span class="o">=</span><span class="p">[</span><span class="mf">0.0</span><span class="p">]</span> <span class="o">*</span> <span class="n">n</span><span class="p">,</span>
+            <span class="n">align</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+            <span class="n">values</span><span class="o">=</span><span class="s2">"As recorded"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">fmt</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">spec</span><span class="p">):</span>
+            <span class="k">return</span> <span class="s2">"—"</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">v</span><span class="p">))</span> <span class="k">else</span> <span class="n">spec</span> <span class="o">%</span> <span class="n">v</span>
+
+        <span class="n">header</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Run"</span><span class="p">,</span> <span class="s2">"Reward rate"</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="sa">f</span><span class="s2">"in </span><span class="si">{</span><span class="n">c</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">conds</span><span class="p">),</span> <span class="s2">"Task − rest (d)"</span><span class="p">)</span>
+        <span class="n">table</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="p">(</span>
+                <span class="n">r</span><span class="p">[</span><span class="s2">"run"</span><span class="p">]</span>
+                <span class="o">+</span> <span class="p">(</span><span class="s2">" (no feedback)"</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"transfer"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+                <span class="o">+</span> <span class="p">(</span><span class="s2">" ← this run"</span> <span class="k">if</span> <span class="n">this</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">k</span> <span class="o">==</span> <span class="n">n</span> <span class="o">-</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
+                <span class="n">fmt</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"reward_rate_%"</span><span class="p">],</span> <span class="s2">"</span><span class="si">%.0f%%</span><span class="s2">"</span><span class="p">),</span>
+                <span class="o">*</span><span class="p">(</span><span class="n">fmt</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="sa">f</span><span class="s2">"reward_rate_</span><span class="si">{</span><span class="n">c</span><span class="si">}</span><span class="s2">_%"</span><span class="p">],</span> <span class="s2">"</span><span class="si">%.0f%%</span><span class="s2">"</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">conds</span><span class="p">),</span>
+                <span class="n">fmt</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"cohen_d"</span><span class="p">],</span> <span class="s2">"</span><span class="si">%+.2f</span><span class="s2">"</span><span class="p">),</span>
+            <span class="p">)</span>
+            <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
+        <span class="p">]</span>
+        <span class="n">d</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">r</span><span class="p">[</span><span class="s2">"cohen_d"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+        <span class="n">rate</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">r</span><span class="p">[</span><span class="s2">"reward_rate_%"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+        <span class="n">fig</span><span class="p">,</span> <span class="p">(</span><span class="n">ax_d</span><span class="p">,</span> <span class="n">ax_r</span><span class="p">)</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mf">3.6</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
+        <span class="n">fb</span> <span class="o">=</span> <span class="o">~</span><span class="n">transfer</span> <span class="o">&amp;</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">d</span><span class="p">)</span>
+        <span class="n">ax_d</span><span class="o">.</span><span class="n">axhline</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.7"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">ax_d</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">fb</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="n">fb</span><span class="p">],</span> <span class="s2">"o"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.15"</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+        <span class="n">ax_d</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
+            <span class="n">x</span><span class="p">[</span><span class="n">transfer</span> <span class="o">&amp;</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">d</span><span class="p">)],</span>
+            <span class="n">d</span><span class="p">[</span><span class="n">transfer</span> <span class="o">&amp;</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">d</span><span class="p">)],</span>
+            <span class="s2">"o"</span><span class="p">,</span>
+            <span class="n">mfc</span><span class="o">=</span><span class="s2">"white"</span><span class="p">,</span>
+            <span class="n">mec</span><span class="o">=</span><span class="s2">"0.15"</span><span class="p">,</span>
+            <span class="n">ms</span><span class="o">=</span><span class="mi">7</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">s_d</span><span class="p">,</span> <span class="n">b_d</span> <span class="o">=</span> <span class="n">_runs</span><span class="o">.</span><span class="n">slope</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="o">~</span><span class="n">transfer</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">s_d</span><span class="p">):</span>
+            <span class="n">fx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">x</span><span class="p">[</span><span class="n">fb</span><span class="p">]</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span> <span class="n">x</span><span class="p">[</span><span class="n">fb</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">()])</span>
+            <span class="n">ax_d</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">fx</span><span class="p">,</span> <span class="n">b_d</span> <span class="o">+</span> <span class="n">s_d</span> <span class="o">*</span> <span class="n">fx</span><span class="p">,</span> <span class="s2">"--"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.4"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">ax_d</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Regulation effect, </span><span class="si">{</span><span class="n">task</span><span class="si">}</span><span class="s2"> − </span><span class="si">{</span><span class="n">rest</span><span class="si">}</span><span class="s2"> (Cohen's d)"</span>
+            <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">slope </span><span class="si">{</span><span class="nb">round</span><span class="p">(</span><span class="n">s_d</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.0</span><span class="si">:</span><span class="s2">+.2f</span><span class="si">}</span><span class="s2"> per run"</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">s_d</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
+            <span class="n">fontsize</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">ax_r</span><span class="o">.</span><span class="n">bar</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">rate</span><span class="p">)],</span> <span class="n">rate</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">rate</span><span class="p">)],</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.55"</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mf">0.6</span><span class="p">)</span>
+        <span class="n">s_r</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_runs</span><span class="o">.</span><span class="n">slope</span><span class="p">(</span><span class="n">rate</span><span class="p">,</span> <span class="o">~</span><span class="n">transfer</span><span class="p">)</span>
+        <span class="n">ax_r</span><span class="o">.</span><span class="n">set_ylim</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">transfer</span><span class="p">):</span>
+            <span class="n">ax_r</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"no</span><span class="se">\n</span><span class="s2">feedback"</span><span class="p">,</span> <span class="n">ha</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">va</span><span class="o">=</span><span class="s2">"bottom"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.4"</span><span class="p">)</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">label</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">this</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># the run this report is about</span>
+            <span class="n">names</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">(this run)"</span>
+        <span class="n">ax_r</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span>
+            <span class="s2">"Reward rate (%)"</span>
+            <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">slope </span><span class="si">{</span><span class="nb">round</span><span class="p">(</span><span class="n">s_r</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.0</span><span class="si">:</span><span class="s2">+.1f</span><span class="si">}</span><span class="s2"> points per run"</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">s_r</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
+            <span class="n">fontsize</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">ax</span> <span class="ow">in</span> <span class="p">(</span><span class="n">ax_d</span><span class="p">,</span> <span class="n">ax_r</span><span class="p">):</span>
+            <span class="n">ax</span><span class="o">.</span><span class="n">set_xticks</span><span class="p">(</span>
+                <span class="n">x</span><span class="p">,</span>
+                <span class="n">names</span><span class="p">,</span>
+                <span class="n">rotation</span><span class="o">=</span><span class="mi">30</span> <span class="k">if</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="mi">6</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span>
+                <span class="n">ha</span><span class="o">=</span><span class="s2">"right"</span> <span class="k">if</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="mi">6</span> <span class="k">else</span> <span class="s2">"center"</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="n">ax</span><span class="o">.</span><span class="n">spines</span><span class="p">[[</span><span class="s2">"top"</span><span class="p">,</span> <span class="s2">"right"</span><span class="p">]]</span><span class="o">.</span><span class="n">set_visible</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+            <span class="n">ax</span><span class="o">.</span><span class="n">set_xlim</span><span class="p">(</span><span class="o">-</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">n</span> <span class="o">-</span> <span class="mf">0.4</span><span class="p">)</span>
+        <span class="n">caption</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_label_for</span><span class="p">(</span><span class="n">m</span><span class="p">)</span><span class="si">}</span><span class="s2"> in each neurofeedback run of sub-</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">subject_id</span><span class="si">}</span><span class="s2"> saved so far, "</span>
+            <span class="s2">"in the order recorded. The regulation effect compares the windows of "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">task</span><span class="si">}</span><span class="s2"> with those of </span><span class="si">{</span><span class="n">rest</span><span class="si">}</span><span class="s2"> within each run; hollow points are runs without "</span>
+            <span class="s2">"feedback, left out of the slope. Windows overlap and follow one another, so d "</span>
+            <span class="s2">"describes a run and is no test."</span>
+            <span class="k">if</span> <span class="n">task</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">rest</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_label_for</span><span class="p">(</span><span class="n">m</span><span class="p">)</span><span class="si">}</span><span class="s2"> in each neurofeedback run of sub-</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">subject_id</span><span class="si">}</span><span class="s2"> saved "</span>
+            <span class="s2">"so far; the runs have no task and rest conditions to compare."</span>
+        <span class="p">)</span>
+        <span class="n">report</span><span class="o">.</span><span class="n">add_figure</span><span class="p">(</span>
+            <span class="n">fig</span><span class="o">=</span><span class="n">fig</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Runs so far"</span><span class="p">,</span> <span class="n">caption</span><span class="o">=</span><span class="n">caption</span><span class="p">,</span> <span class="n">section</span><span class="o">=</span><span class="s2">"Runs"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"runs"</span><span class="p">,)</span>
+        <span class="p">)</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+        <span class="n">report</span><span class="o">.</span><span class="n">add_html</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_html_table</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="n">header</span><span class="p">),</span>
+            <span class="n">title</span><span class="o">=</span><span class="s2">"Runs so far (table)"</span><span class="p">,</span>
+            <span class="n">section</span><span class="o">=</span><span class="s2">"Runs"</span><span class="p">,</span>
+            <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"runs"</span><span class="p">,),</span>
+        <span class="p">)</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_html_table</span><span class="p">(</span><span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">header</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Render ``[(label, value), ...]`` as a plain, readable HTML table."""</span>
+        <span class="n">style</span> <span class="o">=</span> <span class="s2">"border-collapse:collapse;margin:0.5em 0;font-size:0.95em"</span>
+        <span class="n">cell</span> <span class="o">=</span> <span class="s2">"border:1px solid #ccc;padding:4px 10px"</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"&lt;table style='</span><span class="si">{</span><span class="n">style</span><span class="si">}</span><span class="s2">'&gt;"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">header</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="s2">"&lt;tr&gt;"</span>
+                <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&lt;th style='</span><span class="si">{</span><span class="n">cell</span><span class="si">}</span><span class="s2">;text-align:left'&gt;</span><span class="si">{</span><span class="n">h</span><span class="si">}</span><span class="s2">&lt;/th&gt;"</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">header</span><span class="p">)</span>
+                <span class="o">+</span> <span class="s2">"&lt;/tr&gt;"</span>
+            <span class="p">)</span>
+        <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="s2">"&lt;tr&gt;"</span>
+                <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&lt;td style='</span><span class="si">{</span><span class="n">cell</span><span class="si">}</span><span class="s2">'&gt;</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="ow">is</span><span class="w"> </span><span class="kc">None</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">v</span><span class="si">}</span><span class="s2">&lt;/td&gt;"</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">row</span><span class="p">)</span>
+                <span class="o">+</span> <span class="s2">"&lt;/tr&gt;"</span>
+            <span class="p">)</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"&lt;/table&gt;"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_report_note</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">level</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"info"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A coloured callout.  ``level`` is ``"info"``, ``"warn"`` or ``"bad"``."""</span>
+        <span class="n">colours</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"info"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"#eef4fb"</span><span class="p">,</span> <span class="s2">"#2f6fad"</span><span class="p">),</span>
+            <span class="s2">"warn"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"#fdf5e3"</span><span class="p">,</span> <span class="s2">"#b8860b"</span><span class="p">),</span>
+            <span class="s2">"bad"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"#fdecea"</span><span class="p">,</span> <span class="s2">"#c0392b"</span><span class="p">),</span>
+        <span class="p">}</span>
+        <span class="n">bg</span><span class="p">,</span> <span class="n">fg</span> <span class="o">=</span> <span class="n">colours</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">level</span><span class="p">,</span> <span class="n">colours</span><span class="p">[</span><span class="s2">"info"</span><span class="p">])</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"&lt;div style='background:</span><span class="si">{</span><span class="n">bg</span><span class="si">}</span><span class="s2">;border-left:4px solid </span><span class="si">{</span><span class="n">fg</span><span class="si">}</span><span class="s2">;"</span>
+            <span class="sa">f</span><span class="s2">"padding:8px 12px;margin:0.6em 0'&gt;</span><span class="si">{</span><span class="n">text</span><span class="si">}</span><span class="s2">&lt;/div&gt;"</span>
+        <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_report_times</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n_rows</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Session-relative window onsets in seconds, and whether they are real.</span>
+
+<span class="sd">        Returns ``(times, is_measured)``.  Real onsets come from</span>
+<span class="sd">        :attr:`window_onsets`; the fallback is the nominal ``index * hop`` grid,</span>
+<span class="sd">        which the acquisition loop is known to drift away from — so the caption</span>
+<span class="sd">        has to say which one the reader is looking at.</span>
+<span class="sd">        """</span>
+        <span class="n">onsets</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_onsets"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])[:</span><span class="n">n_rows</span><span class="p">]</span>
+        <span class="n">finite</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">onsets</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">t</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="n">finite</span><span class="p">:</span>
+            <span class="c1"># One finite onset is enough: the unknown ones (routine at session start)</span>
+            <span class="c1"># stay NaN rather than discard the measured times; save() writes None.</span>
+            <span class="n">t0</span> <span class="o">=</span> <span class="n">finite</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">([</span><span class="n">t</span> <span class="o">-</span> <span class="n">t0</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">onsets</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">),</span> <span class="kc">True</span>
+        <span class="n">hop</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"winsize"</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span> <span class="o">/</span> <span class="mf">2.0</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n_rows</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span> <span class="o">*</span> <span class="n">hop</span><span class="p">,</span> <span class="kc">False</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_report_condition_spans</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">times</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Contiguous ``{condition: [(start, stop), ...]}`` runs over the session."""</span>
+        <span class="n">conditions</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_conditions"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">times</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">conditions</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">times</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{}</span>
+        <span class="c1"># From the configured hop, not the first two onsets, either of which may be NaN.</span>
+        <span class="n">hop</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"winsize"</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span> <span class="o">/</span> <span class="mf">2.0</span> <span class="ow">or</span> <span class="mf">1.0</span>
+        <span class="n">spans</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">run_start</span><span class="p">,</span> <span class="n">run_label</span> <span class="o">=</span> <span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">conditions</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">conditions</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">label</span> <span class="o">=</span> <span class="n">conditions</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">if</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">conditions</span><span class="p">)</span> <span class="k">else</span> <span class="nb">object</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">label</span> <span class="o">!=</span> <span class="n">run_label</span><span class="p">:</span>
+                <span class="n">stop</span> <span class="o">=</span> <span class="n">times</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">hop</span>
+                <span class="c1"># A run bounded by a window whose onset is unknown cannot be</span>
+                <span class="c1"># drawn; skip it rather than emitting a NaN-wide span.</span>
+                <span class="k">if</span> <span class="n">run_label</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">run_start</span><span class="p">)</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">stop</span><span class="p">):</span>
+                    <span class="n">spans</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">run_label</span><span class="p">),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="nb">float</span><span class="p">(</span><span class="n">run_start</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">stop</span><span class="p">)))</span>
+                <span class="k">if</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">conditions</span><span class="p">):</span>
+                    <span class="n">run_start</span><span class="p">,</span> <span class="n">run_label</span> <span class="o">=</span> <span class="n">times</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">label</span>
+        <span class="k">return</span> <span class="n">spans</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_report_timeline_figure</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">modalities</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">markers</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="n">quality</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Markers, window states, features with rewards, and SNR on one time axis.</span>
+
+<span class="sd">        Returns ``(fig, is_measured)``; ``fig`` is None when no row has data. See</span>
+<span class="sd">        :meth:`_report_times`.</span>
+<span class="sd">        """</span>
+        <span class="n">n_rows</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span>
+            <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"nf_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span>
+            <span class="n">default</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_onsets"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[]),</span>
+        <span class="p">)</span>
+        <span class="n">times</span><span class="p">,</span> <span class="n">measured</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_report_times</span><span class="p">(</span><span class="n">n_rows</span><span class="p">)</span>
+        <span class="n">hop</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"winsize"</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span> <span class="o">/</span> <span class="mf">2.0</span> <span class="ow">or</span> <span class="mf">1.0</span>
+        <span class="c1"># Each window at its end: when its condition was read, its feature computed</span>
+        <span class="c1"># and its reward given, so it lines up with the markers that caused them.</span>
+        <span class="n">times</span> <span class="o">=</span> <span class="n">times</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">hop</span>
+        <span class="n">spans</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_report_condition_spans</span><span class="p">(</span><span class="n">times</span> <span class="o">-</span> <span class="n">hop</span><span class="p">)</span>
+        <span class="n">gate</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"gate_conditions"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+        <span class="n">rewards</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"reward_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="n">rewarded</span> <span class="o">=</span> <span class="n">_matching_verdicts</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="n">protocols</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_protocols"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="n">combined</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_combined_name"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+
+        <span class="c1"># Markers are on the stream's clock, so only the measured axis can place them.</span>
+        <span class="n">marker_list</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"markers"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])</span> <span class="k">if</span> <span class="n">markers</span> <span class="ow">and</span> <span class="n">measured</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="n">onsets</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_onsets"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])[:</span><span class="n">n_rows</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">t</span><span class="p">)]</span>
+        <span class="n">t0</span> <span class="o">=</span> <span class="n">onsets</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">onsets</span> <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="n">inverse</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="p">:</span> <span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"marker_id"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+        <span class="n">codes</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="nb">int</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">marker_list</span><span class="p">})</span>
+        <span class="n">states</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">name</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">flags</span><span class="p">[:</span><span class="n">n_rows</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">flags</span> <span class="ow">in</span> <span class="p">(</span>
+                <span class="p">(</span><span class="s2">"withheld by the gate"</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_gated"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)),</span>
+                <span class="p">(</span><span class="s2">"paused by the operator"</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_paused"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)),</span>
+                <span class="p">(</span><span class="s2">"rejected (bad window)"</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_rejected"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)),</span>
+                <span class="p">(</span><span class="s2">"over the artifact limit"</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_artifact"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)),</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="n">flags</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">flags</span><span class="p">)</span>
+        <span class="p">}</span>
+        <span class="n">snr</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"snr_data"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])</span> <span class="k">if</span> <span class="n">quality</span> <span class="k">else</span> <span class="p">[]</span>
+
+        <span class="n">rows</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="p">([</span><span class="s2">"markers"</span><span class="p">]</span> <span class="k">if</span> <span class="n">codes</span> <span class="k">else</span> <span class="p">[])</span>
+            <span class="o">+</span> <span class="p">([</span><span class="s2">"windows"</span><span class="p">]</span> <span class="k">if</span> <span class="n">states</span> <span class="k">else</span> <span class="p">[])</span>
+            <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="n">modalities</span><span class="p">)</span>
+            <span class="o">+</span> <span class="p">([</span><span class="s2">"snr"</span><span class="p">]</span> <span class="k">if</span> <span class="n">snr</span> <span class="k">else</span> <span class="p">[])</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="n">measured</span>
+        <span class="n">heights</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="mf">0.5</span> <span class="o">+</span> <span class="mf">0.3</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">codes</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">r</span> <span class="o">==</span> <span class="s2">"markers"</span>
+            <span class="k">else</span> <span class="mf">0.4</span> <span class="o">+</span> <span class="mf">0.3</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">r</span> <span class="o">==</span> <span class="s2">"windows"</span>
+            <span class="k">else</span> <span class="mf">1.6</span>
+            <span class="k">if</span> <span class="n">r</span> <span class="o">==</span> <span class="s2">"snr"</span>
+            <span class="k">else</span> <span class="mf">2.4</span>
+            <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span>
+        <span class="p">]</span>
+        <span class="n">fig</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span>
+            <span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">),</span>
+            <span class="mi">1</span><span class="p">,</span>
+            <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">12</span><span class="p">,</span> <span class="nb">sum</span><span class="p">(</span><span class="n">heights</span><span class="p">)),</span>
+            <span class="n">sharex</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">squeeze</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="n">gridspec_kw</span><span class="o">=</span><span class="p">{</span><span class="s2">"height_ratios"</span><span class="p">:</span> <span class="n">heights</span><span class="p">},</span>
+        <span class="p">)</span>
+        <span class="c1"># Shade the gated conditions when there is a gate; otherwise every named</span>
+        <span class="c1"># condition, so an ungated but marked session still shows its structure.</span>
+        <span class="n">shade</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">spans</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">gate</span> <span class="ow">or</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">gate</span><span class="p">]</span>
+        <span class="n">palette</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"#9ecae1"</span><span class="p">,</span> <span class="s2">"#a1d99b"</span><span class="p">,</span> <span class="s2">"#fdd0a2"</span><span class="p">,</span> <span class="s2">"#dadaeb"</span><span class="p">,</span> <span class="s2">"#c7e9c0"</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">rows</span><span class="p">):</span>
+            <span class="n">ax</span> <span class="o">=</span> <span class="n">axes</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">condition</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">shade</span><span class="p">):</span>
+                <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">spans</span><span class="p">[</span><span class="n">condition</span><span class="p">]):</span>
+                    <span class="n">ax</span><span class="o">.</span><span class="n">axvspan</span><span class="p">(</span>
+                        <span class="n">lo</span><span class="p">,</span>
+                        <span class="n">hi</span><span class="p">,</span>
+                        <span class="n">color</span><span class="o">=</span><span class="n">palette</span><span class="p">[</span><span class="n">j</span> <span class="o">%</span> <span class="nb">len</span><span class="p">(</span><span class="n">palette</span><span class="p">)],</span>
+                        <span class="n">alpha</span><span class="o">=</span><span class="mf">0.35</span><span class="p">,</span>
+                        <span class="n">lw</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+                        <span class="c1"># Named once, on the top row's legend.</span>
+                        <span class="n">label</span><span class="o">=</span><span class="n">condition</span> <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">k</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                    <span class="p">)</span>
+            <span class="n">ax</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="s2">"x"</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.25</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">row</span> <span class="o">==</span> <span class="s2">"markers"</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">code</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">codes</span><span class="p">):</span>
+                    <span class="n">t_m</span> <span class="o">=</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="o">-</span> <span class="n">t0</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">marker_list</span> <span class="k">if</span> <span class="nb">int</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">==</span> <span class="n">code</span><span class="p">]</span>
+                    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">t_m</span><span class="p">,</span> <span class="p">[</span><span class="n">r</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">t_m</span><span class="p">),</span> <span class="s2">"|"</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">12</span><span class="p">,</span> <span class="n">mew</span><span class="o">=</span><span class="mf">1.6</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#2f6fad"</span><span class="p">)</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_yticks</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">codes</span><span class="p">)))</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_yticklabels</span><span class="p">([</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">inverse</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">c</span><span class="si">}</span><span class="s2">)"</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">codes</span><span class="p">],</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_ylim</span><span class="p">(</span><span class="o">-</span><span class="mf">0.6</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">codes</span><span class="p">)</span> <span class="o">-</span> <span class="mf">0.4</span><span class="p">)</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"Markers"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">row</span> <span class="o">==</span> <span class="s2">"windows"</span><span class="p">:</span>
+                <span class="n">colours</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"#7f8c8d"</span><span class="p">,</span> <span class="s2">"#e67e22"</span><span class="p">,</span> <span class="s2">"#c0392b"</span><span class="p">]</span>
+                <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">flags</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">states</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+                    <span class="n">bars</span> <span class="o">=</span> <span class="p">[</span>
+                        <span class="p">(</span><span class="n">times</span><span class="p">[</span><span class="n">w</span><span class="p">]</span> <span class="o">-</span> <span class="n">hop</span><span class="p">,</span> <span class="n">hop</span><span class="p">)</span>
+                        <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">flags</span><span class="p">)</span>
+                        <span class="k">if</span> <span class="n">w</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">times</span><span class="p">)</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">times</span><span class="p">[</span><span class="n">w</span><span class="p">])</span>
+                    <span class="p">]</span>
+                    <span class="n">ax</span><span class="o">.</span><span class="n">broken_barh</span><span class="p">(</span><span class="n">bars</span><span class="p">,</span> <span class="p">(</span><span class="n">r</span> <span class="o">-</span> <span class="mf">0.35</span><span class="p">,</span> <span class="mf">0.7</span><span class="p">),</span> <span class="n">color</span><span class="o">=</span><span class="n">colours</span><span class="p">[</span><span class="n">r</span> <span class="o">%</span> <span class="nb">len</span><span class="p">(</span><span class="n">colours</span><span class="p">)])</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_yticks</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="p">)))</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_yticklabels</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">states</span><span class="p">),</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_ylim</span><span class="p">(</span><span class="o">-</span><span class="mf">0.6</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="p">)</span> <span class="o">-</span> <span class="mf">0.4</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">row</span> <span class="o">==</span> <span class="s2">"snr"</span><span class="p">:</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">times</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">snr</span><span class="p">)],</span> <span class="n">snr</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">times</span><span class="p">)],</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.2</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#2f6fad"</span><span class="p">)</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"SNR (dB)"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.25</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">mod</span> <span class="o">=</span> <span class="n">row</span>
+                <span class="n">vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nf_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mod</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+                <span class="n">t</span> <span class="o">=</span> <span class="n">times</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">vals</span><span class="p">)]</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">vals</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.4</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#31424e"</span><span class="p">,</span> <span class="n">zorder</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+                <span class="c1"># Rewarded windows, from the protocol's own record rather than a</span>
+                <span class="c1"># threshold re-applied here: those can disagree for an adaptive one.</span>
+                <span class="k">if</span> <span class="n">mod</span> <span class="ow">in</span> <span class="n">rewarded</span><span class="p">:</span>
+                    <span class="n">hit</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rewarded</span><span class="p">[</span><span class="n">mod</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">vals</span><span class="p">)]</span>
+                <span class="k">else</span><span class="p">:</span>  <span class="c1"># reward_data set by hand: a magnitude above 0</span>
+                    <span class="n">hit</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rewards</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mod</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">vals</span><span class="p">)]</span> <span class="o">&gt;</span> <span class="mi">0</span>
+                <span class="k">if</span> <span class="n">hit</span><span class="o">.</span><span class="n">size</span> <span class="ow">and</span> <span class="n">hit</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+                    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
+                        <span class="n">t</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">hit</span><span class="p">)][</span><span class="n">hit</span><span class="p">],</span>
+                        <span class="n">vals</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">hit</span><span class="p">)][</span><span class="n">hit</span><span class="p">],</span>
+                        <span class="s2">"."</span><span class="p">,</span>
+                        <span class="n">ms</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
+                        <span class="n">color</span><span class="o">=</span><span class="s2">"#c0392b"</span><span class="p">,</span>
+                        <span class="n">zorder</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+                        <span class="n">label</span><span class="o">=</span><span class="sa">f</span><span class="s2">"rewarded (</span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">hit</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">hit</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="n">judged</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
+                    <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"threshold_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mod</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span>
+                <span class="p">)[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">vals</span><span class="p">)]</span>
+                <span class="n">threshold</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">protocols</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mod</span><span class="p">),</span> <span class="s2">"current_threshold"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">judged</span><span class="o">.</span><span class="n">size</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">judged</span><span class="p">)</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+                    <span class="c1"># The level each window was judged against, as it moved.</span>
+                    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
+                        <span class="n">t</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">judged</span><span class="p">)],</span>
+                        <span class="n">judged</span><span class="p">,</span>
+                        <span class="n">ls</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span>
+                        <span class="n">lw</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+                        <span class="n">color</span><span class="o">=</span><span class="s2">"#c0392b"</span><span class="p">,</span>
+                        <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">,</span>
+                        <span class="n">label</span><span class="o">=</span><span class="s2">"threshold"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="k">elif</span> <span class="n">threshold</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">threshold</span><span class="p">):</span>
+                    <span class="c1"># A snapshot, not a trace: an adaptive protocol moved during the</span>
+                    <span class="c1"># run and only its final value survives.</span>
+                    <span class="n">ax</span><span class="o">.</span><span class="n">axhline</span><span class="p">(</span>
+                        <span class="nb">float</span><span class="p">(</span><span class="n">threshold</span><span class="p">),</span>
+                        <span class="n">ls</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span>
+                        <span class="n">lw</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+                        <span class="n">color</span><span class="o">=</span><span class="s2">"#c0392b"</span><span class="p">,</span>
+                        <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">,</span>
+                        <span class="n">label</span><span class="o">=</span><span class="s2">"final threshold"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="c1"># _label_for already appends the instance label.</span>
+                <span class="n">ylabel</span> <span class="o">=</span> <span class="n">_label_for</span><span class="p">(</span><span class="n">mod</span><span class="p">)</span>
+                <span class="n">unit</span> <span class="o">=</span> <span class="n">_unit_for</span><span class="p">(</span><span class="n">mod</span><span class="p">,</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"mod_params_dict"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mod</span><span class="p">))</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ylabel</span><span class="si">}</span><span class="se">\n</span><span class="si">{</span><span class="n">unit</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">unit</span> <span class="k">else</span> <span class="n">ylabel</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">mod</span> <span class="o">==</span> <span class="n">combined</span><span class="p">:</span>
+                    <span class="n">ax</span><span class="o">.</span><span class="n">set_facecolor</span><span class="p">(</span><span class="s2">"#fbfbfd"</span><span class="p">)</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.25</span><span class="p">)</span>
+            <span class="n">handles</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="n">ax</span><span class="o">.</span><span class="n">get_legend_handles_labels</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">handles</span><span class="p">:</span>
+                <span class="n">seen</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+                <span class="k">for</span> <span class="n">h</span><span class="p">,</span> <span class="n">lbl</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">handles</span><span class="p">,</span> <span class="n">labels</span><span class="p">):</span>
+                    <span class="n">seen</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">lbl</span><span class="p">,</span> <span class="n">h</span><span class="p">)</span>
+                <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">seen</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="n">seen</span><span class="o">.</span><span class="n">keys</span><span class="p">(),</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">7</span><span class="p">,</span> <span class="n">loc</span><span class="o">=</span><span class="s2">"upper right"</span><span class="p">,</span> <span class="n">ncol</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+        <span class="n">axes</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s2">"Time from first window (s)"</span> <span class="k">if</span> <span class="n">measured</span> <span class="k">else</span> <span class="s2">"Nominal time (s)"</span><span class="p">)</span>
+        <span class="n">finite</span> <span class="o">=</span> <span class="n">times</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">times</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="n">finite</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
+            <span class="c1"># The session's span: a marker from long before it would squash the traces.</span>
+            <span class="n">axes</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlim</span><span class="p">(</span><span class="n">finite</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">hop</span><span class="p">,</span> <span class="n">finite</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">hop</span><span class="p">)</span>
+        <span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">fig</span><span class="p">,</span> <span class="n">measured</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_report_source_rows</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">modalities</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""One row per source-space instance: ROIs, pairs, band, inverse method."""</span>
+        <span class="n">params</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"mod_params_dict"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">mod</span> <span class="ow">in</span> <span class="n">modalities</span><span class="p">:</span>
+            <span class="n">base</span> <span class="o">=</span> <span class="n">split_modality</span><span class="p">(</span><span class="n">mod</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">base</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"source"</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">entry</span> <span class="o">=</span> <span class="n">params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mod</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+            <span class="n">rois</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rois"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rois</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
+                <span class="n">names</span> <span class="o">=</span> <span class="p">[]</span>
+                <span class="k">for</span> <span class="n">roi</span> <span class="ow">in</span> <span class="n">rois</span><span class="p">:</span>
+                    <span class="n">names</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">roi</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">roi</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">roi</span><span class="p">))</span>
+                <span class="n">rois</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
+            <span class="n">pairs</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pairs"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">([</span><span class="n">entry</span><span class="p">[</span><span class="s2">"pair"</span><span class="p">]]</span> <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pair"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="n">frange</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"frange"</span><span class="p">)</span>
+            <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="p">(</span>
+                    <span class="n">mod</span><span class="p">,</span>
+                    <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"atlas"</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"source_atlas"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+                    <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"inverse_method"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"method"</span><span class="p">),</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">frange</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">–</span><span class="si">{</span><span class="n">frange</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2"> Hz"</span> <span class="k">if</span> <span class="n">frange</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                    <span class="n">rois</span><span class="p">,</span>
+                    <span class="s2">" ; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">"↔"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">p</span><span class="p">))</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">)</span> <span class="k">if</span> <span class="n">pairs</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">rows</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">create_report</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">overwrite</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">include_psd</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">include_nf_signal</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">open_browser</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">run</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">include_markers</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">include_quality</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">include_source</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">include_columns</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">include_runs</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Generate a self-contained HTML report for the session.</span>
+
+<span class="sd">        The report is organised into sections: a session summary, the</span>
+<span class="sd">        neurofeedback traces, markers and gating, data quality, the source-space</span>
+<span class="sd">        configuration, the baseline recording, and the column dictionary.</span>
+<span class="sd">        Sections whose data the session does not have are omitted, so a plain</span>
+<span class="sd">        sensor-space run produces a shorter report rather than empty panels.</span>
+
+<span class="sd">        The summary is rendered from the same ``meta`` block :meth:`save` writes</span>
+<span class="sd">        into the JSON, so the two cannot disagree.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        overwrite : bool, default True</span>
+<span class="sd">            Overwrite an existing report file with the same name.</span>
+<span class="sd">        include_psd : bool, default True</span>
+<span class="sd">            Add a baseline power-spectral-density plot (1–40 Hz).</span>
+<span class="sd">        include_nf_signal : bool, default True</span>
+<span class="sd">            Add the session timeline: markers, windows withheld, rejected or over</span>
+<span class="sd">            the artifact limit, each feature with its rewarded windows, and SNR,</span>
+<span class="sd">            on one time axis with the conditions shaded.</span>
+<span class="sd">        open_browser : bool, default False</span>
+<span class="sd">            Open the saved report in the default web browser.</span>
+<span class="sd">        run : int | None</span>
+<span class="sd">            BIDS ``run-`` entity.  Defaults to the run :meth:`record_main`</span>
+<span class="sd">            recorded, so the blocks of a :meth:`run_blocks` session each get</span>
+<span class="sd">            their own report instead of overwriting one another.</span>
+<span class="sd">        include_markers : bool, default True</span>
+<span class="sd">            Add the gating summary and the timeline's markers, if a marker stream</span>
+<span class="sd">            was attached.</span>
+<span class="sd">        include_quality : bool, default True</span>
+<span class="sd">            Add artifact rate, dropped windows, the latency summary, and the</span>
+<span class="sd">            timeline's SNR.</span>
+<span class="sd">        include_source : bool, default True</span>
+<span class="sd">            Add the ROIs, atlas and inverse method of each source-space</span>
+<span class="sd">            modality.</span>
+<span class="sd">        include_columns : bool, default True</span>
+<span class="sd">            Add the data dictionary describing every saved column.</span>
+<span class="sd">        include_runs : bool, default True</span>
+<span class="sd">            When the subject has earlier neurofeedback runs saved, add the runs</span>
+<span class="sd">            so far: each run's reward rate and regulation effect (task minus</span>
+<span class="sd">            rest, as Cohen's d), with its slope over the runs, as</span>
+<span class="sd">            :class:`~mne_rt.viz.RunComparison` computes them. Runs without</span>
+<span class="sd">            rewards (transfer runs) are marked and left out of the slope.</span>
+
+<span class="sd">            .. versionadded:: 1.4.0</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        report_path : pathlib.Path</span>
+<span class="sd">            Full path of the saved HTML report file.</span>
+
+<span class="sd">        Raises</span>
+<span class="sd">        ------</span>
+<span class="sd">        RuntimeError</span>
+<span class="sd">            If :meth:`record_baseline` has not been called yet.</span>
+
+<span class="sd">        Examples</span>
+<span class="sd">        --------</span>
+<span class="sd">        ::</span>
+
+<span class="sd">            nf.record_main(duration=300, modality="sensor_power", run=1)</span>
+<span class="sd">            path = nf.create_report(open_browser=True)</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"raw_baseline"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span>
+                <span class="s2">"create_report() needs a baseline recording. Call record_baseline() first."</span>
+            <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_dirs</span><span class="p">()</span>
+
+        <span class="c1"># Prefer the parsed specs so the report can never disagree with what</span>
+        <span class="c1"># the loop actually ran; fall back for a report built without one.</span>
+        <span class="n">modalities</span> <span class="o">=</span> <span class="p">[</span><span class="n">s</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_mod_specs"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[]]</span> <span class="ow">or</span> <span class="p">[</span>
+            <span class="n">m</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"nf_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{})</span>
+        <span class="p">]</span>
+        <span class="n">combined</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_combined_name"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">combined</span>
+            <span class="ow">and</span> <span class="n">combined</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"nf_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{})</span>
+            <span class="ow">and</span> <span class="n">combined</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">modalities</span>
+        <span class="p">):</span>
+            <span class="c1"># The trace the subject actually saw when a combiner is used; it is</span>
+            <span class="c1"># not in `_mod_specs`, and leaving it out omits the feedback itself.</span>
+            <span class="n">modalities</span> <span class="o">=</span> <span class="n">modalities</span> <span class="o">+</span> <span class="p">[</span><span class="n">combined</span><span class="p">]</span>
+        <span class="n">meta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_meta</span><span class="p">()</span>
+        <span class="n">title</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"Neurofeedback — sub-</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">subject_id</span><span class="si">}</span><span class="s2"> ses-</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">session</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">report</span> <span class="o">=</span> <span class="n">Report</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">image_format</span><span class="o">=</span><span class="s2">"png"</span><span class="p">)</span>
+
+        <span class="c1"># Session summary</span>
+        <span class="n">gate</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"gate_conditions"</span><span class="p">]</span>
+        <span class="n">n_total</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"n_total_windows"</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+        <span class="c1"># `n_gated_windows` counts the windows gated *out* (feedback withheld): named</span>
+        <span class="c1"># once, here, so the split is not inverted.</span>
+        <span class="n">n_withheld</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">meta</span><span class="p">[</span><span class="s2">"n_gated_windows"</span><span class="p">])</span>
+        <span class="n">n_delivered</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_total</span> <span class="o">-</span> <span class="n">n_withheld</span><span class="p">)</span> <span class="k">if</span> <span class="n">n_total</span> <span class="k">else</span> <span class="mi">0</span>
+        <span class="n">summary</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="p">(</span><span class="s2">"Subject"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"sub-</span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'subject_id'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Session"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"ses-</span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'session'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Data type"</span><span class="p">,</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"data_type"</span><span class="p">]),</span>
+            <span class="p">(</span><span class="s2">"Modalities"</span><span class="p">,</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">meta</span><span class="p">[</span><span class="s2">"modalities"</span><span class="p">])</span> <span class="ow">or</span> <span class="s2">"—"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Sampling rate"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'sfreq_hz'</span><span class="p">]</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> Hz"</span> <span class="k">if</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"sfreq_hz"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">"—"</span><span class="p">),</span>
+            <span class="p">(</span>
+                <span class="s2">"Window / hop"</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'winsize_s'</span><span class="p">]</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> s / </span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'hop_s'</span><span class="p">]</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> s"</span> <span class="k">if</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"winsize_s"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">"—"</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Duration"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'duration_s'</span><span class="p">]</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> s"</span> <span class="k">if</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"duration_s"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">"—"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Windows analysed"</span><span class="p">,</span> <span class="n">n_total</span> <span class="ow">or</span> <span class="s2">"—"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Windows dropped (short)"</span><span class="p">,</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"n_short_windows"</span><span class="p">]),</span>
+            <span class="p">(</span><span class="s2">"Artifact correction"</span><span class="p">,</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"artifact_correction"</span><span class="p">]),</span>
+            <span class="p">(</span>
+                <span class="s2">"Artifact rate"</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'artifact_rate'</span><span class="p">]</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"artifact_rate"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"—"</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Z-score normalised"</span><span class="p">,</span> <span class="s2">"yes"</span> <span class="k">if</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"zscore_normalize"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">"no"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Gate conditions"</span><span class="p">,</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">gate</span><span class="p">)</span> <span class="k">if</span> <span class="n">gate</span> <span class="k">else</span> <span class="s2">"none (ungated)"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Windows with feedback"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n_delivered</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">n_total</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">gate</span> <span class="ow">and</span> <span class="n">n_total</span> <span class="k">else</span> <span class="s2">"—"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Windows withheld"</span><span class="p">,</span> <span class="n">n_withheld</span> <span class="k">if</span> <span class="n">gate</span> <span class="k">else</span> <span class="s2">"—"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Started"</span><span class="p">,</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"start_time"</span><span class="p">]</span> <span class="ow">or</span> <span class="s2">"—"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"Ended"</span><span class="p">,</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"end_time"</span><span class="p">]),</span>
+        <span class="p">]</span>
+        <span class="n">report</span><span class="o">.</span><span class="n">add_html</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_html_table</span><span class="p">(</span><span class="n">summary</span><span class="p">),</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Session summary"</span><span class="p">,</span> <span class="n">section</span><span class="o">=</span><span class="s2">"Summary"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"summary"</span><span class="p">,)</span>
+        <span class="p">)</span>
+
+        <span class="c1"># Neurofeedback traces</span>
+        <span class="n">shown</span> <span class="o">=</span> <span class="n">modalities</span> <span class="k">if</span> <span class="n">include_nf_signal</span> <span class="ow">and</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"nf_data"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="n">fig_nf</span><span class="p">,</span> <span class="n">measured</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_report_timeline_figure</span><span class="p">(</span>
+            <span class="n">shown</span><span class="p">,</span> <span class="n">markers</span><span class="o">=</span><span class="n">include_markers</span><span class="p">,</span> <span class="n">quality</span><span class="o">=</span><span class="n">include_quality</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">fig_nf</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">caption</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="s2">"Markers, window states, features with their rewards, and SNR on one "</span>
+                <span class="s2">"time axis, from the recorded window onsets; each window is drawn at its "</span>
+                <span class="s2">"end, when its feature was computed."</span>
+                <span class="k">if</span> <span class="n">measured</span>
+                <span class="k">else</span> <span class="s2">"No window onsets were recorded, so the time axis is the nominal "</span>
+                <span class="s2">"index × hop grid and drifts from real time; markers are left out."</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="n">gate</span><span class="p">:</span>
+                <span class="n">caption</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">" Shaded spans are the gated condition(s): </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">gate</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">add_figure</span><span class="p">(</span>
+                <span class="n">fig</span><span class="o">=</span><span class="n">fig_nf</span><span class="p">,</span>
+                <span class="n">title</span><span class="o">=</span><span class="s2">"Session timeline"</span><span class="p">,</span>
+                <span class="n">caption</span><span class="o">=</span><span class="n">caption</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"Neurofeedback"</span><span class="p">,</span>
+                <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"neurofeedback"</span><span class="p">,),</span>
+            <span class="p">)</span>
+            <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig_nf</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">include_runs</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_report_runs</span><span class="p">(</span><span class="n">report</span><span class="p">,</span> <span class="n">modalities</span><span class="p">)</span>
+
+        <span class="c1"># Markers and gating</span>
+        <span class="k">if</span> <span class="n">include_markers</span> <span class="ow">and</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"markers"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"gate_conditions"</span><span class="p">]):</span>
+            <span class="n">notes</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">if</span> <span class="n">gate</span> <span class="ow">and</span> <span class="n">n_total</span> <span class="ow">and</span> <span class="n">n_delivered</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_report_note</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"&lt;b&gt;No feedback was delivered.&lt;/b&gt; Every one of the </span><span class="si">{</span><span class="n">n_total</span><span class="si">}</span><span class="s2"> "</span>
+                        <span class="sa">f</span><span class="s2">"windows fell outside &lt;code&gt;gate_conditions=</span><span class="si">{</span><span class="n">gate</span><span class="si">}</span><span class="s2">&lt;/code&gt;. Check "</span>
+                        <span class="s2">"that the paradigm publishes the expected codes, and that both "</span>
+                        <span class="s2">"streams are clock-synchronised if they come from different hosts."</span><span class="p">,</span>
+                        <span class="n">level</span><span class="o">=</span><span class="s2">"bad"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+            <span class="k">elif</span> <span class="n">gate</span> <span class="ow">and</span> <span class="n">n_total</span> <span class="ow">and</span> <span class="n">n_withheld</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_report_note</span><span class="p">(</span>
+                        <span class="s2">"Every window was inside the gate, so gating never suppressed "</span>
+                        <span class="s2">"feedback. That is expected only if the task ran continuously."</span><span class="p">,</span>
+                        <span class="n">level</span><span class="o">=</span><span class="s2">"warn"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+            <span class="n">counts</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="k">for</span> <span class="n">condition</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"window_conditions"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[]:</span>
+                <span class="n">counts</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">condition</span><span class="p">)]</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">condition</span><span class="p">),</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">(</span>
+                    <span class="n">name</span><span class="p">,</span>
+                    <span class="n">meta</span><span class="p">[</span><span class="s2">"marker_id"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="s2">"—"</span><span class="p">),</span>
+                    <span class="n">n</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nb">sum</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                    <span class="s2">"yes"</span> <span class="k">if</span> <span class="p">(</span><span class="ow">not</span> <span class="n">gate</span> <span class="ow">or</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">gate</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"no"</span><span class="p">,</span>
+                <span class="p">)</span>
+                <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">items</span><span class="p">(),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">kv</span><span class="p">:</span> <span class="o">-</span><span class="n">kv</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+            <span class="p">]</span>
+            <span class="n">html</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">notes</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">rows</span><span class="p">:</span>
+                <span class="n">html</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_html_table</span><span class="p">(</span>
+                    <span class="n">rows</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="p">(</span><span class="s2">"Condition"</span><span class="p">,</span> <span class="s2">"Code"</span><span class="p">,</span> <span class="s2">"Windows"</span><span class="p">,</span> <span class="s2">"Share"</span><span class="p">,</span> <span class="s2">"In gate"</span><span class="p">)</span>
+                <span class="p">)</span>
+            <span class="n">html</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_html_table</span><span class="p">(</span>
+                <span class="p">[</span>
+                    <span class="p">(</span><span class="s2">"Markers received"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"markers"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[])),</span>
+                    <span class="p">(</span><span class="s2">"Marker codes"</span><span class="p">,</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">=</span><span class="si">{</span><span class="n">v</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"marker_id"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">())),</span>
+                    <span class="p">(</span><span class="s2">"Windows with feedback"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n_delivered</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">n_total</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'?'</span><span class="si">}</span><span class="s2">"</span><span class="p">),</span>
+                    <span class="p">(</span><span class="s2">"Windows withheld by the gate"</span><span class="p">,</span> <span class="n">n_withheld</span><span class="p">),</span>
+                <span class="p">]</span>
+            <span class="p">)</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">add_html</span><span class="p">(</span><span class="n">html</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Gating"</span><span class="p">,</span> <span class="n">section</span><span class="o">=</span><span class="s2">"Markers"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"markers"</span><span class="p">,))</span>
+
+        <span class="c1"># Data quality</span>
+        <span class="k">if</span> <span class="n">include_quality</span><span class="p">:</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">(</span><span class="s2">"Windows analysed"</span><span class="p">,</span> <span class="n">n_total</span> <span class="ow">or</span> <span class="s2">"—"</span><span class="p">),</span>
+                <span class="p">(</span>
+                    <span class="s2">"Artifact-flagged windows"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="w"> </span><span class="s1">'n_artifact_windows'</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+                    <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" (</span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'artifact_rate'</span><span class="p">]</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">)"</span> <span class="k">if</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"artifact_rate"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
+                <span class="p">),</span>
+                <span class="p">(</span><span class="s2">"Windows dropped (short)"</span><span class="p">,</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"n_short_windows"</span><span class="p">]),</span>
+            <span class="p">]</span>
+            <span class="n">notes</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">if</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"n_short_windows"</span><span class="p">]:</span>
+                <span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_report_note</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">meta</span><span class="p">[</span><span class="s1">'n_short_windows'</span><span class="p">]</span><span class="si">}</span><span class="s2"> window(s) were discarded for arriving "</span>
+                        <span class="s2">"short. A non-integral &lt;code&gt;winsize × sfreq&lt;/code&gt; drops every "</span>
+                        <span class="s2">"window; a few scattered drops are normal."</span><span class="p">,</span>
+                        <span class="n">level</span><span class="o">=</span><span class="s2">"warn"</span> <span class="k">if</span> <span class="n">n_total</span> <span class="k">else</span> <span class="s2">"bad"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+            <span class="n">hop_ms</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"hop_s"</span><span class="p">]</span> <span class="o">*</span> <span class="mf">1e3</span>
+            <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="p">(</span>
+                <span class="p">(</span><span class="s2">"sample_to_read"</span><span class="p">,</span> <span class="s2">"Latency — sample to read"</span><span class="p">),</span>
+                <span class="p">(</span><span class="s2">"sample_to_output"</span><span class="p">,</span> <span class="s2">"Latency — sample to output"</span><span class="p">),</span>
+            <span class="p">):</span>
+                <span class="n">vals</span> <span class="o">=</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"latencies"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+                <span class="k">if</span> <span class="n">vals</span><span class="p">:</span>
+                    <span class="n">arr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">vals</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span> <span class="o">*</span> <span class="mf">1e3</span>
+                    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                        <span class="p">(</span>
+                            <span class="n">label</span><span class="p">,</span>
+                            <span class="sa">f</span><span class="s2">"median </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">median</span><span class="p">(</span><span class="n">arr</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> ms, p95 </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">percentile</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span><span class="w"> </span><span class="mi">95</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> ms"</span><span class="p">,</span>
+                        <span class="p">)</span>
+                    <span class="p">)</span>
+            <span class="n">delays</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"method_delays"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{}</span>
+            <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">vals</span> <span class="ow">in</span> <span class="n">delays</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">vals</span><span class="p">:</span>
+                    <span class="k">continue</span>
+                <span class="n">arr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">vals</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span> <span class="o">*</span> <span class="mf">1e3</span>
+                <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"Latency — </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                        <span class="sa">f</span><span class="s2">"mean </span><span class="si">{</span><span class="n">arr</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> ms, p95 </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">percentile</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span><span class="w"> </span><span class="mi">95</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> ms"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">delays</span> <span class="ow">and</span> <span class="n">hop_ms</span><span class="p">:</span>
+                <span class="c1"># p95 of the summed per-window cost: summing each method's p95 assumes they</span>
+                <span class="c1"># peak together.</span>
+                <span class="n">traces</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">delays</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span><span class="p">]</span>
+                <span class="n">width</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">traces</span><span class="p">)</span>
+                <span class="n">total_p95</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span>
+                    <span class="n">np</span><span class="o">.</span><span class="n">percentile</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">([</span><span class="n">t</span><span class="p">[:</span><span class="n">width</span><span class="p">]</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">traces</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">*</span> <span class="mf">1e3</span><span class="p">,</span> <span class="mi">95</span><span class="p">)</span>
+                <span class="p">)</span>
+                <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="s2">"Latency — total p95"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">total_p95</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> ms of a </span><span class="si">{</span><span class="n">hop_ms</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> ms hop"</span><span class="p">))</span>
+                <span class="k">if</span> <span class="n">total_p95</span> <span class="o">&gt;</span> <span class="n">hop_ms</span><span class="p">:</span>
+                    <span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">_report_note</span><span class="p">(</span>
+                            <span class="sa">f</span><span class="s2">"Feature computation (p95 </span><span class="si">{</span><span class="n">total_p95</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> ms) exceeds the "</span>
+                            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">hop_ms</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> ms hop, so the loop cannot keep up and feedback "</span>
+                            <span class="s2">"lags behind the subject."</span><span class="p">,</span>
+                            <span class="n">level</span><span class="o">=</span><span class="s2">"bad"</span><span class="p">,</span>
+                        <span class="p">)</span>
+                    <span class="p">)</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">add_html</span><span class="p">(</span>
+                <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">notes</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_html_table</span><span class="p">(</span><span class="n">rows</span><span class="p">),</span>
+                <span class="n">title</span><span class="o">=</span><span class="s2">"Data quality"</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"Quality"</span><span class="p">,</span>
+                <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"quality"</span><span class="p">,),</span>
+            <span class="p">)</span>
+
+        <span class="c1"># Source space</span>
+        <span class="c1"># Tables, not renderings: a 3-D view needs the optional pyvista.</span>
+        <span class="k">if</span> <span class="n">include_source</span><span class="p">:</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_report_source_rows</span><span class="p">(</span><span class="n">modalities</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">rows</span><span class="p">:</span>
+                <span class="n">report</span><span class="o">.</span><span class="n">add_html</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_html_table</span><span class="p">(</span>
+                        <span class="n">rows</span><span class="p">,</span>
+                        <span class="n">header</span><span class="o">=</span><span class="p">(</span><span class="s2">"Modality"</span><span class="p">,</span> <span class="s2">"Atlas"</span><span class="p">,</span> <span class="s2">"Inverse"</span><span class="p">,</span> <span class="s2">"Band"</span><span class="p">,</span> <span class="s2">"ROIs"</span><span class="p">,</span> <span class="s2">"Pairs"</span><span class="p">),</span>
+                    <span class="p">),</span>
+                    <span class="n">title</span><span class="o">=</span><span class="s2">"Source-space configuration"</span><span class="p">,</span>
+                    <span class="n">section</span><span class="o">=</span><span class="s2">"Source space"</span><span class="p">,</span>
+                    <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"source"</span><span class="p">,),</span>
+                <span class="p">)</span>
+
+        <span class="c1"># Baseline</span>
+        <span class="n">report</span><span class="o">.</span><span class="n">add_raw</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">raw_baseline</span><span class="p">,</span>
+            <span class="n">title</span><span class="o">=</span><span class="s2">"Baseline recording"</span><span class="p">,</span>
+            <span class="n">psd</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="n">butterfly</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"baseline"</span><span class="p">,),</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">include_psd</span><span class="p">:</span>
+            <span class="n">spectrum</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">raw_baseline</span><span class="o">.</span><span class="n">compute_psd</span><span class="p">(</span><span class="n">fmax</span><span class="o">=</span><span class="mf">40.0</span><span class="p">)</span>
+            <span class="c1"># One axes per channel type in the spectrum (compute_psd drops ECG, EMG,</span>
+            <span class="c1"># misc and bads), or the plot refuses the axes list.</span>
+            <span class="n">n_axes</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">spectrum</span><span class="o">.</span><span class="n">info</span><span class="o">.</span><span class="n">get_channel_types</span><span class="p">(</span><span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">))))</span>
+            <span class="c1"># constrained_layout, not tight_layout: MNE's PSD plot adds an inset</span>
+            <span class="c1"># axes that tight_layout cannot place, and warns about it every time.</span>
+            <span class="n">fig_psd</span><span class="p">,</span> <span class="n">ax_psd</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span>
+                <span class="n">n_axes</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">n_axes</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span>
+            <span class="p">)</span>
+            <span class="n">axes</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">atleast_1d</span><span class="p">(</span><span class="n">ax_psd</span><span class="p">))</span>
+            <span class="n">spectrum</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">axes</span><span class="o">=</span><span class="n">axes</span><span class="p">,</span> <span class="n">show</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="c1"># On the figure: MNE titles each panel with its channel type.</span>
+            <span class="n">fig_psd</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="s2">"Baseline PSD (up to 40 Hz)"</span><span class="p">)</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">add_figure</span><span class="p">(</span>
+                <span class="n">fig</span><span class="o">=</span><span class="n">fig_psd</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Baseline PSD"</span><span class="p">,</span> <span class="n">section</span><span class="o">=</span><span class="s2">"Baseline"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"baseline"</span><span class="p">,)</span>
+            <span class="p">)</span>
+            <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig_psd</span><span class="p">)</span>
+
+        <span class="c1"># Column dictionary</span>
+        <span class="k">if</span> <span class="n">include_columns</span> <span class="ow">and</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"nf_data"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">):</span>
+            <span class="n">columns</span> <span class="o">=</span> <span class="n">describe_nf_columns</span><span class="p">(</span>
+                <span class="n">nf_data</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nf_data</span><span class="p">,</span>
+                <span class="c1"># Without `windows`, the six columns a reader most needs are absent; save()</span>
+                <span class="c1"># describes them in the same sidecar.</span>
+                <span class="n">windows</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_session_windows</span><span class="p">(),</span>
+                <span class="n">reward</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"reward_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{},</span>
+                <span class="n">snr</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"snr_data"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[],</span>
+                <span class="n">meta</span><span class="o">=</span><span class="n">meta</span><span class="p">,</span>
+                <span class="n">threshold</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"threshold_data"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{},</span>
+                <span class="n">rewarded</span><span class="o">=</span><span class="n">_matching_verdicts</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span>
+            <span class="p">)</span>
+            <span class="c1"># The sidecar also carries scalar session metadata (sfreq_hz and</span>
+            <span class="c1"># friends) beside the per-column dicts; only the dicts are columns.</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">(</span>
+                    <span class="n">name</span><span class="p">,</span>
+                    <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"LongName"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                    <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Units"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                    <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Description"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                <span class="p">)</span>
+                <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">columns</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+            <span class="p">]</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">add_html</span><span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_html_table</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="p">(</span><span class="s2">"Column"</span><span class="p">,</span> <span class="s2">"Long name"</span><span class="p">,</span> <span class="s2">"Units"</span><span class="p">,</span> <span class="s2">"Description"</span><span class="p">)),</span>
+                <span class="n">title</span><span class="o">=</span><span class="s2">"Saved columns"</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"Data dictionary"</span><span class="p">,</span>
+                <span class="n">tags</span><span class="o">=</span><span class="p">(</span><span class="s2">"columns"</span><span class="p">,),</span>
+            <span class="p">)</span>
+
+        <span class="c1"># BIDS order puts `run-` after `task-`, and the stem record_main built</span>
+        <span class="c1"># already has it — without one, block 2 overwrites block 1's report.</span>
+        <span class="k">if</span> <span class="n">run</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># Zero-padded, matching the stem record_main builds, so a report</span>
+            <span class="c1"># asked for by number sits beside the beh files of the same run.</span>
+            <span class="n">stem</span> <span class="o">=</span> <span class="n">_build_bids_stem</span><span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">subject_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">session</span><span class="p">,</span> <span class="s2">"neurofeedback"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">run</span><span class="p">)</span><span class="si">:</span><span class="s2">02d</span><span class="si">}</span><span class="s2">"</span>
+            <span class="p">)</span>
+            <span class="c1"># run_blocks rebinds nf_data per block, so only the last run is held:</span>
+            <span class="c1"># refuse another name rather than save it under the wrong file.</span>
+            <span class="n">current</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_session_stem"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">current</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">current</span> <span class="o">!=</span> <span class="n">stem</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"run=</span><span class="si">{</span><span class="n">run</span><span class="si">}</span><span class="s2"> does not match the run this session last recorded "</span>
+                    <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">current</span><span class="si">!r}</span><span class="s2">). The stream holds only the most recent run's data, so "</span>
+                    <span class="s2">"a report for an earlier one would carry the wrong traces. Call "</span>
+                    <span class="s2">"create_report() with no run= for the run just recorded."</span>
+                <span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">stem</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span>
+                <span class="bp">self</span><span class="p">,</span>
+                <span class="s2">"_session_stem"</span><span class="p">,</span>
+                <span class="n">_build_bids_stem</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">subject_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">session</span><span class="p">,</span> <span class="s2">"neurofeedback"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+            <span class="p">)</span>
+        <span class="n">report_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject_dir</span> <span class="o">/</span> <span class="s2">"reports"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stem</span><span class="si">}</span><span class="s2">_report.html"</span>
+        <span class="n">report</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">report_path</span><span class="p">,</span> <span class="n">overwrite</span><span class="o">=</span><span class="n">overwrite</span><span class="p">,</span> <span class="n">open_browser</span><span class="o">=</span><span class="n">open_browser</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">report_path</span>
+</pre></div>
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2024-2026, Payam S. Shabestari.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

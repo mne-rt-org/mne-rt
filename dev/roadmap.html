@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Roadmap &#8212; MNE-RT</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=b8ea96e0" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=7a9cdf0a"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/sg-tags.js?v=d80f6fa4"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'roadmap';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://mne-rt-org.github.io/mne-rt/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="prev" title="What’s new" href="whats_new.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="_static/mne_rt_logo.png" class="logo__image only-light" alt="MNE-RT - Home"/>
+    <img src="_static/mne_rt_logo_dark.png" class="logo__image only-dark pst-js-only" alt="MNE-RT - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="get_started.html">
+    Get started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="auto_tutorials/index.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API Reference
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="visualization.html">
+    Visualisation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="cli.html">
+    CLI
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="denoising.html">
+    Artifact Correction
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="modalities.html">
+    Real-time Feature Modalities
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="decoding.html">
+    Real-time Decoding
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="protocols.html">
+    NF Protocols
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="latency.html">
+    Latency
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="whats_new.html">
+    What’s new
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Roadmap
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="get_started.html">
+    Get started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="auto_tutorials/index.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API Reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="visualization.html">
+    Visualisation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="cli.html">
+    CLI
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="denoising.html">
+    Artifact Correction
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="modalities.html">
+    Real-time Feature Modalities
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="decoding.html">
+    Real-time Decoding
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="protocols.html">
+    NF Protocols
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="latency.html">
+    Latency
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="whats_new.html">
+    What’s new
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Roadmap
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Roadmap</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="roadmap">
+<span id="id1"></span><h1>Roadmap<a class="headerlink" href="#roadmap" title="Link to this heading">#</a></h1>
+<p>MNE-RT runs the whole real-time loop for M/EEG: a stream comes in, is cleaned,
+turned into features and judged, and the feedback goes out, every window, while
+viewers show it and every window is saved. This page shows what is built and the
+larger goals ahead: work that takes many pull requests, often new kinds of
+signal or a new way to close the loop.</p>
+<p>The goals are not in a fixed order, and they change as people join with the
+hardware, data and knowledge a goal needs. Each one is split into pull requests
+small enough to review; the ones open for help are on the
+<a class="reference external" href="https://github.com/mne-rt-org/mne-rt/issues">issue tracker</a>, and the roadmap
+itself is discussed in <a class="reference external" href="https://github.com/mne-rt-org/mne-rt/issues/3">issue #3</a>.
+Two rules hold for all of them: what can be computed before the session is, so a
+window’s cost stays bounded, and what cannot be computed exactly in time is
+refused rather than approximated.</p>
+<svg class="rm-tree" viewBox="0 0 960 1170" role="group" aria-labelledby="rm-tree-name" aria-describedby="rm-tree-desc">
+<title id="rm-tree-name">The MNE-RT roadmap</title>
+<desc id="rm-tree-desc">What is built: The loop: Streams and acquisition, 22 features, Artifact correction, Protocols and decoding; Seeing it: Live viewers, Operator panel; After it: Replay and comparison, Reports and BIDS, Latency, measured. What is ahead: New signals: Intracranial EEG, OPM-MEG, fNIRS, EEG-fMRI, Mobile and low-density EEG; Closing the loop: Closed-loop stimulation, Deep stimulation and stroke, Personalisation; Methods: Foundation models, Benchmarks and validation; Studies and clinic: Research, Clinical; Community: Interoperability, Open data and standards.</desc>
+<defs><linearGradient id="rm-brand" x1="0" x2="1"><stop offset="0" stop-color="#7a58b0"/><stop offset="1" stop-color="#2fb3c4"/></linearGradient></defs>
+<text class="rm-col" x="306" y="24">Area</text>
+<text class="rm-col" x="494" y="24">Work</text>
+<rect class="rm-leaf built" x="724" y="12" width="16" height="16" rx="4"/>
+<text class="rm-legend" x="746" y="25">built</text>
+<rect class="rm-leaf ahead" x="800" y="12" width="16" height="16" rx="4"/>
+<text class="rm-legend" x="822" y="25">ahead</text>
+<path class="rm-link built" d="M120,562 H138 V270 H156"/>
+<path class="rm-link ahead" d="M120,562 H138 V854 H156"/>
+<rect class="rm-root" x="8" y="538" width="112" height="48" rx="24"/>
+<text class="rm-root-text" x="64.0" y="568" text-anchor="middle">MNE-RT</text>
+<rect class="rm-branch built" x="156" y="250" width="112" height="40" rx="10"/>
+<text class="rm-title" x="212.0" y="268" text-anchor="middle">Built</text>
+<text class="rm-sub" x="212.0" y="283" text-anchor="middle">1.0 to 1.4</text>
+<rect class="rm-branch ahead" x="156" y="834" width="112" height="40" rx="10"/>
+<text class="rm-title" x="212.0" y="852" text-anchor="middle">Ahead</text>
+<text class="rm-sub" x="212.0" y="867" text-anchor="middle">after 1.4</text>
+<path class="rm-link built" d="M268,270 H287 V146 H306"/>
+<rect class="rm-group built" x="306" y="130" width="150" height="32" rx="17"/>
+<text class="rm-group-text" x="381.0" y="151" text-anchor="middle">The loop</text>
+<path class="rm-link built" d="M456,146 H475 V86 H494"/>
+<a href="get_started.html">
+<rect class="rm-leaf built" x="494" y="70" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="91" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="91">Streams and acquisition</text>
+<text class="rm-sub" x="932" y="91" text-anchor="end">LSL, mock players, markers</text>
+</a>
+<path class="rm-link built" d="M456,146 H475 V126 H494"/>
+<a href="modalities.html">
+<rect class="rm-leaf built" x="494" y="110" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="131" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="131">22 features</text>
+<text class="rm-sub" x="932" y="131" text-anchor="end">sensor and source space</text>
+</a>
+<path class="rm-link built" d="M456,146 H475 V166 H494"/>
+<a href="denoising.html">
+<rect class="rm-leaf built" x="494" y="150" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="171" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="171">Artifact correction</text>
+<text class="rm-sub" x="932" y="171" text-anchor="end">ASR, ORICA, LMS, GEDAI, Maxwell</text>
+</a>
+<path class="rm-link built" d="M456,146 H475 V206 H494"/>
+<a href="protocols.html">
+<rect class="rm-leaf built" x="494" y="190" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="211" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="211">Protocols and decoding</text>
+<text class="rm-sub" x="932" y="211" text-anchor="end">adaptive, sham, a live classifier</text>
+</a>
+<path class="rm-link built" d="M268,270 H287 V280 H306"/>
+<rect class="rm-group built" x="306" y="264" width="150" height="32" rx="17"/>
+<text class="rm-group-text" x="381.0" y="285" text-anchor="middle">Seeing it</text>
+<path class="rm-link built" d="M456,280 H475 V260 H494"/>
+<a href="visualization.html">
+<rect class="rm-leaf built" x="494" y="244" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="265" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="265">Live viewers</text>
+<text class="rm-sub" x="932" y="265" text-anchor="end">sixteen windows</text>
+</a>
+<path class="rm-link built" d="M456,280 H475 V300 H494"/>
+<a href="viz/operatorpanel.html">
+<rect class="rm-leaf built" x="494" y="284" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="305" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="305">Operator panel</text>
+<text class="rm-sub" x="932" y="305" text-anchor="end">and a remote page</text>
+</a>
+<path class="rm-link built" d="M268,270 H287 V394 H306"/>
+<rect class="rm-group built" x="306" y="378" width="150" height="32" rx="17"/>
+<text class="rm-group-text" x="381.0" y="399" text-anchor="middle">After it</text>
+<path class="rm-link built" d="M456,394 H475 V354 H494"/>
+<a href="viz/sessionreplay.html">
+<rect class="rm-leaf built" x="494" y="338" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="359" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="359">Replay and comparison</text>
+<text class="rm-sub" x="932" y="359" text-anchor="end">window by window, run by run</text>
+</a>
+<path class="rm-link built" d="M456,394 H475 V394 H494"/>
+<a href="auto_tutorials/intro/30_after_the_session.html">
+<rect class="rm-leaf built" x="494" y="378" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="399" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="399">Reports and BIDS</text>
+<text class="rm-sub" x="932" y="399" text-anchor="end">every window saved</text>
+</a>
+<path class="rm-link built" d="M456,394 H475 V434 H494"/>
+<a href="latency.html">
+<rect class="rm-leaf built" x="494" y="418" width="452" height="32" rx="9"/>
+<text class="rm-mark built" x="512" y="439" text-anchor="middle">✓</text>
+<text class="rm-title small" x="528" y="439">Latency, measured</text>
+<text class="rm-sub" x="932" y="439" text-anchor="end">on every method</text>
+</a>
+<path class="rm-link ahead" d="M268,854 H287 V616 H306"/>
+<rect class="rm-group ahead" x="306" y="600" width="150" height="32" rx="17"/>
+<text class="rm-group-text" x="381.0" y="621" text-anchor="middle">New signals</text>
+<path class="rm-link ahead" d="M456,616 H475 V536 H494"/>
+<a href="#intracranial-eeg">
+<rect class="rm-leaf ahead" x="494" y="520" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="541" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="541">Intracranial EEG</text>
+<text class="rm-sub" x="932" y="541" text-anchor="end">sEEG, ECoG, DBS</text>
+</a>
+<path class="rm-link ahead" d="M456,616 H475 V576 H494"/>
+<a href="#opm-meg">
+<rect class="rm-leaf ahead" x="494" y="560" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="581" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="581">OPM-MEG</text>
+<text class="rm-sub" x="932" y="581" text-anchor="end">wearable MEG</text>
+</a>
+<path class="rm-link ahead" d="M456,616 H475 V616 H494"/>
+<a href="#fnirs">
+<rect class="rm-leaf ahead" x="494" y="600" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="621" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="621">fNIRS</text>
+<text class="rm-sub" x="932" y="621" text-anchor="end">and hybrid EEG + fNIRS</text>
+</a>
+<path class="rm-link ahead" d="M456,616 H475 V656 H494"/>
+<a href="#eeg-fmri">
+<rect class="rm-leaf ahead" x="494" y="640" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="661" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="661">EEG-fMRI</text>
+<text class="rm-sub" x="932" y="661" text-anchor="end">artefacts and bimodal feedback</text>
+</a>
+<path class="rm-link ahead" d="M456,616 H475 V696 H494"/>
+<a href="#mobile-and-low-density-eeg">
+<rect class="rm-leaf ahead" x="494" y="680" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="701" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="701">Mobile and low-density EEG</text>
+<text class="rm-sub" x="932" y="701" text-anchor="end">few channels, small computers</text>
+</a>
+<path class="rm-link ahead" d="M268,854 H287 V790 H306"/>
+<rect class="rm-group ahead" x="306" y="774" width="150" height="32" rx="17"/>
+<text class="rm-group-text" x="381.0" y="795" text-anchor="middle">Closing the loop</text>
+<path class="rm-link ahead" d="M456,790 H475 V750 H494"/>
+<a href="#closed-loop-stimulation">
+<rect class="rm-leaf ahead" x="494" y="734" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="755" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="755">Closed-loop stimulation</text>
+<text class="rm-sub" x="932" y="755" text-anchor="end">TMS, tES, DBS, sound</text>
+</a>
+<path class="rm-link ahead" d="M456,790 H475 V790 H494"/>
+<a href="#deep-non-invasive-stimulation-and-stroke">
+<rect class="rm-leaf ahead" x="494" y="774" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="795" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="795">Deep stimulation and stroke</text>
+<text class="rm-sub" x="932" y="795" text-anchor="end">temporal interference, recovery</text>
+</a>
+<path class="rm-link ahead" d="M456,790 H475 V830 H494"/>
+<a href="#personalisation">
+<rect class="rm-leaf ahead" x="494" y="814" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="835" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="835">Personalisation</text>
+<text class="rm-sub" x="932" y="835" text-anchor="end">individual bands, optimised settings</text>
+</a>
+<path class="rm-link ahead" d="M268,854 H287 V904 H306"/>
+<rect class="rm-group ahead" x="306" y="888" width="150" height="32" rx="17"/>
+<text class="rm-group-text" x="381.0" y="909" text-anchor="middle">Methods</text>
+<path class="rm-link ahead" d="M456,904 H475 V884 H494"/>
+<a href="#foundation-models">
+<rect class="rm-leaf ahead" x="494" y="868" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="889" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="889">Foundation models</text>
+<text class="rm-sub" x="932" y="889" text-anchor="end">pretrained EEG encoders</text>
+</a>
+<path class="rm-link ahead" d="M456,904 H475 V924 H494"/>
+<a href="#benchmarks-and-validation">
+<rect class="rm-leaf ahead" x="494" y="908" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="929" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="929">Benchmarks and validation</text>
+<text class="rm-sub" x="932" y="929" text-anchor="end">ground truth, in CI</text>
+</a>
+<path class="rm-link ahead" d="M268,854 H287 V998 H306"/>
+<rect class="rm-group ahead" x="306" y="982" width="150" height="32" rx="17"/>
+<text class="rm-group-text" x="381.0" y="1003" text-anchor="middle">Studies and clinic</text>
+<path class="rm-link ahead" d="M456,998 H475 V978 H494"/>
+<a href="#research">
+<rect class="rm-leaf ahead" x="494" y="962" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="983" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="983">Research</text>
+<text class="rm-sub" x="932" y="983" text-anchor="end">controls, displays, paradigms</text>
+</a>
+<path class="rm-link ahead" d="M456,998 H475 V1018 H494"/>
+<a href="#clinical">
+<rect class="rm-leaf ahead" x="494" y="1002" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="1023" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="1023">Clinical</text>
+<text class="rm-sub" x="932" y="1023" text-anchor="end">monitoring indices, presets</text>
+</a>
+<path class="rm-link ahead" d="M268,854 H287 V1092 H306"/>
+<rect class="rm-group ahead" x="306" y="1076" width="150" height="32" rx="17"/>
+<text class="rm-group-text" x="381.0" y="1097" text-anchor="middle">Community</text>
+<path class="rm-link ahead" d="M456,1092 H475 V1072 H494"/>
+<a href="#interoperability">
+<rect class="rm-leaf ahead" x="494" y="1056" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="1077" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="1077">Interoperability</text>
+<text class="rm-sub" x="932" y="1077" text-anchor="end">BrainFlow, OpenViBE, Unity, NWB</text>
+</a>
+<path class="rm-link ahead" d="M456,1092 H475 V1112 H494"/>
+<a href="#open-data-and-standards">
+<rect class="rm-leaf ahead" x="494" y="1096" width="452" height="32" rx="9"/>
+<text class="rm-mark ahead" x="512" y="1117" text-anchor="middle">○</text>
+<text class="rm-title small" x="528" y="1117">Open data and standards</text>
+<text class="rm-sub" x="932" y="1117" text-anchor="end">a BIDS extension, a paper</text>
+</a>
+</svg><section id="what-is-built">
+<h2>What is built<a class="headerlink" href="#what-is-built" title="Link to this heading">#</a></h2>
+<p>A session runs from the amplifier to the feedback in one API. Data arrive over
+LSL, or from a mock player that replays a recording, so everything can be tried
+without hardware. Each window is cleaned (ASR, online ICA, adaptive LMS, GEDAI or
+Maxwell filtering), turned into one or more of 22 features in sensor or source
+space, and judged by a protocol, from fixed and adaptive thresholds to
+staircases, reinforcement learning and sham, or by a live classifier. Sixteen
+viewers and an operator panel, also readable in a browser on another computer,
+show the session as it runs. Afterwards a session is replayed window by window,
+a subject’s runs are compared, and everything is saved in BIDS with a report.
+The time each method takes is measured and published. <a class="reference internal" href="whats_new.html"><span class="doc">What’s new</span></a> lists
+the changes release by release.</p>
+</section>
+<section id="new-signals">
+<h2>New signals<a class="headerlink" href="#new-signals" title="Link to this heading">#</a></h2>
+<section id="intracranial-eeg">
+<h3>Intracranial EEG<a class="headerlink" href="#intracranial-eeg" title="Link to this heading">#</a></h3>
+<p>Stereo-EEG, ECoG and DBS recordings reach places scalp EEG cannot, at sampling
+rates of one to four kilohertz, and are where closed-loop work in epilepsy and
+movement disorders happens. MNE-RT will treat these contacts as channels of
+their own, with their scales and units, and refuse the features that need a
+scalp montage. References will follow the electrode shafts (bipolar, within a
+shaft, or to white matter), contacts will be placed on the brain with their
+anatomical labels so a region can be targeted by name, and high-gamma power,
+high-frequency oscillations and interictal spikes will be detected as the data
+arrive. MNE’s own sEEG and ECoG datasets will be the examples.</p>
+</section>
+<section id="opm-meg">
+<h3>OPM-MEG<a class="headerlink" href="#opm-meg" title="Link to this heading">#</a></h3>
+<p>Optically pumped magnetometers make MEG wearable: the sensors sit on the head,
+so people can move, and children and patients can be recorded who could not sit
+still in a cryogenic helmet. Their recordings carry fields that a conventional
+MEG room does not remove. MNE-RT will use MNE’s OPM support rather than its own:
+the homogeneous field correction is fitted on the baseline and applied to each
+window, the sensors’ movement is tracked, and windows are flagged, or the
+correction refused, where it cannot be done in time. An example will run on
+MNE’s public OPM data.</p>
+</section>
+<section id="fnirs">
+<h3>fNIRS<a class="headerlink" href="#fnirs" title="Link to this heading">#</a></h3>
+<p>Functional near-infrared spectroscopy measures blood oxygenation through the
+scalp. It is quiet, portable and tolerant of movement, which makes it a common
+choice for neurofeedback outside the lab, but it arrives as light intensity at a
+few samples per second and lags neural activity by several seconds. MNE-RT will
+convert intensity to optical density and to HbO and HbR as data arrive, with
+short-channel regression for the scalp’s blood flow. Signal quality will be
+checked online (the scalp coupling index), and features will be fitted to its
+slow time scale. EEG and fNIRS will run in one session at their own rates, with
+their features combined into one feedback value.</p>
+</section>
+<section id="eeg-fmri">
+<h3>EEG-fMRI<a class="headerlink" href="#eeg-fmri" title="Link to this heading">#</a></h3>
+<p>Recording EEG inside the scanner joins the temporal precision of EEG to the
+spatial precision of fMRI, and lets each guide the other’s feedback. The price
+is artefacts larger than the brain signal: the gradient artefact, locked to
+every slice, and the pulse artefact, locked to the heartbeat. MNE-RT will
+correct both as the scanner runs, from the scanner’s triggers and from R-peaks
+found online. It will take fMRI feedback from OpenNFT, one value per volume, and
+combine it with EEG features from window to window. This work starts from a
+contributor’s corrections and needs people who run EEG-fMRI to check it.</p>
+</section>
+<section id="mobile-and-low-density-eeg">
+<h3>Mobile and low-density EEG<a class="headerlink" href="#mobile-and-low-density-eeg" title="Link to this heading">#</a></h3>
+<p>Many studies, and most uses outside the lab, run on a few dry electrodes, a
+headband or an ear piece, and on a laptop or a small board instead of a
+workstation. MNE-RT will support montages of one to eight channels. Features
+that need more channels, or a head model, will refuse and say why. It will also
+detect movement artefacts, using an accelerometer where the headset streams one,
+and handle the layouts and references of ear-EEG. Which features keep up on a
+Raspberry Pi or a Jetson, and how fast, will be measured and published like the
+rest of the latency page.</p>
+</section>
+</section>
+<section id="closing-the-loop">
+<h2>Closing the loop<a class="headerlink" href="#closing-the-loop" title="Link to this heading">#</a></h2>
+<section id="closed-loop-stimulation">
+<h3>Closed-loop stimulation<a class="headerlink" href="#closed-loop-stimulation" title="Link to this heading">#</a></h3>
+<p>Stimulating the brain at the right moment, in a given state or at a given phase
+of an oscillation, can change what the stimulation does. MNE-RT will drive
+stimulators through a safety layer first: rate and refractory limits, a cap on
+pulses, a kill switch, sham, and a log of every pulse. On top of it come TMS
+triggered by brain state with MEPs measured from EMG, transcranial electrical
+stimulation at the person’s own frequencies, adaptive DBS on local field
+potentials, and sounds timed to slow oscillations in sleep. Each pulse is saved
+with its reason and timing. Where sub-millisecond timing is needed, MNE-RT
+decides and a dedicated timing system delivers the pulse.</p>
+</section>
+<section id="deep-non-invasive-stimulation-and-stroke">
+<h3>Deep non-invasive stimulation and stroke<a class="headerlink" href="#deep-non-invasive-stimulation-and-stroke" title="Link to this heading">#</a></h3>
+<p>Temporal interference stimulation reaches deep structures such as the striatum
+or the hippocampus without surgery: two kilohertz currents interfere, and only
+their slow difference stimulates. Combining it with EEG opens closed-loop deep
+stimulation. MNE-RT will drive it, behind the same safety layer, from brain
+state or from the phase of a motor-learning task. It will check that the EEG
+recorded during stimulation is usable, and take the target from an electric-field
+model so that stimulation and feedback address the same region. For stroke
+rehabilitation, it will compute markers of motor recovery live (the balance
+between the hemispheres, the affected side’s activity during movement, the
+coupling of brain and muscle) and follow a patient’s recovery over weeks.</p>
+</section>
+<section id="personalisation">
+<h3>Personalisation<a class="headerlink" href="#personalisation" title="Link to this heading">#</a></h3>
+<p>People’s rhythms differ: alpha peaks anywhere from about 8 to 12 Hz, and a fixed
+band can miss a person’s own. MNE-RT will find each person’s peak frequencies on
+the baseline and centre the feedback bands on them. Across runs, it will choose
+a protocol’s or a stimulation’s settings by Bayesian optimisation towards a
+stated outcome, logging every choice. Decoders will keep learning during a
+session, within a bounded cost per window and with a way back, and carry over
+to the next session or the next person after recentring on their baseline.</p>
+</section>
+</section>
+<section id="methods">
+<h2>Methods<a class="headerlink" href="#methods" title="Link to this heading">#</a></h2>
+<section id="foundation-models">
+<h3>Foundation models<a class="headerlink" href="#foundation-models" title="Link to this heading">#</a></h3>
+<p>Large models pretrained on thousands of hours of EEG learn representations that
+transfer across people and tasks, and could shorten the calibration a decoder
+needs. MNE-RT will use them through maintained packages rather than its own
+code: a pretrained encoder, frozen, with a small head fitted on the calibration
+run. A model expects its own channels, sampling rate and window length, so the
+data are mapped to it before the session, and a model is refused when it cannot
+be mapped exactly or cannot run within the window. Inference will run on CPU or
+GPU, and a model can be fine-tuned between sessions on a person’s saved data.
+Each model’s licence is checked, and an example compares one against a classic
+decoder, saying plainly where it does not help.</p>
+</section>
+<section id="benchmarks-and-validation">
+<h3>Benchmarks and validation<a class="headerlink" href="#benchmarks-and-validation" title="Link to this heading">#</a></h3>
+<p>A real-time result is only as good as the evidence that it is right. Each
+feature will be checked against simulated signals whose answer is known, across
+noise levels, window lengths and channel counts, and against the offline result
+MNE and its companion packages give on the same data. Decoders will be scored
+on public BCI datasets through MOABB, run causally as a session would run them.
+Artifact corrections will be scored on recordings with known artefacts added.
+The loop’s latency will be checked in continuous integration, so a change that
+slows it down fails before it is merged.</p>
+</section>
+</section>
+<section id="studies-and-clinic">
+<h2>Studies and clinic<a class="headerlink" href="#studies-and-clinic" title="Link to this heading">#</a></h2>
+<section id="research">
+<h3>Research<a class="headerlink" href="#research" title="Link to this heading">#</a></h3>
+<p>A neurofeedback or BCI study needs more than the loop. MNE-RT will add a display
+for the participant, apart from the operator’s, with visual or auditory
+feedback. It will add yoked sham, where a participant sees another’s feedback,
+the control most trials use, and put the CRED-nf reporting checklist in the
+session report. Learning curves will follow a participant across sessions.
+Custom features will be registered without subclassing, and BCI paradigms such
+as SSVEP and P300 will have decoders of their own. Further on come hyperscanning
+(two people in one session, with inter-brain synchrony as a feature) and
+peripheral signals such as breathing, heart-rate variability and pupil size.</p>
+</section>
+<section id="clinical">
+<h3>Clinical<a class="headerlink" href="#clinical" title="Link to this heading">#</a></h3>
+<p>In the clinic, real-time EEG is for monitoring as much as for feedback. MNE-RT
+will add the indices used in neonatal and intensive care (amplitude-integrated
+EEG, spectral edge frequency, burst suppression), online seizure detection with
+an alarm, and causal sleep staging. Established protocols, such as SMR and
+theta/beta training, will come as presets with their references and an example
+each. Saving will de-identify the data and keep an audit trail of every setting
+changed. MNE-RT is for research and is not a medical device.</p>
+</section>
+</section>
+<section id="community">
+<h2>Community<a class="headerlink" href="#community" title="Link to this heading">#</a></h2>
+<section id="interoperability">
+<h3>Interoperability<a class="headerlink" href="#interoperability" title="Link to this heading">#</a></h3>
+<p>MNE-RT should fit into the setups labs already have. BrainFlow will bring the
+boards it supports, from OpenBCI to Muse, without an LSL app in between, and
+bridges will connect OpenViBE and Timeflux, so their streams come in and MNE-RT’s
+features go out on one clock. Feedback clients for Unity and PsychoPy will
+receive MNE-RT’s feedback, each with an example to start from. Sessions will
+also be saved as NWB next to BIDS.</p>
+</section>
+<section id="open-data-and-standards">
+<h3>Open data and standards<a class="headerlink" href="#open-data-and-standards" title="Link to this heading">#</a></h3>
+<p>Neurofeedback studies are hard to compare when each lab saves its sessions its
+own way. MNE-RT’s session files already hold each window’s features,
+thresholds, rewards and protocol state. They will be proposed, with the BIDS
+community, as a BIDS extension for neurofeedback. A shared dataset of example
+sessions, simulated and, with consent, real, will go on OpenNeuro for the
+examples and the benchmarks. A methods paper will describe the package and its
+benchmarks, so it can be cited.</p>
+</section>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="whats_new.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">What’s new</p>
+      </div>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-built">What is built</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#new-signals">New signals</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#intracranial-eeg">Intracranial EEG</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#opm-meg">OPM-MEG</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fnirs">fNIRS</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eeg-fmri">EEG-fMRI</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#mobile-and-low-density-eeg">Mobile and low-density EEG</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#closing-the-loop">Closing the loop</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#closed-loop-stimulation">Closed-loop stimulation</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#deep-non-invasive-stimulation-and-stroke">Deep non-invasive stimulation and stroke</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#personalisation">Personalisation</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#methods">Methods</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#foundation-models">Foundation models</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#benchmarks-and-validation">Benchmarks and validation</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#studies-and-clinic">Studies and clinic</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#research">Research</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#clinical">Clinical</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#community">Community</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#interoperability">Interoperability</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#open-data-and-standards">Open data and standards</a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2024-2026, Payam S. Shabestari.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

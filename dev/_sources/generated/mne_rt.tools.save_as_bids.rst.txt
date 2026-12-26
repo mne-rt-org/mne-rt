@@ -1,0 +1,9 @@
+﻿mne\_rt.tools.save\_as\_bids
+============================
+
+.. currentmodule:: mne_rt.tools
+
+.. autofunction:: save_as_bids
+
+.. minigallery:: mne_rt.tools.save_as_bids
+   :add-heading: Examples using ``save_as_bids``

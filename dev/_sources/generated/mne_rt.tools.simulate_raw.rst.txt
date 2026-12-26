@@ -1,0 +1,9 @@
+﻿mne\_rt.tools.simulate\_raw
+===========================
+
+.. currentmodule:: mne_rt.tools
+
+.. autofunction:: simulate_raw
+
+.. minigallery:: mne_rt.tools.simulate_raw
+   :add-heading: Examples using ``simulate_raw``

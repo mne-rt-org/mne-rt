@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Visualisation &#8212; MNE-RT</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=b8ea96e0" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=7a9cdf0a"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/sg-tags.js?v=d80f6fa4"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'visualization';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://mne-rt-org.github.io/mne-rt/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="RawPlot" href="viz/rawplot.html" />
+    <link rel="prev" title="mne_rt.set_log_level" href="generated/mne_rt.set_log_level.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="_static/mne_rt_logo.png" class="logo__image only-light" alt="MNE-RT - Home"/>
+    <img src="_static/mne_rt_logo_dark.png" class="logo__image only-dark pst-js-only" alt="MNE-RT - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="get_started.html">
+    Get started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="auto_tutorials/index.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API Reference
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Visualisation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="cli.html">
+    CLI
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="denoising.html">
+    Artifact Correction
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="modalities.html">
+    Real-time Feature Modalities
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="decoding.html">
+    Real-time Decoding
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="protocols.html">
+    NF Protocols
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="latency.html">
+    Latency
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="whats_new.html">
+    What’s new
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="roadmap.html">
+    Roadmap
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="get_started.html">
+    Get started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="auto_tutorials/index.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API Reference
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Visualisation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="cli.html">
+    CLI
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="denoising.html">
+    Artifact Correction
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="modalities.html">
+    Real-time Feature Modalities
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="decoding.html">
+    Real-time Decoding
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="protocols.html">
+    NF Protocols
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="latency.html">
+    Latency
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="whats_new.html">
+    What’s new
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="roadmap.html">
+    Roadmap
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="viz/rawplot.html">RawPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/psdplot.html">PSDPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/spectrogramplot.html">SpectrogramPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/nfplot.html">NFPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/topomapplot.html">TopomapPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/brainplot.html">BrainPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/connectivityplot.html">ConnectivityPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/evokedbrainplot.html">EvokedBrainPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/epochplot.html">EpochPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/butterflyplot.html">ButterflyPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/compareevoked.html">CompareEvoked</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/topoplot.html">TopoPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/tfrplot.html">TFRPlot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/operatorpanel.html">OperatorPanel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/sessionmonitor.html">SessionMonitor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/sessionreplay.html">SessionReplay</a></li>
+<li class="toctree-l1"><a class="reference internal" href="viz/runcomparison.html">RunComparison</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Visualisation</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="visualisation">
+<span id="visualization"></span><h1>Visualisation<a class="headerlink" href="#visualisation" title="Link to this heading">#</a></h1>
+<p>Each viewer is a window of its own. In a neurofeedback session,
+<a class="reference internal" href="generated/mne_rt.RTStream.html#mne_rt.RTStream.record_main" title="mne_rt.RTStream.record_main"><code class="xref py py-meth docutils literal notranslate"><span class="pre">record_main()</span></code></a> opens the ones named in <code class="docutils literal notranslate"><span class="pre">viewers=</span></code>
+(the signal, feedback, source and operator windows) and feeds them; the
+epochs and evoked viewers are made and fed by hand, and
+<a class="reference internal" href="generated/mne_rt.viz.SessionReplay.html#mne_rt.viz.SessionReplay" title="mne_rt.viz.SessionReplay"><code class="xref py py-class docutils literal notranslate"><span class="pre">SessionReplay</span></code></a> and <a class="reference internal" href="generated/mne_rt.viz.RunComparison.html#mne_rt.viz.RunComparison" title="mne_rt.viz.RunComparison"><code class="xref py py-class docutils literal notranslate"><span class="pre">RunComparison</span></code></a>
+read saved sessions; <a class="reference internal" href="generated/mne_rt.SessionMonitor.html#mne_rt.SessionMonitor" title="mne_rt.SessionMonitor"><code class="xref py py-class docutils literal notranslate"><span class="pre">SessionMonitor</span></code></a> shows the session in a
+web browser. The live ones refresh from a timer and read from a queue, so
+none of them can hold up acquisition. Pick one by what you need to see.</p>
+<section id="live-signal">
+<h2>Live signal<a class="headerlink" href="#live-signal" title="Link to this heading">#</a></h2>
+<p>What the amplifier sends, before it becomes feedback.</p>
+<div class="viz-gallery">
+  <a class="viz-card" href="viz/rawplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/RawPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">RawPlot</span>
+      <span class="viz-card-what">The raw traces, scrolling.</span>
+      <span class="viz-card-when">Check the signal before and during a session: bad channels, artifacts, filters.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/psdplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/PSDPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">PSDPlot</span>
+      <span class="viz-card-what">The power spectrum of each channel, on a scalp map, against the baseline's.</span>
+      <span class="viz-card-when">Check that the band you train is there.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/spectrogramplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/SpectrogramPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">SpectrogramPlot</span>
+      <span class="viz-card-what">Power over time and frequency, scrolling.</span>
+      <span class="viz-card-when">Watch a rhythm come and go.</span>
+    </span>
+  </a>
+</div></section>
+<section id="feedback">
+<h2>Feedback<a class="headerlink" href="#feedback" title="Link to this heading">#</a></h2>
+<p>What the participant is trained on, and where on the scalp.</p>
+<div class="viz-gallery">
+  <a class="viz-card" href="viz/nfplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/NFPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">NFPlot</span>
+      <span class="viz-card-what">The features the participant is trained on, with their thresholds and rewards.</span>
+      <span class="viz-card-when">The main window of a neurofeedback session.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/topomapplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/TopomapPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">TopomapPlot</span>
+      <span class="viz-card-what">Band power over the scalp, live.</span>
+      <span class="viz-card-when">See where a rhythm is and whether it moves.</span>
+    </span>
+  </a>
+</div></section>
+<section id="source-and-connectivity">
+<h2>Source and connectivity<a class="headerlink" href="#source-and-connectivity" title="Link to this heading">#</a></h2>
+<p>The same, on the cortex and between regions.</p>
+<div class="viz-gallery">
+  <a class="viz-card" href="viz/brainplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/BrainPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">BrainPlot</span>
+      <span class="viz-card-what">Source activity on the cortex, live.</span>
+      <span class="viz-card-when">For feedback in source space.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/connectivityplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/ConnectivityPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">ConnectivityPlot</span>
+      <span class="viz-card-what">The pairs a connectivity feature computes, live.</span>
+      <span class="viz-card-when">For connectivity feedback.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/evokedbrainplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/EvokedBrainPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">EvokedBrainPlot</span>
+      <span class="viz-card-what">Each condition's evoked response on the cortex, as epochs arrive.</span>
+      <span class="viz-card-when">For ERP studies in source space.</span>
+    </span>
+  </a>
+</div></section>
+<section id="epochs-and-evoked">
+<h2>Epochs and evoked<a class="headerlink" href="#epochs-and-evoked" title="Link to this heading">#</a></h2>
+<p>Responses to events, building up as trials arrive.</p>
+<div class="viz-gallery">
+  <a class="viz-card" href="viz/epochplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/EpochPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">EpochPlot</span>
+      <span class="viz-card-what">The signal with its triggers and epochs.</span>
+      <span class="viz-card-when">Check that events arrive and epochs are cut where they should be.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/butterflyplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/ButterflyPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">ButterflyPlot</span>
+      <span class="viz-card-what">Every channel's evoked response, per condition.</span>
+      <span class="viz-card-when">See an ERP build up as trials arrive.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/compareevoked.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/CompareEvoked-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">CompareEvoked</span>
+      <span class="viz-card-what">Conditions overlaid on chosen channels, with their peaks.</span>
+      <span class="viz-card-when">Compare conditions during the session.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/topoplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/TopoPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">TopoPlot</span>
+      <span class="viz-card-what">The evoked response at each electrode, on the scalp layout.</span>
+      <span class="viz-card-when">See where it appears.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/tfrplot.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/TFRPlot-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">TFRPlot</span>
+      <span class="viz-card-what">Time-frequency power per condition.</span>
+      <span class="viz-card-when">Event-related changes in a rhythm, such as ERD and ERS.</span>
+    </span>
+  </a>
+</div></section>
+<section id="operator-and-replay">
+<h2>Operator and replay<a class="headerlink" href="#operator-and-replay" title="Link to this heading">#</a></h2>
+<p>For the experimenter during a session, and for everyone after it.</p>
+<div class="viz-gallery">
+  <a class="viz-card" href="viz/operatorpanel.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/OperatorPanel-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">OperatorPanel</span>
+      <span class="viz-card-what">The experimenter's window: session state, signal quality, pause, marks and notes.</span>
+      <span class="viz-card-when">Keep it open during every session.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/sessionmonitor.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/SessionMonitor-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">SessionMonitor</span>
+      <span class="viz-card-what">The session in a web browser, read-only: progress, each feature with its threshold, channels and notes.</span>
+      <span class="viz-card-when">For an operator outside the shielded room, on any computer or tablet.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/sessionreplay.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/SessionReplay-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">SessionReplay</span>
+      <span class="viz-card-what">Scrub through a saved session: raw signal, features, rewards and markers.</span>
+      <span class="viz-card-when">For debriefing and teaching.</span>
+    </span>
+  </a>
+  <a class="viz-card" href="viz/runcomparison.html">
+    <span class="viz-card-frame"><video class="viz-card-media" src="https://mne-rt-org.github.io/mne-rt/_media/RunComparison-1.4.mp4#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video></span>
+    <span class="viz-card-body">
+      <span class="viz-card-title">RunComparison</span>
+      <span class="viz-card-what">Several runs side by side, with their block averages, reward rates and the effect over runs.</span>
+      <span class="viz-card-when">Compare runs within and across sessions.</span>
+    </span>
+  </a>
+</div><script>
+// A card's clip plays only while it is on screen, and not at all for
+// readers who asked for less motion.
+(function () {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var seen = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (e.isIntersecting) { e.target.play().catch(function () {}); } else { e.target.pause(); }
+    });
+  }, { threshold: 0.4 });
+  document.querySelectorAll("video.viz-card-media").forEach(function (v) { seen.observe(v); });
+})();
+</script><div class="toctree-wrapper compound">
+</div>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="generated/mne_rt.set_log_level.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">mne_rt.set_log_level</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="viz/rawplot.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">RawPlot</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#live-signal">Live signal</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#feedback">Feedback</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#source-and-connectivity">Source and connectivity</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#epochs-and-evoked">Epochs and evoked</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#operator-and-replay">Operator and replay</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2024-2026, Payam S. Shabestari.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

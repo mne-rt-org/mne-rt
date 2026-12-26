@@ -1,0 +1,9 @@
+﻿mne\_rt.tools.simulate\_nf\_session
+===================================
+
+.. currentmodule:: mne_rt.tools
+
+.. autofunction:: simulate_nf_session
+
+.. minigallery:: mne_rt.tools.simulate_nf_session
+   :add-heading: Examples using ``simulate_nf_session``

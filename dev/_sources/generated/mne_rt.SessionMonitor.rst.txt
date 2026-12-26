@@ -1,0 +1,35 @@
+﻿mne\_rt.SessionMonitor
+======================
+
+.. currentmodule:: mne_rt
+
+.. autoclass:: SessionMonitor
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SessionMonitor.__init__
+      ~SessionMonitor.close
+      ~SessionMonitor.state
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SessionMonitor.page_url
+      ~SessionMonitor.port
+      ~SessionMonitor.url
+   
+   
+
+.. minigallery:: mne_rt.SessionMonitor
+   :add-heading: Examples using ``SessionMonitor``

@@ -1,0 +1,9 @@
+﻿mne\_rt.set\_log\_level
+=======================
+
+.. currentmodule:: mne_rt
+
+.. autofunction:: set_log_level
+
+.. minigallery:: mne_rt.set_log_level
+   :add-heading: Examples using ``set_log_level``

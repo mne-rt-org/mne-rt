@@ -1,0 +1,9 @@
+﻿mne\_rt.resolve\_rois
+=====================
+
+.. currentmodule:: mne_rt
+
+.. autofunction:: resolve_rois
+
+.. minigallery:: mne_rt.resolve_rois
+   :add-heading: Examples using ``resolve_rois``
