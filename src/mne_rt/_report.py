@@ -20,7 +20,7 @@ from mne.io import RawArray
 
 from mne_rt._logging import logger, verbose
 from mne_rt._naming import split_modality
-from mne_rt._saving import _matching_verdicts
+from mne_rt._saving import _judged_mask, _matching_verdicts
 from mne_rt.tools.bids_io import _build_bids_stem, describe_nf_columns, write_nf_beh_tsv
 from mne_rt.viz._labels import _label_for, _unit_for
 
@@ -362,6 +362,9 @@ class _ReportMixin:
                     hit = np.asarray(rewarded[mod], dtype=bool)[: len(vals)]
                 else:  # reward_data set by hand: a magnitude above 0
                     hit = np.asarray(rewards.get(mod, []), dtype=float)[: len(vals)] > 0
+                # Out of the windows judged, as the reward rates are.
+                mask = _judged_mask(self, mod)
+                n_judged = len(hit) if mask is None else int(np.sum(mask[: len(hit)]))
                 if hit.size and hit.any():
                     ax.plot(
                         t[: len(hit)][hit],
@@ -370,7 +373,7 @@ class _ReportMixin:
                         ms=5,
                         color="#c0392b",
                         zorder=4,
-                        label=f"rewarded ({int(hit.sum())}/{len(hit)})",
+                        label=f"rewarded ({int(hit.sum())}/{n_judged})",
                     )
                 judged = np.asarray(
                     (getattr(self, "threshold_data", {}) or {}).get(mod, []), dtype=float

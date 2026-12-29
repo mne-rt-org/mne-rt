@@ -323,7 +323,7 @@ def _nf_columns(*, nf_data, windows=None, reward=None, snr=None, threshold=None,
     for name, vals in (rewarded or {}).items():
         if vals:
             columns.append(f"rewarded_{name}")
-            combined[f"rewarded_{name}"] = [int(v) for v in vals]
+            combined[f"rewarded_{name}"] = [None if v is None else int(v) for v in vals]
     for name, vals in (threshold or {}).items():
         if vals:
             columns.append(f"threshold_{name}")
@@ -381,7 +381,8 @@ def write_nf_beh_tsv(
         Session metadata for the sidecar (``sfreq_hz``, ``winsize_s`` …).
     rewarded : dict | None
         ``{modality: [whether rewarded, per window]}``, written as
-        ``rewarded_<modality>`` (1 or 0). A rewarded window's magnitude can be 0.
+        ``rewarded_<modality>`` (1 or 0; ``None``, written n/a, for a window the
+        protocol did not judge). A rewarded window's magnitude can be 0.
 
         .. versionadded:: 1.4.0
 
@@ -562,7 +563,11 @@ def _column_descriptions(columns: list, meta: dict) -> dict:
         elif col.startswith("rewarded_"):
             descriptions[col] = {
                 "LongName": f"Rewarded for {col[len('rewarded_') :]}",
-                "Description": "Whether the protocol rewarded the window.",
+                "Description": (
+                    "Whether the protocol rewarded the window; n/a where it did not "
+                    "judge it (feedback off, warmup, a rejected window, a condition "
+                    "without a protocol)."
+                ),
                 "Levels": {"0": "not rewarded", "1": "rewarded"},
             }
         elif col.startswith("threshold_"):

@@ -802,6 +802,78 @@ def test_a_rewarded_window_is_saved_as_rewarded_whatever_its_magnitude(tmp_path)
     assert "rewarded_sensor_power" not in payload["data"]
 
 
+class _NoLevel:
+    """Rewards every window it judges, with no threshold to save (as LinearTrend)."""
+
+    def evaluate(self, value):
+        return True, 1.0
+
+
+def test_windows_a_protocol_did_not_judge_are_saved_as_such(tmp_path):
+    """With no threshold saved, the judged windows came from the values, so the
+    warm-up's windows counted as misses and the reward rate read low."""
+    import mne
+
+    from mne_rt._runs import judged, load_session, reward_rates
+
+    info = mne.create_info(["Fp1", "Fp2", "C3", "C4"], 256.0, "eeg")
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=8.0,
+            winsize=1.0,
+            modality="sensor_power",
+            normalize={"warmup": 3},  # its first windows are not judged
+            viewers=[],
+            protocol=_NoLevel(),
+        )
+    finally:
+        saved = nf.save(bids_tsv=True)
+    n = len(nf.nf_data["sensor_power"])
+    w = nf.rewarded_data["sensor_power"].index(True)  # the warm-up's windows
+    assert n > w + 2 and w > 0
+    assert nf.rewarded_data["sensor_power"] == [False] * w + [True] * (n - w)
+    payload = json.loads(saved["nf_data"].read_text())
+    assert payload["data"]["rewarded_sensor_power"] == [None] * w + [1] * (n - w)
+    rows = [r.split("\t") for r in saved["nf_tsv"].read_text().splitlines()]
+    col = rows[0].index("rewarded_sensor_power")
+    assert [r[col] for r in rows[1:]] == ["n/a"] * w + ["1"] * (n - w)
+    ns = SimpleNamespace()
+    load_session(ns, payload)
+    assert judged(ns, "sensor_power").tolist() == [False] * w + [True] * (n - w)
+    assert reward_rates(ns, "sensor_power", [])["all windows"] == 1.0
+    assert payload["meta"]["rewarded_unjudged"] == ["sensor_power"]
+    # The report counts the same windows.
+    import matplotlib.pyplot as plt
+
+    fig, _ = nf._report_timeline_figure(["sensor_power"], markers=False, quality=False)
+    labels = [t.get_text() for ax in fig.axes if ax.get_legend() for t in ax.get_legend().texts]
+    plt.close(fig)
+    assert f"rewarded ({n - w}/{n - w})" in labels
+    # Verdicts set by hand, of the same length: theirs, not masked by the session's.
+    nf.rewarded_data = {"sensor_power": [True] * n}
+    payload = json.loads(nf.save()["nf_data"].read_text())
+    assert payload["data"]["rewarded_sensor_power"] == [1] * n
+    assert "rewarded_unjudged" not in payload["meta"]
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "n", "expected"),
+    [
+        ([{"a": True}, {}, {"a": False}, {"b": True}], 5, {"a": [1, 0], "b": [1]}),
+        ([{"a": True}, {"a": False}, {"a": True}], 2, {"a": [0, 1]}),  # the last n
+        ([{}, {}], 3, {"a": [], "b": []}),  # judged by none yet
+        ([{"a": True}] + [{}] * 5, 3, {"a": []}),  # beyond the walk's span
+    ],
+)
+def test_the_operator_panel_rate_is_over_judged_windows(verdicts, n, expected):
+    from mne_rt.rt_stream import _recent_verdicts
+
+    mods = ["a", "b"] if "b" in expected else ["a"]
+    assert _recent_verdicts(verdicts, mods, n, span=5) == expected
+
+
 def test_a_saved_session_says_how_its_baseline_compares_and_replays_with_it(tmp_path):
     pytest.importorskip("qtpy")
     import mne

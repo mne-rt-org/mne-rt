@@ -46,6 +46,30 @@ def _matching_verdicts(nf) -> dict:
     }
 
 
+def _judged_mask(nf, m: str) -> Optional[list]:
+    """Which windows ``m``'s protocol judged, while ``rewarded_data[m]`` is still
+    the session's own list; None once it was replaced by hand, or before 1.4."""
+    entry = (getattr(nf, "_judged", {}) or {}).get(m)
+    flags = (getattr(nf, "rewarded_data", {}) or {}).get(m)
+    if entry is None or entry[0] is not flags or len(entry[1]) != len(flags):
+        return None
+    return entry[1]
+
+
+def _saved_verdicts(nf) -> tuple[dict, list]:
+    """:func:`_matching_verdicts` as saved: 1 or 0 where the protocol judged the
+    window, None (n/a) where it did not; and the modalities saved so."""
+    out, masked = {}, []
+    for m, v in _matching_verdicts(nf).items():
+        mask = _judged_mask(nf, m)
+        if mask is None:
+            out[m] = [int(bool(x)) for x in v]
+        else:
+            out[m] = [int(bool(x)) if ok else None for x, ok in zip(v, mask)]
+            masked.append(m)
+    return out, masked
+
+
 class _SaveMixin:
     """:meth:`~mne_rt.RTStream.save`, :meth:`~mne_rt.RTStream.load_nf_data` and
     the tables they write. Mixed into :class:`~mne_rt.RTStream`."""
@@ -194,7 +218,8 @@ class _SaveMixin:
             per-window SNR series is included in ``"data"`` under the key
             ``"snr_db"``.  For each modality with a protocol, ``"data"`` also
             holds ``"reward_<modality>"`` (the reward magnitude per window),
-            ``"rewarded_<modality>"`` (1 when the window was rewarded) and
+            ``"rewarded_<modality>"`` (1 when the window was rewarded, 0 when
+            not, n/a when its protocol did not judge it) and
             ``"threshold_<modality>"`` (the threshold it was judged against).
         acq_delay : bool, default True
             Include acquisition-loop timing in the delays file (only
@@ -356,10 +381,13 @@ class _SaveMixin:
             for m, vals in reward.items():
                 if vals:
                     payload["data"][f"reward_{m}"] = [_ser(v) for v in vals]
-            rewarded = _matching_verdicts(self)
+            rewarded, masked = _saved_verdicts(self)
             for m, vals in rewarded.items():
                 if vals:
-                    payload["data"][f"rewarded_{m}"] = [int(v) for v in vals]
+                    payload["data"][f"rewarded_{m}"] = vals
+            if masked:
+                # Whose rewarded_ marks a window not judged n/a: there a 0 is a 0.
+                payload["meta"]["rewarded_unjudged"] = masked
             threshold = getattr(self, "threshold_data", {}) or {}
             for m, vals in threshold.items():
                 if vals:

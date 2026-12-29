@@ -92,10 +92,13 @@ def load_session(ns, payload: dict) -> None:
     ns._slot_t0 = np.fmax(np.nan_to_num(prev, nan=-np.inf), ns._win_t0)
     ns._values = {m: _per_window(data[m], n) for m in ns._mods}
     ns._rewarded = {}
+    ns._judged = {}
     for m in ns._mods:
         r, magnitude = data.get(f"rewarded_{m}"), data.get(f"reward_{m}")
         if r is not None:  # saved from 1.4
             ns._rewarded[m] = np.nan_to_num(_per_window(r, n)) > 0
+            if m in (meta.get("rewarded_unjudged") or ()):
+                ns._judged[m] = np.isfinite(_per_window(r, n))
         elif magnitude is not None:  # before: a rewarded window of magnitude 0 is missed
             ns._rewarded[m] = np.nan_to_num(_per_window(magnitude, n)) > 0
     # The level each window was judged against (saved from 1.4), NaN where none.
@@ -141,11 +144,14 @@ def load_session(ns, payload: dict) -> None:
 def judged(ns, m: str) -> np.ndarray:
     """The windows whose ``m`` the protocol judged, from a loaded session.
 
-    Where the session saved the level each window was judged against, the
-    windows with one; for an older file, those whose feedback was on.
+    Where the session saved which (``rewarded_`` n/a where not), those; else
+    where it saved the level each window was judged against, the windows with
+    one; for an older file, those whose feedback was on.
     """
     if m not in ns._rewarded:
         return np.zeros(ns._win_t0.size, dtype=bool)
+    if m in getattr(ns, "_judged", {}):
+        return ns._judged[m]
     thr = ns._thresholds.get(m)
     if thr is not None and np.isfinite(thr).any():
         return np.isfinite(thr)

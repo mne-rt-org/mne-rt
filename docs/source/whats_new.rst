@@ -129,7 +129,7 @@ Bug fixes
   protocol; evaluation now starts with the first computed value and still
   runs for a genuine ``0.0`` after warmup.
 - A rewarded window whose reward magnitude was 0 (a protocol's first window, say) was read as not rewarded in the saved files, the session replay, the run comparison, the report and the operator panel.
-  Sessions now save whether each window was rewarded, as ``rewarded_<modality>`` and ``nf.rewarded_data``.
+  Sessions now save whether each window was rewarded, as ``rewarded_<modality>`` (n/a where the protocol did not judge it) and ``nf.rewarded_data``.
 - :class:`~mne_rt.protocols.TransferProtocol` weights each new sample by ``adapt_rate`` consistently in
   its mean and variance, so a small positive ``adapt_rate`` no longer shrinks the variance and inflates
   z-scores.
