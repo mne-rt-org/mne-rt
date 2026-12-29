@@ -115,6 +115,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- ORICA and single-band GEDAI blink templates now work on a plain install: ``onnxruntime`` is a core
+  dependency, and :func:`~mne_rt.tools.create_blink_template` checks for an ICLabel backend before
+  fitting ICA, failing fast with install instructions if none is present.
 - ``gate_conditions`` given as marker codes (``[1]``) muted the whole run: windows carry their code as a string. A code now matches, and
   a name that no window can carry (without a ``marker_id`` map) is refused before the run, as a misspelt one already was.
 - A window that fails after its protocols judged it is now undone in them too, as it already was in the saved data:

@@ -4955,7 +4955,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         Notes
         -----
-        ICLabel needs onnxruntime or PyTorch installed.
+        ICLabel runs through onnxruntime, which mne-rt depends on (PyTorch
+        also works if installed); the backend is checked before ICA is fitted.
 
         Examples
         --------
