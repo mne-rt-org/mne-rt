@@ -115,6 +115,7 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.create_report` escapes condition names and the other text it puts in its tables, so a name with ``<`` or ``&`` no longer breaks the page.
 - ORICA and single-band GEDAI blink templates now work on a plain install: ``onnxruntime`` is a core
   dependency, and :func:`~mne_rt.tools.create_blink_template` checks for an ICLabel backend before
   fitting ICA, failing fast with install instructions if none is present.
