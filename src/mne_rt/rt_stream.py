@@ -271,6 +271,28 @@ def _session_timing(stream) -> tuple:
     return local_clock, time.sleep
 
 
+def _recent_verdicts(verdicts: list, mods, n: int, span: int = 1000) -> dict:
+    """Each modality's last ``n`` verdicts, oldest first, over the windows its
+    protocol judged: a window it did not judge is no 0 in its reward rate.
+
+    Walks back from the newest window until each has ``n``, and over at most
+    ``span`` windows: a modality rarely judged shows fewer, not a longer walk on
+    the main thread each tick.
+    """
+    out: dict = {m: [] for m in mods}
+    wanted = set(mods)
+    for k in range(len(verdicts) - 1, max(-1, len(verdicts) - 1 - span), -1):
+        if not wanted:
+            break
+        v = verdicts[k]
+        for m in list(wanted):
+            if m in v:
+                out[m].append(int(bool(v[m])))
+                if len(out[m]) >= n:
+                    wanted.discard(m)
+    return {m: r[::-1] for m, r in out.items()}
+
+
 def _condition_label(key: Any, labels: dict) -> Optional[str]:
     """The label of the windows a condition key stands for, or None if none can.
 
@@ -4264,6 +4286,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             # what the operator asks for, acted on here on the main thread.
             op_timer: Optional[QTimer] = None
             if op_panel is not None:
+                from mne_rt.viz.operator_panel import _RECENT as _OP_RECENT
+
                 _op_warned = [False]
 
                 def _pump_operator() -> None:
@@ -4284,7 +4308,11 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                                 )
                                 for m in _display_mods
                             ],
-                            rewards=sess.rewarded_data,
+                            rewards=_recent_verdicts(
+                                sess.win_crossed,
+                                [m for m in _display_mods if m in _proto_map],
+                                _OP_RECENT,
+                            ),
                             n_markers=len(sess.markers),
                             condition=sess.op_condition,
                             quality=sess.op_quality,
@@ -4385,6 +4413,14 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         self.nf_data = dict(fin.nf_data)
         self.reward_data = dict(fin.reward_data)
         self.rewarded_data = {m: [bool(x) for x in v] for m, v in fin.rewarded_data.items()}
+        # Saved as n/a in `rewarded_`: a window its protocol did not judge (gated,
+        # paused, rejected, warming up, a condition without one) is not a 0.
+        # Kept with the list it describes: verdicts set by hand afterwards are not
+        # masked by the session's.
+        self._judged = {
+            m: (self.rewarded_data[m], [m in v for v in fin.win_crossed])
+            for m in self.rewarded_data
+        }
         self.threshold_data = dict(fin.threshold_data)
         self._zscore_normalize = zscore_normalize
         # The protocols themselves: create_report reads `current_threshold`, gone

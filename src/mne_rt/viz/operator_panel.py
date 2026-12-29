@@ -174,7 +174,8 @@ class OperatorPanel(QMainWindow):
             Each modality's latest value and its protocol's threshold (``None``
             without a protocol), in the order of ``modalities``.
         rewards : dict | None
-            Each modality's reward per window so far (``> 0`` rewarded).
+            Each modality's reward per window its protocol judged (``> 0``
+            rewarded): a window it did not judge is left out, not 0.
         n_markers : int
             Markers received so far.
         condition : str | None
