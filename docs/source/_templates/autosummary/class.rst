@@ -3,6 +3,9 @@
 .. currentmodule:: {{ module }}
 
 .. autoclass:: {{ objname }}
+{%- if objname in with_inherited %}
+   :inherited-members:
+{%- endif %}
 
    {% block methods %}
    .. automethod:: __init__

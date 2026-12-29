@@ -10,6 +10,7 @@ import pytest
 
 from mne_rt.protocols import (
     LinearTrendProtocol,
+    MultiBandProtocol,
     OperantProtocol,
     PercentileProtocol,
     RLProtocol,
@@ -19,7 +20,7 @@ from mne_rt.protocols import (
     UpDownStaircaseProtocol,
     ZScoreProtocol,
 )
-from mne_rt.protocols._utils import judged_threshold
+from mne_rt.protocols._utils import judged_threshold, restore_protocol, snapshot_protocol
 
 
 def _values(n=200, seed=0):
@@ -200,3 +201,83 @@ def test_a_custom_protocol_without_it_is_shown_with_its_current_threshold():
 
     assert judged_threshold(Custom()) == 2.0
     assert judged_threshold(object()) is None
+
+
+# Random ones too: a snapshot must put the generator back.
+_RANDOM = {
+    "rl_exploring": lambda prior: RLProtocol(
+        initial_threshold=1.0, epsilon=0.3, warmup_windows=5, rng_seed=1
+    ),
+    "sham_random": lambda prior: ShamProtocol(
+        ThresholdProtocol(1.0, adaptive=True, adapt_rate=0.5), sham_rate=0.5, rng_seed=1
+    ),
+    "operant_vr": lambda prior: OperantProtocol(
+        ZScoreProtocol(warmup_windows=5), schedule="VR", ratio=3, rng_seed=1
+    ),
+}
+
+
+@pytest.mark.parametrize("name", [*_PROTOCOLS, *_RANDOM])
+def test_restoring_a_snapshot_undoes_the_windows_since(name, prior):
+    """record_main drops a window that fails after its protocols judged it: they
+    must forget it too, and judge the next windows as if it never came."""
+    make = {**_PROTOCOLS, **_RANDOM}[name]
+    kept, undone = make(prior), make(prior)
+    values = _values()
+    _run(kept, values[:100])
+    _run(undone, values[:100])
+    state = undone._snapshot()  # not snapshot_protocol, which hides a refusal
+    _run(undone, 5.0 * _values(3, seed=1))  # the dropped windows
+    restore_protocol(undone, state)
+    assert _state(undone) == _state(kept)
+    assert _run(undone, values[100:]) == _run(kept, values[100:])
+
+
+def test_restoring_a_snapshot_undoes_both_bands_of_a_multiband():
+    def make():
+        return MultiBandProtocol(
+            ThresholdProtocol(1.0, adaptive=True, adapt_rate=0.5),
+            PercentileProtocol(40, history_len=20, direction="down"),
+        )
+
+    kept, undone = make(), make()
+    pairs = list(zip(_values(), _values(seed=2)))
+    for up, down in pairs[:100]:
+        kept.evaluate(up, down)
+        undone.evaluate(up, down)
+    state = snapshot_protocol(undone)
+    undone.evaluate(9.0, -9.0)
+    restore_protocol(undone, state)
+    assert [undone.evaluate(*p) for p in pairs[100:]] == [kept.evaluate(*p) for p in pairs[100:]]
+
+
+def test_a_snapshot_does_not_grow_with_the_run():
+    """Taken every window: the logs kept for the whole run are saved by length."""
+    proto = ShamProtocol(ThresholdProtocol(1.0), rng_seed=0)
+    _run(proto, _values(5000))
+    assert snapshot_protocol(proto)["sham_log"] == ("length", 5000)
+
+
+class _Custom:
+    def evaluate(self, value):
+        return value > 0, 1.0
+
+
+def test_a_custom_protocol_or_one_wrapping_it_has_no_snapshot():
+    assert snapshot_protocol(_Custom()) is None
+    assert snapshot_protocol(ShamProtocol(_Custom())) is None
+
+
+def test_a_snapshot_refuses_state_it_does_not_know_but_the_run_goes_on():
+    """A subclass of a built-in may add any state: it is then not undone, as a
+    custom protocol, rather than end the run."""
+
+    class Logged(ThresholdProtocol):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.log = []  # neither growing nor constant
+
+    proto = Logged(1.0)
+    with pytest.raises(TypeError, match="Logged.log"):
+        proto._snapshot()
+    assert snapshot_protocol(proto) is None

@@ -17,8 +17,10 @@ from typing import Optional
 
 import numpy as np
 
+from ._utils import _Rollback
 
-class PercentileProtocol:
+
+class PercentileProtocol(_Rollback):
     """Percentile-based NF reward protocol with rolling history.
 
     Maintains a fixed-length circular buffer of recent (optionally smoothed)

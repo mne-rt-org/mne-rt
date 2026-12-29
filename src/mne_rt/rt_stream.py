@@ -28,6 +28,7 @@ import functools
 import gc
 import json
 import math
+import numbers
 import queue as _queue
 import threading
 import time
@@ -59,18 +60,32 @@ from mne_lsl.stream import StreamLSL as Stream
 from scipy.signal import sosfilt, sosfilt_zi
 
 from mne_rt import _record_options
+from mne_rt._acquisition import _AcquisitionLoop
 from mne_rt._logging import logger, set_log_level, verbose
 from mne_rt._montage import builtin_montage
 from mne_rt._naming import MODALITY_SEP, osc_address_name, parse_modality, split_modality
-from mne_rt._stats import ema_variance, zscore
+from mne_rt._report import _ReportMixin
+from mne_rt._saving import _BASELINE_ID, _SaveMixin
+from mne_rt._session import _Session
+from mne_rt._stats import (
+    discounted_welford,
+    discounted_welford_seed,
+    discounted_welford_std,
+    zscore,
+)
+from mne_rt._viewers import _first_band, _ViewerContext, _Viewers
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
 from mne_rt.modalities import EdgeValues, ModalityMixin
-from mne_rt.protocols._utils import evaluate_protocol, judged_threshold, needs_two_values
+from mne_rt.protocols._utils import (
+    _protocol_for,
+    evaluate_protocol,
+    judged_threshold,
+    needs_two_values,
+)
 from mne_rt.tools import (
     _compute_inv_operator,
     create_blink_template,
-    get_params,
 )
 from mne_rt.tools.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser, _CausalGEDAIWindow
 from mne_rt.tools.asr import ASRDenoiser
@@ -79,6 +94,7 @@ from mne_rt.tools.gedai import GEDAIDenoiser
 from mne_rt.tools.lms import AdaptiveLMSFilter
 from mne_rt.tools.maxwell import RTMaxwellFilter
 from mne_rt.tools.orica import ORICA
+from mne_rt.tools.tools import _get_params
 from mne_rt.viz._brain_data import N_ICO5, to_display
 
 if TYPE_CHECKING:  # the viewers need Qt: imported where record_main opens them
@@ -111,21 +127,6 @@ _CONNECTIVITY_MODALITIES = frozenset(
         "source_graph",
     }
 )
-
-
-def _edge_snapshot(value: EdgeValues, t: float) -> dict:
-    """A connectivity value's pairs, as plain data for the viewer's thread."""
-    return {
-        "time": float(t),
-        "value": float(value),
-        "edges": value.edges.copy(),
-        "labels": value.labels,
-        "metric": value.metric,
-        "signed": value.signed,
-        "space": value.space,
-        "nodes": value.nodes,
-        "sides": value.sides,
-    }
 
 
 # How long record_main waits, past the end of a run, for the acquisition thread
@@ -259,23 +260,6 @@ def _wait_until_visible(name: str, source_id: str, timeout: float) -> None:
     logger.debug("Stream %r not visible after %.1f s; connecting anyway.", name, timeout)
 
 
-def _combiner_parts(combiner, values: dict, mods: list) -> Optional[list]:
-    """``combiner.contributions(values)`` as one part per modality, in order,
-    or ``None``: what NFPlot draws under the combined trace. A part no
-    modality has (an intercept) is left to NFPlot, as the trace's remainder."""
-    contributions = getattr(combiner, "contributions", None)
-    if contributions is None:  # a combiner not derived from FeatureCombiner
-        return None
-    try:
-        parts = contributions(values)
-        if parts is None:
-            return None
-        return [float(parts.get(m, 0.0)) for m in mods]
-    except Exception:  # user code: the feedback must go on without the parts
-        logger.debug("%s.contributions() failed.", type(combiner).__name__, exc_info=True)
-        return None
-
-
 def _session_timing(stream) -> tuple:
     """The ``(now, sleep)`` a session on ``stream`` runs on.
 
@@ -285,6 +269,56 @@ def _session_timing(stream) -> tuple:
     if isinstance(stream, ArrayStream):
         return _clock, _sleep
     return local_clock, time.sleep
+
+
+def _condition_label(key: Any, labels: dict) -> Optional[str]:
+    """The label of the windows a condition key stands for, or None if none can.
+
+    Windows are labelled by ``marker_id``'s name for a mapped code and by the code,
+    as a string, for any other. A key may be either: a name, or a code given as an
+    int or its digits. With a map, a code outside it is refused: more likely a typo
+    than a code the paradigm sends, and on a one-hot stream no window carries it.
+    """
+    if isinstance(key, str):
+        if key in labels.values():
+            return key
+        if not key.lstrip("-").isdigit():
+            return None
+        key = int(key)
+    elif not isinstance(key, numbers.Integral) or isinstance(key, bool):
+        return None
+    if labels:
+        return labels.get(int(key))
+    return str(int(key))
+
+
+def _resolve_conditions(
+    keys, labels: dict, what: str, where: str = "", *, unique: bool = False
+) -> list:
+    """Each key's window label (:func:`_condition_label`), refusing a key no window
+    can carry, which would mute its feedback in silence, and, when ``unique``, two
+    keys for one label."""
+    resolved = [_condition_label(k, labels) for k in keys]
+    bad = [k for k, label in zip(keys, resolved) if label is None]
+    if bad and labels:
+        raise ValueError(
+            f"{what} {bad}{where} are not in the marker stream's marker_id map, whose labels "
+            f"are {sorted(set(labels.values()))}, nor marker codes. A condition that "
+            "never matches would mute its feedback silently."
+        )
+    if bad:
+        raise ValueError(
+            f"{what} {bad}{where} can never match: the marker stream has no marker_id map, so "
+            "windows are labelled by their marker's code. Pass marker_id to "
+            "connect_marker_stream(), or give the codes."
+        )
+    twice = sorted({label for label in resolved if resolved.count(label) > 1})
+    if unique and twice:
+        raise ValueError(
+            f"The protocols{where} name the condition(s) {twice} twice, as a label and as "
+            "its code: keep one."
+        )
+    return resolved
 
 
 class _MarkerReader:
@@ -555,15 +589,6 @@ def _make_demo_raw_fif(
     fif_path = tmp_dir / "demo-raw.fif"
     raw.save(fif_path, overwrite=True, verbose=False)
     return fif_path
-
-
-_BASELINE_ID = "mne-rt baseline "
-
-
-def _baseline_id(raw) -> Optional[str]:
-    """The id record_baseline gave this baseline, ``None`` for one set by hand."""
-    desc = (raw.info.get("description") or "") if raw is not None else ""
-    return desc[len(_BASELINE_ID) :] if desc.startswith(_BASELINE_ID) else None
 
 
 def _notch_band(freq: float) -> tuple[float, float]:
@@ -1209,26 +1234,7 @@ class _FreshSamples:
         return data[:, data.shape[1] - k :], np.asarray(ts)[len(ts) - k :]
 
 
-def _protocol_for(entry, condition):
-    """The protocol judging a window: a per-condition dict picks the window's, or None."""
-    return entry.get(condition) if isinstance(entry, dict) else entry
-
-
-def _matching_verdicts(nf) -> dict:
-    """Each feature's rewarded flags, where they match its saved magnitudes.
-
-    ``reward_data`` set by hand after a session leaves the session's flags behind:
-    they then describe other windows, and are left out.
-    """
-    reward = getattr(nf, "reward_data", {}) or {}
-    return {
-        m: v
-        for m, v in (getattr(nf, "rewarded_data", {}) or {}).items()
-        if m in reward and len(v) == len(reward[m])
-    }
-
-
-class RTStream(ModalityMixin):
+class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
     """A real-time M/EEG session: connection, baseline, feedback loop and saving.
 
     Orchestrates LSL streaming, optional artifact rejection, parallel
@@ -1311,8 +1317,12 @@ class RTStream(ModalityMixin):
     save_nf_signal : bool, default True
         Save extracted feature time-series as JSON.
     config_file : str | None, default None
-        Path to a YAML configuration file.  ``None`` uses the bundled
-        default (``config_methods.yml``).
+        A YAML file whose ``NF_modality`` entries replace the defaults of the
+        modalities it lists. ``None`` uses MNE-RT's defaults.
+
+        .. deprecated:: 1.4
+           ``config_file`` will be removed in 1.6; pass ``modality_params``
+           to :meth:`record_main` instead.
     verbose : bool | str | None, default None
         Verbosity level.  Mirrors MNE's convention:
         ``True``/``"INFO"`` → informational, ``False``/``"WARNING"`` →
@@ -1528,14 +1538,17 @@ class RTStream(ModalityMixin):
         if not isinstance(save_nf_signal, bool):
             raise ValueError("`save_nf_signal` must be a boolean.")
 
-        if config_file is None:
-            # The packaged copy; in a source tree without pip install, the repo root's.
-            _bundled = _PKG_DIR / "config_methods.yml"
-            config = _bundled if _bundled.is_file() else _REPO_ROOT / "config_methods.yml"
-        elif config_file.endswith(".yml") and Path(config_file).is_file():
+        config = None
+        if config_file is not None:
+            if not (str(config_file).endswith(".yml") and Path(config_file).is_file()):
+                raise ValueError("`config_file` must be None or a valid .yml file path.")
+            warn(
+                "`config_file` is deprecated and will be removed in 1.6; pass the "
+                "parameters to change as `record_main(modality_params=...)` instead.",
+                FutureWarning,
+                stacklevel=2,
+            )
             config = Path(config_file)
-        else:
-            raise ValueError("`config_file` must be None or a valid .yml file path.")
 
         self.subject_id = subject_id
         self.session = session
@@ -2776,7 +2789,7 @@ class RTStream(ModalityMixin):
         protocol: Optional[Any] = None,
         combiner: Optional[Any] = None,
         combined_name: str = "combined",
-        gate_conditions: Optional[list[str]] = None,
+        gate_conditions: Optional[list[Union[str, int]]] = None,
         normalize: Union[bool, dict] = False,
         signal_smoothing: float = 0.25,
         viewers: Optional[Union[str, list[str]]] = None,
@@ -2811,8 +2824,8 @@ class RTStream(ModalityMixin):
         duration : float
             Total recording length in seconds.
         modality : str | list of str, default "sensor_power"
-            NF feature(s) to extract.  Must match keys in
-            ``config_methods.yml``.  Multiple modalities are extracted in
+            NF feature(s) to extract, by name (each one's defaults are on the
+            :ref:`modalities` page).  Multiple modalities are extracted in
             parallel.  Available modalities:
             ``"sensor_power"``, ``"band_ratio"``, ``"erd_ers"``,
             ``"laterality"``, ``"laterality_erd_ers"``, ``"hjorth"``,
@@ -2866,7 +2879,9 @@ class RTStream(ModalityMixin):
             its condition's protocol, as labelled by the marker stream, and a
             condition with no protocol is not judged (SCP training, say, rewards
             a negative shift in one condition and a positive one in another).
-            On each
+            A condition is a ``marker_id`` name or a marker code (``1`` or
+            ``"1"``); with a ``marker_id`` map, a code must be in it and stands
+            for its name.  On each
             window the protocol's ``evaluate(value)`` method is called and
             ``(crossed, magnitude)`` is recorded.  Results are accessible via
             :attr:`reward_data` (the magnitudes) and :attr:`rewarded_data` (whether
@@ -2892,10 +2907,11 @@ class RTStream(ModalityMixin):
             See :mod:`mne_rt.combiners`.
         combined_name : str, default "combined"
             Name of the combined trace.  Must not collide with a modality name.
-        gate_conditions : list of str | None, default None
+        gate_conditions : list of str or int | None, default None
             Restrict feedback to windows running one of these conditions, as
             labelled by the marker stream attached with
-            :meth:`connect_marker_stream`.  ``None`` — the default — leaves
+            :meth:`connect_marker_stream`: ``marker_id`` names or marker codes,
+            as for a protocol per condition.  ``None`` — the default — leaves
             feedback running continuously, which is the behaviour of earlier
             versions.  A window outside the gate still computes its features
             and is saved, but no protocol is evaluated for it and nothing is
@@ -2909,9 +2925,13 @@ class RTStream(ModalityMixin):
             During the first ``warmup`` windows the raw value is passed
             through unchanged; once warmup completes, each value is normalised
             as ``z = (x − μ) / σ`` where μ and σ are estimated from the warmup
-            windows. If ``alpha > 0`` the statistics are updated after every
-            window with an exponential moving average so the normaliser slowly
-            tracks drift.
+            windows. Each later window is scored against the statistics as
+            they stand, then folded in with a discounted Welford update when
+            ``alpha > 0``, so the normaliser slowly tracks drift while σ
+            keeps estimating the input variance (not prediction error). The
+            warmup weighs as its windows, or as ``1 / alpha`` windows when
+            that is more, so μ never moves by more than ``alpha`` of a
+            window's deviation.
 
             The estimate is scale-free: σ is used exactly as observed, whatever
             the feature's units, so band power (~1e-13 V²/Hz) and a connectivity
@@ -2926,8 +2946,9 @@ class RTStream(ModalityMixin):
             analysis window of a run tends to read low (the acquisition buffer
             is still filling), which inflates σ and shrinks every later z-score.
             Measured on synthetic EEG band power, the spread of the resulting
-            trace was ~0.5 at ``warmup=8`` and ~1.0 at 60. ``alpha`` is the EMA
-            forgetting factor for μ and σ, in [0, 1): ``0.0`` freezes them after
+            trace was ~0.5 at ``warmup=8`` and ~1.0 at 60. ``alpha`` is the
+            forgetting factor of the discounted Welford update for μ and σ,
+            in [0, 1): ``0.0`` freezes them after
             warmup (recommended for most NF protocols); values in [0.01, 0.1]
             add slow adaptation.
 
@@ -3186,14 +3207,6 @@ class RTStream(ModalityMixin):
         self._operator_ended = False
         psd_options = o.viewer_options["psd"]
         spec_options = o.viewer_options["spectrogram"]
-        time_window = o.viewer_options["nf"]["time_window"]
-        display_smoothing = o.viewer_options["nf"]["smoothing"]
-        topo_bands = o.viewer_options["topo"]["bands"]
-        topo_display_smoothing = o.viewer_options["topo"]["smoothing"]
-        brain_surf = o.viewer_options["brain"]["surf"]
-        brain_mode = o.viewer_options["brain"]["mode"]
-        brain_freq_range = o.viewer_options["brain"]["freq_range"]
-        brain_display_smoothing = o.viewer_options["brain"]["smoothing"]
         zscore_normalize = o.normalize is not None
         zscore_warmup = (o.normalize or _record_options.NORMALIZE)["warmup"]
         zscore_alpha = (o.normalize or _record_options.NORMALIZE)["alpha"]
@@ -3286,7 +3299,7 @@ class RTStream(ModalityMixin):
                     "Call fit_maxwell() before record_main() to initialise Maxwell filtering."
                 )
 
-        _corr_last_ts = [None]  # the newest sample LMS or ORICA has adapted on
+        sess = _Session()
 
         # Signal-quality detectors, set up before the session so a missing
         # baseline or package stops it here rather than at its first window.
@@ -3370,24 +3383,27 @@ class RTStream(ModalityMixin):
                     "A protocol per condition needs a marker stream to label the windows. "
                     "Call connect_marker_stream() (or connect_marker_array()) first."
                 )
-            _known = set(getattr(self, "marker_id", {}) or {})
-            for _key, _per in _by_condition.items():
-                if not _known:
-                    # Without a map, a window's label is its marker's code.
-                    _names = [c for c in _per if not str(c).lstrip("-").isdigit()]
-                    if _names:
-                        raise ValueError(
-                            f"Protocol condition(s) {_names} for {_key!r} can never match: "
-                            "the marker stream has no marker_id map, so windows are "
-                            "labelled by their marker's code. Pass marker_id to "
-                            "connect_marker_stream(), or key the protocols by code."
+            # Keyed by the labels the windows carry, so `_protocol_for` finds them.
+            _labels = getattr(self, "_marker_labels", {}) or {}
+            protocol = {
+                _key: (
+                    dict(
+                        zip(
+                            _resolve_conditions(
+                                list(_per),
+                                _labels,
+                                "Protocol condition(s)",
+                                f" for {_key!r}",
+                                unique=True,
+                            ),
+                            _per.values(),
                         )
-                _unknown = [c for c in _per if c not in _known]
-                if _known and _unknown:
-                    raise ValueError(
-                        f"Protocol condition(s) {_unknown} for {_key!r} are not in the "
-                        f"marker stream's marker_id map, whose labels are {sorted(_known)}."
                     )
+                    if isinstance(_per, dict)
+                    else _per
+                )
+                for _key, _per in protocol.items()
+            }
 
         if gate_conditions is not None:
             if getattr(self, "marker_stream", None) is None:
@@ -3401,14 +3417,9 @@ class RTStream(ModalityMixin):
                     "`gate_conditions` is empty, which would mute the entire session. "
                     "Pass None to leave feedback ungated."
                 )
-            _known = set(getattr(self, "marker_id", {}) or {})
-            _unknown = [c for c in gate_conditions if c not in _known]
-            if _known and _unknown:
-                raise ValueError(
-                    f"Condition(s) {_unknown} are not in the marker stream's marker_id "
-                    f"map, whose labels are {sorted(_known)}. A condition that never "
-                    "matches would mute the whole session silently."
-                )
+            gate_conditions = _resolve_conditions(
+                gate_conditions, getattr(self, "_marker_labels", {}) or {}, "Condition(s)"
+            )
 
         # Snapshot the marker high-water mark here, before the slow setup below,
         # not when the thread starts: markers arriving during setup are this run's.
@@ -3422,7 +3433,7 @@ class RTStream(ModalityMixin):
 
         self.executor = ThreadPoolExecutor(max_workers=len(mods))
         self.mod_params_dict = {
-            s.name: get_params(self.config_file, s.base, self.modality_params, instance=s.name)
+            s.name: _get_params(self.config_file, s.base, self.modality_params, instance=s.name)
             for s in specs
         }
         precomps: list[dict] = []
@@ -3455,9 +3466,8 @@ class RTStream(ModalityMixin):
                 "a marker stream. Call connect_marker_stream() (or connect_marker_array()) "
                 "first."
             )
-        _trial_ref: dict[str, float] = {}
         # Waiting for a trial's reference: the session's start counts as a trial start.
-        _trial_pending = set(_trial_mods)
+        sess.trial_pending = set(_trial_mods)
         # Computed after the session, which it must neither delay nor change.
         self._baseline_ref, self._baseline_ref_note = None, "the session did not finish"
 
@@ -3572,17 +3582,14 @@ class RTStream(ModalityMixin):
         # Built once. The OSC-safe separator can make two names collide, which the
         # send path cannot report without risking acquisition.
         _osc_names = [osc_address_name(m) for m in _display_mods]
-        _send_warned: set = set()  # each sender's first failure only, by id
-        _raw_feed_warned = [False]
         # Each read resets the stream's new-sample count, so the raw feed sends what
         # is newer than this timestamp.
-        _raw_last_ts = [-np.inf]
 
         def _feed_raw(win: np.ndarray, ts: np.ndarray) -> None:
-            new = ts > _raw_last_ts[0]
+            new = ts > sess.raw_last_ts
             if not new.any():
                 return
-            _raw_last_ts[0] = float(ts[new][-1])
+            sess.raw_last_ts = float(ts[new][-1])
             try:
                 raw_queue.put_nowait(win[:, new])
             except _queue.Full:
@@ -3629,11 +3636,6 @@ class RTStream(ModalityMixin):
             _default_scale = 1.0 if zscore_normalize else max(scales_dict.get(m, 1.0) for m in mods)
             scales_dict.setdefault(combined_name, _default_scale)
 
-        nf_plot: Optional[NFPlot] = None
-        raw_plot: Optional[RawPlot] = None
-        topo_plot: Optional[TopomapPlot] = None
-        psd_plot: Optional[PSDPlot] = None
-        brain_plot: Optional[BrainPlot] = None
         brain_kernel: Optional[tuple[np.ndarray, list[np.ndarray]]] = None
 
         # Before any window shows, so none is left open behind the error.
@@ -3690,151 +3692,44 @@ class RTStream(ModalityMixin):
 
             app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
-        if show_nf_signal:
-            nf_plot = viz.NFPlot(
-                modalities=_display_mods,
-                scales_dict=scales_dict,
-                sfreq=30.0,  # pump timer rate drives display at 30 fps
-                time_window=time_window,
-                display_smoothing=display_smoothing,
-                # Its row shows each modality's part of it (contributions()).
-                combined=combined_name if combiner is not None else None,
-                # z-scored values and thresholds are in standard deviations
-                units={
-                    m: "z" if zscore_normalize else _unit_for(m, self.mod_params_dict.get(m))
-                    for m in _display_mods
-                },
-                past_runs=list(getattr(self, "run_history", [])),
+        viewers = _Viewers()  # none, for a headless run
+        if needs_qt:
+            viewers = _Viewers.open(
+                viz,
+                _ViewerContext(
+                    rt=self,
+                    viewer_options=o.viewer_options,
+                    winsize=winsize,
+                    duration=duration,
+                    display_mods=_display_mods,
+                    scales=scales_dict,
+                    combined=combined_name if combiner is not None else None,
+                    zscored=zscore_normalize,
+                    first_band=_first_band(self, specs),
+                ),
+                [
+                    key
+                    for key, on in (
+                        ("nf", show_nf_signal),
+                        ("topo", show_topo),
+                        ("brain", show_brain_activation),
+                        ("raw", show_raw_signal),
+                        ("psd", show_psd),
+                        ("spectrogram", show_spec),
+                        ("connectivity", show_connectivity),
+                        ("operator", show_operator),
+                    )
+                    if on
+                ],
             )
-            nf_plot.show()
-
-        if show_topo:
-            # Every channel, bads included, which the topomap interpolates; it
-            # is fed windows of the good ones and puts them in place itself.
-            topo_plot = viz.TopomapPlot(
-                info=self.rec_info,
-                sfreq=self._sfreq,
-                bands=topo_bands,
-                display_smoothing=topo_display_smoothing,
-            )
-            topo_plot.show()
-
-        if show_brain_activation:
-            brain_plot = viz.BrainPlot(
-                subjects_fs_dir=self.subjects_fs_dir,
-                clim=[0, 0.6],
-                surf=brain_surf,
-                display_smoothing=brain_display_smoothing,
-            )
-            brain_plot.set_band(None if brain_mode == "activation" else tuple(brain_freq_range))
-
-        if show_raw_signal:
-            # Every good channel, not just `picks`: the viewer is for checking
-            # the whole recording, and its feed below fetches without picks.
-            raw_plot = viz.RawPlot(
-                ch_names=self._acquired_ch_names(use_picks=False),
-                sfreq=self._sfreq,
-                info=self._acquired_info(use_picks=False),
-            )
-            raw_plot.show()
-
-        # The PSD and spectrogram viewers mark the first modality's band unless
-        # a band is given, and compare with the baseline filtered as the stream.
-        _first_band = None
-        for _s in specs:
-            _fr = (self.mod_params_dict.get(_s.name) or {}).get("frange")
-            if _fr is not None and np.shape(_fr) == (2,):
-                _first_band = tuple(float(f) for f in _fr)
-                break
-
-        def _viewer_baseline() -> Optional[np.ndarray]:
-            if getattr(self, "raw_baseline", None) is None:
-                return None
-            _base = self.raw_baseline.get_data(picks=self._acquired_ch_names(use_picks=False))
-            # Already filtered when recorded after the stream's filters were on.
-            if getattr(self, "_prefiltered_baseline", None) is not self.raw_baseline:
-                _base = self._filter_as_stream(_base, float(self.raw_baseline.info["sfreq"]))
-            return _base
-
-        if show_psd:
-            # Every good channel, as RawPlot.
-            _psd_band = psd_options["band"] if psd_options["band"] is not None else _first_band
-            psd_plot = viz.PSDPlot(
-                info=self._acquired_info(use_picks=False),
-                sfreq=self._sfreq,
-                fmin=psd_options["fmin"],
-                fmax=psd_options["fmax"],
-                band=_psd_band,
-                log=psd_options["log"],
-                display_smoothing=psd_options["smoothing"],
-            )
-            try:
-                _base = _viewer_baseline()
-                if _base is not None:
-                    psd_plot.set_baseline(_base, n_times=self.window_size_s)
-            except Exception:
-                logger.warning("The PSD viewer could not draw the baseline.", exc_info=True)
-            psd_plot.show()
-
-        spec_plot: Optional[SpectrogramPlot] = None
-        if show_spec:
-            spec_plot = viz.SpectrogramPlot(
-                info=self._acquired_info(use_picks=False),
-                sfreq=self._sfreq,
-                step=winsize / 2.0,  # a column per hop
-                fmin=spec_options["fmin"],
-                fmax=spec_options["fmax"],
-                span=float(spec_options["span"]),
-                band=spec_options["band"] if spec_options["band"] is not None else _first_band,
-                relative=spec_options["relative"],
-            )
-            try:
-                _base = _viewer_baseline()
-                if _base is not None:
-                    spec_plot.set_baseline(_base, n_times=self.window_size_s)
-            except Exception:
-                logger.warning("The spectrogram could not use the baseline.", exc_info=True)
-            spec_plot.show()
-
-        conn_plot: Optional[ConnectivityPlot] = None
-        if show_connectivity:
-            conn_plot = viz.ConnectivityPlot(
-                ch_names=self._acquired_ch_names(),
-                info=self._acquired_info(),
-                rate=2.0 / winsize,  # one update per hop, half a window
-            )
-            conn_plot.show()
-
-        # The operator's marks and notes, (stream time, kind, text), and the
-        # pause it asks for, which withholds feedback as a closed gate does.
-        _op_events: list[tuple[float, str, str]] = []
-        _op_paused = threading.Event()
-        op_panel: Optional[OperatorPanel] = None
-        if show_operator:
-            op_panel = viz.OperatorPanel(
-                self._acquired_ch_names(),
-                self._acquired_info(),
-                duration=duration,
-                modalities=list(_display_mods),
-                marks=tuple(o.viewer_options["operator"]["marks"]),
-            )
-            op_panel.show()
+        nf_plot: Optional[NFPlot] = viewers.get("nf")
+        brain_plot: Optional[BrainPlot] = viewers.get("brain")
+        op_panel: Optional[OperatorPanel] = viewers.get("operator")
 
         if needs_qt and arrange_windows:
             # Tiled over the screen, the participant's NF window first, instead
             # of each at its own size wherever the window manager put it.
-            tile_windows(
-                [
-                    nf_plot,
-                    topo_plot,
-                    psd_plot,
-                    spec_plot,
-                    brain_plot.plotter.app_window if brain_plot is not None else None,
-                    raw_plot,
-                    conn_plot,
-                    op_panel,
-                ]
-            )
+            tile_windows(viewers.tiled())
 
         # Once per connection: mne-lsl appends to the filter chain and ArrayStream
         # filters its array in place, so each record_main would filter again.
@@ -3851,31 +3746,12 @@ class RTStream(ModalityMixin):
         nf_queue: _queue.Queue = _queue.Queue(maxsize=4)
         # NFPlot's history: every window's verdicts, never dropped as the trace's may be.
         hist_queue: _queue.SimpleQueue = _queue.SimpleQueue()
-        topo_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=2) if topo_plot is not None else None
+        topo_queue, spec_queue, psd_queue, brain_queue, raw_queue, conn_queue = (
+            viewers.queue(k) for k in ("topo", "spectrogram", "psd", "brain", "raw", "connectivity")
         )
-        # Every window is a column, so more are queued than for the PSD's latest.
-        spec_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=32) if spec_plot is not None else None
-        )
-        psd_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=2) if psd_plot is not None else None
-        )
-        brain_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=2) if brain_plot is not None else None
-        )
-        raw_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=4) if raw_plot is not None else None
-        )
-        conn_queue: Optional[_queue.Queue] = (
-            _queue.Queue(maxsize=8) if conn_plot is not None else None
-        )
-        done_event = threading.Event()
         # Stops an acquisition thread that outlives the join (windows closed early)
         # from stealing the next block's samples or submitting to a shut-down pool.
-        stop_event = threading.Event()
-        nf_data: dict[str, list] = {m: [] for m in _display_mods}
-        _ema: dict[str, float] = {}  # EMA state, seeded on first window
+        sess.nf_data = {m: [] for m in _display_mods}
 
         # Build protocol map: {modality_name: protocol_instance}
         if protocol is None:
@@ -3884,18 +3760,15 @@ class RTStream(ModalityMixin):
             _proto_map = dict(protocol)  # keys already validated above
         else:
             _proto_map = {mods[0]: protocol}
-        reward_data: dict[str, list] = {m: [] for m in _proto_map}
+        sess.reward_data = {m: [] for m in _proto_map}
         # 1 where the protocol rewarded the window: its magnitude can be 0.0 then.
-        rewarded_data: dict[str, list] = {m: [] for m in _proto_map}
+        sess.rewarded_data = {m: [] for m in _proto_map}
         # The level each protocol judged the window against, NaN where it did not.
-        threshold_data: dict[str, list] = {m: [] for m in _proto_map}
+        sess.threshold_data = {m: [] for m in _proto_map}
 
         # Delay accumulators live in the thread, assigned to self when done
-        _acq_delays: list[float] = []
         # How old the window's newest sample is when it is read, and when its
         # outputs have been sent: the loop's end-to-end latency.
-        _lat_read: list[float] = []
-        _lat_out: list[float] = []
         # Only meaningful when the samples' stamps are on this machine's clock: an
         # array, a mock player here, or a stream connected with clocksync.
         _flags = getattr(self, "_processing_flags", None)
@@ -3918,16 +3791,9 @@ class RTStream(ModalityMixin):
                 "on another clock: latencies are not measured. Pass "
                 "processing_flags='all' to connect_to_lsl() to measure them."
             )
-        _art_delays: list[float] = []
-        _meth_delays: dict[str, list] = {s.name: [] for s in specs}
-        _plot_delays: list[float] = []  # only used when viz runs inline
+        sess.meth_delays = {s.name: [] for s in specs}
 
         # Artifact rate tracking
-        _n_total_windows: list[int] = [0]
-        _op_t_start: list = [None]  # what the operator panel reads, from the thread
-        _op_condition: list = [None]
-        _op_quality: list = [None]
-        _n_artifact_windows: list[int] = [0]
         # Peak-to-peak against each type's limit: MNE's for MEG, the µV setting for
         # the rest; not non-brain channels, which a limit in volts misjudges.
         _non_brain = set(
@@ -3959,40 +3825,21 @@ class RTStream(ModalityMixin):
                 )
 
         # SNR tracking
-        _snr_data: list[float] = []
 
-        # Marker state. `_marker_latch` is kept running: a window with a NaN onset
+        # Marker state. `sess.marker_latch` is kept running: a window with a NaN onset
         # has no interval to search, so recomputing would un-latch it.
         _marker_stream = _marker_reader.stream
         _marker_labels = _marker_reader.labels
-        _markers: list[tuple[float, int]] = []  # (lsl timestamp, code)
         # Condition established before the run started, used for windows that
         # precede the first marker of this run.
-        _marker_latch: list[Optional[str]] = [_marker_start_condition]
-        _marker_warned = [False]  # more than one marker in a window
-        _n_counted = [0]  # markers in `_markers` already counted, each in one window
-        _n_gated = [0]
-        _win_conditions: list[Optional[str]] = []
-        _win_marker_counts: list[int] = []
-        _win_gated: list[int] = []
-        _win_paused: list[int] = []  # by the operator panel; only when it is open
-        _win_crossed: list[dict] = []  # per window, each evaluated protocol's verdict
-        _n_paused = [0]
-        _win_rejected: list[int] = []  # 1 where the potato rejected the window
-        _win_artifact: list[int] = []  # 1 where the artifact-rate limit was crossed
-        _n_rejected: list[int] = [0]
-        _bad_found: dict = {}  # channel -> the window it was found bad in
+        sess.marker_latch = _marker_start_condition
 
         def _poll_markers() -> None:
             """Drain new markers into `_markers` and advance the latch."""
             for ts, code in _marker_reader.poll():
-                _markers.append((ts, code))
-                _marker_latch[0] = _marker_reader.label(code)
+                sess.markers.append((ts, code))
+                sess.marker_latch = _marker_reader.label(code)
 
-        _win_onsets: list[float] = []  # absolute, LSL clock
-        _win_durations: list[float] = []
-        _n_short: list[int] = [0]  # windows dropped for being the wrong length
-        _short_warned: list[bool] = [False]
         _snr_frange = (
             snr_frange
             if snr_frange is not None
@@ -4001,40 +3848,48 @@ class RTStream(ModalityMixin):
             )
         )
 
-        # Z-score state. `_z_n` counts windows and outlives the warmup buffer, for
+        # Z-score state. `sess.z_n` counts windows and outlives the warmup buffer, for
         # the protocol and combiner gates.
-        _z_buf: dict[str, list] = {s.name: [] for s in specs}
-        _z_n: dict[str, int] = {s.name: 0 for s in specs}
-        _z_mean: dict[str, float] = {}
-        _z_var: dict[str, float] = {}
+        sess.z_buf = {s.name: [] for s in specs}
+        sess.z_n = {s.name: 0 for s in specs}
+
+        def _z_std(mod: str) -> float:
+            return discounted_welford_std(sess.z_m2[mod], sess.z_w[mod], sess.z_ssq[mod])
 
         def _apply_zscore(mod: str, val: float) -> float:
             if not zscore_normalize:
                 return val
             val = float(val)
-            _z_n[mod] += 1
-            n = _z_n[mod]
+            sess.z_n[mod] += 1
+            n = sess.z_n[mod]
             if n < zscore_warmup:
-                _z_buf[mod].append(val)
+                sess.z_buf[mod].append(val)
                 return val  # pass-through during warmup
             if n == zscore_warmup:
-                buf = _z_buf[mod]
+                buf = sess.z_buf[mod]
                 buf.append(val)
-                arr = np.array(buf, dtype=float)
-                _z_mean[mod] = float(arr.mean())
-                # ddof=1: these statistics are estimated from a finite baseline
-                # and used to standardise future, unseen values.
-                _z_var[mod] = float(arr.var(ddof=1))
-                _z_buf[mod] = []  # dead from here on; `_z_n` carries the count
-            elif zscore_alpha > 0.0:
-                # One `delta`, taken before the mean moves, so mean and variance
-                # advance on the same step.
-                delta = val - _z_mean[mod]
-                _z_var[mod] = ema_variance(_z_var[mod], delta, zscore_alpha)
-                _z_mean[mod] += zscore_alpha * delta
-            # No floor: a degenerate spread yields 0.0 rather than a value
-            # divided by an arbitrary constant. See mne_rt._stats.
-            return zscore(val, _z_mean[mod], math.sqrt(_z_var[mod]))
+                sess.z_w[mod], sess.z_mean[mod], sess.z_m2[mod], sess.z_ssq[mod] = (
+                    discounted_welford_seed(buf, zscore_alpha)
+                )
+                sess.z_buf[mod] = []  # dead from here on; `sess.z_n` carries the count
+                return zscore(val, sess.z_mean[mod], _z_std(mod))
+            # Score before folding the window in: a window already in the
+            # statistics pulls them towards itself, which bounds |z| at
+            # (1 - a) / sqrt(a). No floor: a degenerate spread yields 0.0
+            # rather than a value divided by an arbitrary constant.
+            z = zscore(val, sess.z_mean[mod], _z_std(mod))
+            if zscore_alpha > 0.0:
+                sess.z_w[mod], sess.z_mean[mod], sess.z_m2[mod], sess.z_ssq[mod] = (
+                    discounted_welford(
+                        sess.z_w[mod],
+                        sess.z_mean[mod],
+                        sess.z_m2[mod],
+                        sess.z_ssq[mod],
+                        val,
+                        zscore_alpha,
+                    )
+                )
+            return z
 
         # Shared artifact-correction helper
 
@@ -4055,10 +3910,10 @@ class RTStream(ModalityMixin):
             """Windows overlap and their onsets drift: adapt once on each sample,
             those newer than the last window's."""
             n_new = data.shape[1]
-            if ts is not None and _corr_last_ts[0] is not None:
-                n_new = int(np.count_nonzero(ts > _corr_last_ts[0]))
+            if ts is not None and sess.corr_last_ts is not None:
+                n_new = int(np.count_nonzero(ts > sess.corr_last_ts))
             if ts is not None and ts[-1] > 0:
-                _corr_last_ts[0] = float(ts[-1])
+                sess.corr_last_ts = float(ts[-1])
             return n_new
 
         def _correct(data: np.ndarray, ts: Optional[np.ndarray] = None) -> np.ndarray:
@@ -4066,7 +3921,7 @@ class RTStream(ModalityMixin):
                 art_tic = time.time()
                 data = _lms.transform(data, n_new=_n_new(data, ts))
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "orica":
                 art_tic = time.time()
                 n_new = _n_new(data, ts)
@@ -4075,7 +3930,7 @@ class RTStream(ModalityMixin):
                 blink_idx, _ = self.orica.find_blink_ic(_orica_template, threshold=0.7)
                 data = self.orica.denoise(data, blink_idx)
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "gedai":
                 art_tic = time.time()
                 if isinstance(self.gedai, AdaptiveMultibandGEDAIDenoiser):
@@ -4083,17 +3938,17 @@ class RTStream(ModalityMixin):
                 else:
                     data = self.gedai.denoise(data, _gedai_idx)
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "asr":
                 art_tic = time.time()
                 data = self.asr.transform(data)
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             elif self.artifact_correction == "maxwell":
                 art_tic = time.time()
                 data = self.maxwell_filter.transform(data)
                 if estimate_delays:
-                    _art_delays.append(time.time() - art_tic)
+                    sess.art_delays.append(time.time() - art_tic)
             return data
 
         def _push_topo(window: np.ndarray) -> None:
@@ -4121,8 +3976,6 @@ class RTStream(ModalityMixin):
             except _queue.Full:
                 pass
 
-        _brain_sos: dict = {}
-
         def _push_brain(window: np.ndarray) -> None:
             """Compute the brain display's values in the thread pool."""
             if brain_queue is None or brain_queue.full() or brain_kernel is None:
@@ -4134,7 +3987,7 @@ class RTStream(ModalityMixin):
 
         def _brain_values(w: np.ndarray, band: Optional[tuple[float, float]]) -> None:
             kernel, vertices = brain_kernel
-            vals, scale = _brain_source_values(kernel, w, band, self._sfreq, _brain_sos)
+            vals, scale = _brain_source_values(kernel, w, band, self._sfreq, sess.brain_sos)
             try:
                 # Tagged with its band: one computed before a mode change is
                 # not drawn after it.
@@ -4142,14 +3995,12 @@ class RTStream(ModalityMixin):
             except _queue.Full:
                 pass
 
-        _brain_warned = [False]
-
         def _report_brain_failure(fut) -> None:
             # Nothing waits on these futures: report a failure, and go on, as it is
             # display only.
-            if fut.cancelled() or fut.exception() is None or _brain_warned[0]:
+            if fut.cancelled() or fut.exception() is None or sess.brain_warned:
                 return
-            _brain_warned[0] = True
+            sess.brain_warned = True
             logger.warning(
                 "The brain display failed; continuing without it.", exc_info=fut.exception()
             )
@@ -4158,549 +4009,17 @@ class RTStream(ModalityMixin):
 
         # An exception in a thread cannot reach the caller: kept here, re-raised once
         # the session is saved.
-        _acq_error: list[BaseException] = []
         # Set when record_main stops waiting for a stuck thread: a failure after that
         # has no one to raise to.
-        _abandoned = threading.Event()
         # Holds the KeyboardInterrupt that ended a headless run early, if any.
-        _interrupted: list[BaseException] = []
         # The recording, once: each window's samples the one before did not have
         # (windows overlap), and the stream time of the first of them.
-        _raw_chunks: list[np.ndarray] = []
-        _raw_starts: list[float] = []
-        _raw_ends: list[float] = []  # the stream time of each piece's last sample
-        _clock_back_warned = [False]
-        _arrived_prev: list = [None]  # samples arrived by the last window's read
         # What the loop appends to per window. A failed window is rolled back, so a
         # failed run saves whole windows only.
-        _window_lists = [
-            _raw_chunks,
-            _raw_starts,
-            _raw_ends,
-            _acq_delays,
-            _lat_read,
-            _lat_out,
-            _art_delays,
-            _win_onsets,
-            _win_durations,
-            _win_conditions,
-            _win_marker_counts,
-            _win_gated,
-            _win_paused,
-            _win_crossed,
-            _win_rejected,
-            _win_artifact,
-            _snr_data,
-            *nf_data.values(),
-            *reward_data.values(),
-            *rewarded_data.values(),
-            *threshold_data.values(),
-            *_meth_delays.values(),
-        ]
-        _window_counters = [
-            _n_short,
-            _n_gated,
-            _n_paused,
-            _n_total_windows,
-            _n_artifact_windows,
-            _n_rejected,
-        ]
-
-        def _snapshot() -> tuple[list[int], list[int]]:
-            return [len(x) for x in _window_lists], [c[0] for c in _window_counters]
-
-        # The lengths at the last whole window; the lock keeps committing, rolling
-        # back and abandoning exclusive.
-        _committed = [_snapshot()]
-        _commit_lock = threading.Lock()
-
-        def _commit() -> None:
-            with _commit_lock:
-                _committed[0] = _snapshot()
+        # The lengths at the last whole window.
+        sess.committed = sess.snapshot()
 
         _now = _session_timing(self.stream)[0]
-
-        def _acquire() -> None:
-            # `done_event` is the only way the Qt loop learns the run is over
-            # (`_pump_signal`): nothing may escape from here.
-            try:
-                t_start = _now()
-                _op_t_start[0] = t_start
-                # 50 % overlap: consecutive estimates share half their data.
-                _hop = max(1, self.window_size_s // 2)
-
-                while _now() < t_start + duration and not stop_event.is_set():
-                    _commit()
-                    # Wait half a window, flushing raw samples to the display; from the last
-                    # window's end, so onsets drift from index * hop.
-                    _t_hop = _now()
-                    _hop_dur = _hop / self._sfreq
-                    while _now() < _t_hop + _hop_dur:
-                        if _now() >= t_start + duration or stop_event.is_set():
-                            break
-                        if raw_queue is not None:
-                            n_avail = self.stream.n_new_samples
-                            if n_avail >= max(1, int(0.033 * self._sfreq)):
-                                try:
-                                    # All good channels, as RawPlot shows; a little more than is
-                                    # new, and _feed_raw keeps the new.
-                                    _n_read = n_avail + max(1, int(0.05 * self._sfreq))
-                                    _feed_raw(*self._read_window(_n_read / self._sfreq))
-                                except Exception:
-                                    # Display only, but an empty viewer must not be
-                                    # the only sign: report the first failure.
-                                    if not _raw_feed_warned[0]:
-                                        _raw_feed_warned[0] = True
-                                        logger.warning(
-                                            "Feeding the raw viewer failed.", exc_info=True
-                                        )
-                        # Outside the raw_queue guard: markers must be drained even
-                        # with no viewer open, or the ring buffer overflows.
-                        _poll_markers()
-                        time.sleep(0.005)
-
-                    tic = time.time()
-                    # One fetch for the analysis and the displays: a second get_data would reset
-                    # the count the raw feed reads and drop samples from the viewer.
-                    _block, _ts_block = self._read_window(winsize, all_channels=True)
-                    _gedai_last = None if _causal_gedai is None else _causal_gedai.last_timestamp
-                    if (
-                        _gedai_last is not None
-                        and _ts_block.size
-                        and _ts_block[0] > _gedai_last + 1.5 / self._sfreq
-                    ):
-                        # Causal GEDAI needs every sample once: after a long hop, read back to the
-                        # last it cleaned (both times are the stream's).
-                        _back = _ts_block[-1] - _gedai_last + 2.0 / self._sfreq
-                        _bufsize = float(getattr(self, "bufsize", 0) or winsize)
-                        _block, _ts_block = self._read_window(
-                            min(_back, _bufsize), all_channels=True
-                        )
-                    _win_all, _ts = (
-                        _block[:, -self.window_size_s :],
-                        _ts_block[-self.window_size_s :],
-                    )
-                    _t_read = _now()
-                    data = _win_all[_pick_rows]
-                    if raw_queue is not None:
-                        _feed_raw(_win_all[_good_rows], _ts)  # what this read took
-                    if estimate_delays:
-                        _acq_delays.append(time.time() - tic)
-                    if data.shape[1] != self.window_size_s:
-                        # Only when the buffer cannot supply a whole window: winsize above bufsize,
-                        # or the session's start.
-                        _n_short[0] += 1
-                        if not _short_warned[0]:
-                            _short_warned[0] = True
-                            logger.warning(
-                                "Analysis window has %d samples, expected %d — dropping it. "
-                                "If this repeats, winsize (%.3f s) likely exceeds the stream "
-                                "buffer (%.3f s).",
-                                data.shape[1],
-                                self.window_size_s,
-                                winsize,
-                                float(getattr(self, "bufsize", 0) or 0),
-                            )
-                        continue
-
-                    _gedai_clean = None
-                    if _causal_gedai is not None:
-                        art_tic = time.time()
-                        corrected = _causal_gedai.update(_block[_pick_rows], _ts_block)
-                        if corrected is None:
-                            continue
-                        _gedai_clean, data, _ts = corrected
-                        if estimate_delays:
-                            _art_delays.append(time.time() - art_tic)
-
-                    # `_ts` is preallocated with zeros: take the onset from the tail, which the
-                    # hop wait guarantees is real.
-                    _t_end = float(_ts[-1]) if _ts.size else 0.0
-                    _win_dur = data.shape[1] / self._sfreq
-                    # For protocols that time themselves: None while the window's
-                    # time is unknown, so they fall back to their own clock.
-                    _t_proto = _t_end if _t_end > 0.0 else None
-                    if _t_end > 0.0:
-                        _onset = _t_end - (data.shape[1] - 1) / self._sfreq
-                    else:
-                        # Still zeros: NaN, as another clock would shift this window's onset.
-                        _onset = float("nan")
-                    _win_onsets.append(_onset)
-                    _win_durations.append(_win_dur)
-
-                    # Again, now the window's end is known: the hop wait's last poll can be 5 ms
-                    # stale.
-                    _poll_markers()
-                    # The newest marker at or before this window's end, not the latch: the poll
-                    # also takes markers past `_t_end`. An unknown end keeps the latch.
-                    if _t_end > 0.0:
-                        _condition = (
-                            _marker_start_condition if _t_end <= _marker_reader.start_end else None
-                        )
-                        for _t_m, _c_m in reversed(_markers):
-                            if _t_m <= _t_end:
-                                _condition = (
-                                    _marker_labels.get(_c_m, str(_c_m))
-                                    if _t_end <= _marker_reader.end_of((_t_m, _c_m))
-                                    else None
-                                )
-                                break
-                    else:
-                        _condition = _marker_latch[0]
-                    # Each marker counts once, in the first window ending at or after it.
-                    # `_markers` is in time order.
-                    _n_win_markers = _n_in_span = 0
-                    if _t_end > 0.0:
-                        while (
-                            _n_counted[0] < len(_markers) and _markers[_n_counted[0]][0] <= _t_end
-                        ):
-                            # Those from setup or a dropped window are counted, but are no
-                            # sign of a fast trial rate.
-                            _n_in_span += _markers[_n_counted[0]][0] >= _onset
-                            _n_counted[0] += 1
-                            _n_win_markers += 1
-                    if _n_in_span > 1 and not _marker_warned[0]:
-                        _marker_warned[0] = True
-                        logger.warning(
-                            "%d markers arrived within one analysis window. The trial "
-                            "rate is outrunning the neurofeedback cadence, so only the "
-                            "last one labels the window.",
-                            _n_in_span,
-                        )
-                    _op_condition[0] = _condition
-                    if _n_win_markers:
-                        _trial_pending.update(_trial_mods)
-                    # The protocols judging this window: a per-condition entry picks its own.
-                    _active = {m: _protocol_for(p, _condition) for m, p in _proto_map.items()}
-                    _in_gate = gate_conditions is None or _condition in gate_conditions
-                    if not _in_gate:
-                        _n_gated[0] += 1
-                    # Read once, so a window is withheld whole or not at all.
-                    _paused_now = _op_paused.is_set()
-                    _feedback_on = _in_gate and not _paused_now
-                    if op_panel is not None:
-                        _win_paused.append(int(_paused_now))
-                        _n_paused[0] += _paused_now
-                    if _marker_stream is not None:
-                        # Only with a marker stream: else three empty columns in every table.
-                        _win_conditions.append(_condition)
-                        _win_marker_counts.append(_n_win_markers)
-                        _win_gated.append(0 if _in_gate else 1)
-
-                    _n_total_windows[0] += 1
-                    if op_panel is not None or monitors:
-                        # 0 good, 1 flat (under a thousandth of the artifact limit),
-                        # 2 noisy (over it); channels without a limit count as good.
-                        _ptp = np.ptp(data, axis=1)
-                        _lim = np.where(np.isfinite(_artifact_limits), _artifact_limits, np.inf)
-                        _flat = np.isfinite(_lim) & (_ptp < _lim * 1e-3)
-                        _op_quality[0] = np.where(_ptp > _lim, 2, np.where(_flat, 1, 0))
-                    if track_artifact_rate:
-                        _flagged = bool(np.any(np.ptp(data, axis=1) > _artifact_limits))
-                        _n_artifact_windows[0] += _flagged
-                        _win_artifact.append(int(_flagged))
-
-                    # The samples no earlier window kept, from what was kept: a rolled-back
-                    # window's go to the next. A zero timestamp is an unfilled buffer.
-                    if _ts.size == data.shape[1]:
-                        _keep = _ts > 0
-                        _last = next((e for e in reversed(_raw_ends) if np.isfinite(e)), None)
-                        if _last is not None and _ts[-1] < _last - 0.5 / self._sfreq:
-                            # The stream's clock went back (a sender restarted): its own count tells
-                            # what arrived since the last window.
-                            if not _clock_back_warned[0]:
-                                _clock_back_warned[0] = True
-                                logger.warning(
-                                    "The stream's timestamps went back %.2f s; the saved raw "
-                                    "file continues from there.",
-                                    _last - _ts[-1],
-                                )
-                            _n_new = max(1, self.window_size_s // 2)
-                            if _arrived_prev[0] is not None:
-                                _n_new = max(
-                                    _n_new, getattr(self, "_samples_arrived", 0) - _arrived_prev[0]
-                                )
-                            _keep[: -min(_n_new, _keep.size)] = False
-                        elif _last is not None:
-                            _keep &= _ts > _last + 0.5 / self._sfreq
-                        _raw_chunks.append(data[:, _keep].copy())
-                        _arrived_prev[0] = getattr(self, "_samples_arrived", 0)
-                        _kept_ts = _ts[_keep]
-                        _raw_starts.append(float(_kept_ts[0]) if _kept_ts.size else float("nan"))
-                        _raw_ends.append(float(_kept_ts[-1]) if _kept_ts.size else float("nan"))
-                    else:  # no times: a hop's worth, as the windows advance by one
-                        _raw_chunks.append(data[:, -max(1, self.window_size_s // 2) :].copy())
-                        _raw_starts.append(float("nan"))
-                        _raw_ends.append(float("nan"))
-                    if _channel_detector is not None:
-                        _found = _channel_detector.update(data)
-                        # A score over less than a full history is one window's verdict:
-                        # a transient at the start would name a channel bad for good.
-                        if _channel_detector.n_windows_ < _channel_detector.history_windows:
-                            _found = ()
-                        for _ch in _found:
-                            if _ch not in _bad_found:
-                                _bad_found[_ch] = _n_total_windows[0] - 1
-                                logger.warning(
-                                    "Channel %s looks bad from window %d on. It stays in "
-                                    "the analysis; check its electrode.",
-                                    _ch,
-                                    _n_total_windows[0] - 1,
-                                )
-                    # Before correction, as the potato was fitted: a corrected window's
-                    # covariance is not the baseline's (Maxwell's is not even full rank).
-                    _rejected = _potato is not None and not _potato.detect(data)[0]
-                    data = _gedai_clean if _gedai_clean is not None else _correct(data, _ts)
-                    if _potato is not None:
-                        _win_rejected.append(int(_rejected))
-                        _n_rejected[0] += _rejected
-
-                    _crossed_map: dict = {}  # the protocols that judged this window
-                    if _rejected:
-                        # Nothing computed, sent or learned from: NaN keeps every series one
-                        # value per window, and the files write it as n/a.
-                        if track_snr:
-                            _snr_data.append(float("nan"))
-                        for m in mods:
-                            nf_data[m].append(float("nan"))
-                            if m in _proto_map:
-                                reward_data[m].append(0.0)
-                                rewarded_data[m].append(0)
-                        if combiner is not None:
-                            nf_data[combined_name].append(float("nan"))
-                            if combined_name in _proto_map:
-                                reward_data[combined_name].append(0.0)
-                                rewarded_data[combined_name].append(0)
-                        _win_crossed.append({})  # judged by none
-                    else:
-                        if track_snr:
-                            from mne_rt.tools import compute_bandpower
-
-                            # Each channel's share of its own power; a flat channel has
-                            # none (0/0), so it is left out rather than make it n/a.
-                            with np.errstate(invalid="ignore", divide="ignore"):
-                                _sig = compute_bandpower(
-                                    data, self._sfreq, _snr_frange, method="welch"
-                                )
-                                _all = compute_bandpower(
-                                    data, self._sfreq, (0.5, self._sfreq / 2 - 1), method="welch"
-                                )
-                            _live = np.isfinite(_sig) & np.isfinite(_all)
-                            if _live.any():
-                                _noise = _all[_live].mean() - _sig[_live].mean()
-                                _snr_data.append(
-                                    float(
-                                        10.0 * np.log10(_sig[_live].mean() / (abs(_noise) + 1e-300))
-                                    )
-                                )
-                            else:
-                                _snr_data.append(float("nan"))
-
-                        futures = [
-                            self.executor.submit(nf_fns[i], data, **precomps[i])
-                            for i in range(len(specs))
-                        ]
-                        _conn_snap: dict = {}
-                        for m, fut in zip(mods, futures):
-                            nf_val, m_delay = fut.result()
-                            if conn_queue is not None and isinstance(nf_val, EdgeValues):
-                                _conn_snap[m] = _edge_snapshot(nf_val, time.monotonic())
-                            if m in _trial_mods:
-                                # A NaN window cannot be the reference: the next finite one is.
-                                if m in _trial_pending and np.isfinite(nf_val):
-                                    _trial_ref[m] = float(nf_val)
-                                    _trial_pending.discard(m)
-                                    _ema.pop(m, None)  # no smoothing across trials
-                                nf_val = (
-                                    float("nan")
-                                    if m in _trial_pending
-                                    else float(nf_val) - _trial_ref[m]
-                                )
-                            nf_val = _apply_zscore(m, float(nf_val))
-                            # EMA smoothing: seed on the first window, and again on the first
-                            # z-scored one, as the warm-up's values are in native units.
-                            if m not in _ema or (zscore_normalize and _z_n[m] == zscore_warmup):
-                                _ema[m] = nf_val
-                            else:
-                                nf_val = (
-                                    signal_smoothing * nf_val + (1.0 - signal_smoothing) * _ema[m]
-                                )
-                                _ema[m] = nf_val
-                            nf_data[m].append(nf_val)
-                            if m in _proto_map:
-                                # Per modality: before its zscore_warmup windows the value is still
-                                # in native units and must not meet a z-score threshold.
-                                _m_warm = not zscore_normalize or _z_n[m] >= zscore_warmup
-                                if _feedback_on and _m_warm and _active[m] is not None:
-                                    _crossed, _mag = evaluate_protocol(_active[m], nf_val, _t_proto)
-                                    reward_data[m].append(_mag if _crossed else 0.0)
-                                    rewarded_data[m].append(int(bool(_crossed)))
-                                    _crossed_map[m] = _crossed
-                                else:
-                                    # Not evaluated: how a stateful protocol skips. The placeholder
-                                    # keeps the list aligned with nf_data[m].
-                                    reward_data[m].append(0.0)
-                                    rewarded_data[m].append(0)
-                            if estimate_delays:
-                                _meth_delays[m].append(m_delay)
-
-                        if _conn_snap:
-                            try:
-                                conn_queue.put_nowait(_conn_snap)
-                            except _queue.Full:
-                                pass  # the viewer is behind: this window is not shown
-                        _parts = None  # each modality's part of the combined value, for NFPlot
-                        if combiner is not None:
-                            # Hold at 0.0 until every feature is normalised, as ZScoredNormCombiner
-                            # does: combining during warmup would mix native units.
-                            _warm = not zscore_normalize or all(
-                                _z_n[m] >= zscore_warmup for m in mods
-                            )
-                            _snap = None
-                            if _warm:
-                                _snap = {m: nf_data[m][-1] for m in mods}
-                                try:
-                                    _mixed = float(combiner.combine(_snap))
-                                except Exception:
-                                    # User-supplied code; a raise here would skip
-                                    # done_event.set() below and hang the Qt loop.
-                                    logger.exception(
-                                        "%s.combine() failed; using 0.0 for this window.",
-                                        type(combiner).__name__,
-                                    )
-                                    _mixed = 0.0
-                                    _snap = None  # no parts of a value not computed
-                            else:
-                                _mixed = 0.0
-                            if _snap is not None and nf_plot is not None:
-                                _parts = _combiner_parts(combiner, _snap, mods)
-                            nf_data[combined_name].append(_mixed)
-                            if (
-                                _snap is not None
-                                and not (
-                                    isinstance(combiner, ZScoredNormCombiner)
-                                    and not combiner._warmed_up
-                                )
-                                and _feedback_on
-                                and _active.get(combined_name) is not None
-                            ):
-                                _crossed, _mag = evaluate_protocol(
-                                    _active[combined_name], _mixed, _t_proto
-                                )
-                                reward_data[combined_name].append(_mag if _crossed else 0.0)
-                                rewarded_data[combined_name].append(int(bool(_crossed)))
-                                _crossed_map[combined_name] = _crossed
-                            elif combined_name in _proto_map:
-                                reward_data[combined_name].append(0.0)
-                                rewarded_data[combined_name].append(0)
-
-                        _vals = [nf_data[m][-1] for m in _display_mods]
-                        # The live line shows the level the next window must beat; the
-                        # history keeps the one each window was judged against.
-                        _threshs = [
-                            getattr(_active[m], "current_threshold", None) if m in _active else None
-                            for m in _display_mods
-                        ]
-                        _judged = [
-                            judged_threshold(_active[m]) if m in _crossed_map else None
-                            for m in _display_mods
-                        ]
-                        _rewards = [_crossed_map.get(m) for m in _display_mods]
-                        _win_crossed.append(dict(_crossed_map))
-                        if nf_plot is not None:
-                            hist_queue.put((_rewards, _judged, _now()))
-                        # The parts ride with the values, ramped with them by the pump
-                        # and split off there; _vals itself goes to OSC and LSL as is.
-                        _queued = _vals
-                        if combiner is not None:
-                            _queued = _vals + (_parts or [float("nan")] * len(mods))
-                        if _paused_now:
-                            # The participant's display shows a gap, not the signal.
-                            _queued = [float("nan")] * len(_queued)
-                        try:
-                            nf_queue.put_nowait((_queued, _threshs, _rewards))
-                        except _queue.Full:
-                            pass
-
-                    _send = _feedback_on and not _rejected
-                    if _track_latency and _t_end > 0.0:
-                        _lat_read.append(_t_read - _t_end + _stamp_lead)
-                    for osc_sender in osc_senders if _send else ():
-                        try:
-                            osc_sender.send_all(_osc_names, _vals)
-                        except Exception:
-                            # Feedback must never take acquisition down, but silence is worse:
-                            # report the first failure.
-                            if id(osc_sender) not in _send_warned:
-                                _send_warned.add(id(osc_sender))
-                                logger.warning(
-                                    "OSC send to %s failed; continuing without it.",
-                                    getattr(osc_sender, "target", osc_sender),
-                                    exc_info=True,
-                                )
-
-                    for lsl_sender in lsl_senders if _send else ():
-                        try:
-                            lsl_sender.push(_display_mods, _vals)
-                        except Exception:
-                            if id(lsl_sender) not in _send_warned:
-                                _send_warned.add(id(lsl_sender))
-                                logger.warning(
-                                    "LSL push to %r failed; continuing without it.",
-                                    getattr(lsl_sender, "stream_name", lsl_sender),
-                                    exc_info=True,
-                                )
-
-                    if _track_latency and _t_end > 0.0 and _send:
-                        _lat_out.append(_now() - _t_end + _stamp_lead)
-                    for m, _thr in threshold_data.items():
-                        _level = judged_threshold(_active[m]) if m in _crossed_map else None
-                        _thr.append(float("nan") if _level is None else float(_level))
-                    # The feedback has reached the participant: the window is on record,
-                    # whatever the displays do.
-                    _commit()
-                    if (
-                        topo_queue is not None
-                        or brain_queue is not None
-                        or psd_queue is not None
-                        or spec_queue is not None
-                    ):
-                        # Both displays show every good channel: `data` if picks are all of them,
-                        # else the uncorrected window, as the corrector was fitted on picks only.
-                        _full = data if _picks_all else _win_all[_good_rows]
-                        _push_topo(_full)
-                        _push_psd(_full)
-                        # Unknown times are placed a hop after the last: no other clock.
-                        _push_spec(_full, _t_end if _t_end > 0.0 else None)
-                        _push_brain(_full)
-
-            except BaseException as exc:
-                with _commit_lock:
-                    abandoned = _abandoned.is_set()
-                    if not abandoned:
-                        # Protocols are not rolled back: one that had already
-                        # evaluated the dropped window keeps it in its state.
-                        lens, counts = _committed[0]
-                        for lst, n in zip(_window_lists, lens):
-                            del lst[n:]
-                        for counter, n in zip(_window_counters, counts):
-                            counter[0] = n
-                        _acq_error.append(exc)
-                if abandoned:
-                    logger.error("Acquisition failed after the run had ended.", exc_info=True)
-                    return
-                # The traceback goes with the exception record_main re-raises; logged here
-                # too, it printed twice.
-                logger.error(
-                    "Acquisition failed (%s: %s); ending the run.", type(exc).__name__, exc
-                )
-                logger.debug("Acquisition failure traceback", exc_info=True)
-            finally:
-                done_event.set()
-                # Here, so a session that ends any way at all, an error or an
-                # interrupt included, leaves its final state.
-                for _m in monitors:
-                    _m._detach()
 
         if monitors:
             _mon_names = list(self._acquired_ch_names())
@@ -4708,20 +4027,20 @@ class RTStream(ModalityMixin):
             def _monitor_state() -> dict:
                 # Read from the monitor's thread: each list is copied once, and
                 # the last items read, never changed.
-                t0 = _op_t_start[0]
-                verdicts = list(_win_crossed)
+                t0 = sess.op_t_start
+                verdicts = list(sess.win_crossed)
                 rates = {}
                 for m in _display_mods:
                     seen = [bool(v[m]) for v in verdicts if m in v]
                     rates[m] = float(np.mean(seen)) if seen else None
-                quality = _op_quality[0]
+                quality = sess.op_quality
                 flat = noisy = []
                 if quality is not None and len(quality) == len(_mon_names):
                     flat = [c for c, q in zip(_mon_names, quality) if q == 1]
                     noisy = [c for c, q in zip(_mon_names, quality) if q == 2]
-                n_tot = _n_total_windows[0]
+                n_tot = sess.n_total_windows
                 return {
-                    "status": "ended" if done_event.is_set() else "running",
+                    "status": "ended" if sess.done.is_set() else "running",
                     "subject": self.subject_id,
                     "session": self.session,
                     "run": run,
@@ -4730,14 +4049,15 @@ class RTStream(ModalityMixin):
                     "elapsed_s": 0.0 if t0 is None else min(_now() - t0, duration),
                     "n_windows": n_tot,
                     "feedback": {
-                        "paused": _op_paused.is_set(),
-                        "condition": _op_condition[0],
+                        "paused": sess.op_paused.is_set(),
+                        "condition": sess.op_condition,
                         "values": {
-                            m: nf_data[m][-1] if nf_data[m] else None for m in _display_mods
+                            m: sess.nf_data[m][-1] if sess.nf_data[m] else None
+                            for m in _display_mods
                         },
                         "thresholds": {
                             m: getattr(
-                                _protocol_for(_proto_map.get(m), _op_condition[0]),
+                                _protocol_for(_proto_map.get(m), sess.op_condition),
                                 "current_threshold",
                                 None,
                             )
@@ -4752,8 +4072,10 @@ class RTStream(ModalityMixin):
                         # one list can be a window ahead of another mid-update.
                         "recent": {
                             m: {
-                                "values": list(nf_data[m][-_MONITOR_RECENT:]),
-                                "thresholds": list(threshold_data.get(m, [])[-_MONITOR_RECENT:]),
+                                "values": list(sess.nf_data[m][-_MONITOR_RECENT:]),
+                                "thresholds": list(
+                                    sess.threshold_data.get(m, [])[-_MONITOR_RECENT:]
+                                ),
                                 "rewarded": [bool(v.get(m)) for v in verdicts[-_MONITOR_RECENT:]],
                             }
                             for m in _display_mods
@@ -4763,15 +4085,15 @@ class RTStream(ModalityMixin):
                         "flat": flat,
                         "noisy": noisy,
                         "artifact_rate": (
-                            _n_artifact_windows[0] / n_tot
+                            sess.n_artifact_windows / n_tot
                             if track_artifact_rate and n_tot
                             else None
                         ),
                     },
-                    "n_markers": len(_markers),
+                    "n_markers": len(sess.markers),
                     "operator": [
                         {"t_s": t - t0 if t0 is not None else None, "kind": k, "text": x}
-                        for t, k, x in list(_op_events)
+                        for t, k, x in list(sess.op_events)
                     ],
                 }
 
@@ -4780,7 +4102,66 @@ class RTStream(ModalityMixin):
 
         # Start acquisition thread
 
-        acq_thread = threading.Thread(target=_acquire, daemon=True)
+        loop = _AcquisitionLoop(
+            rt=self,
+            sess=sess,
+            has_nf_plot=nf_plot is not None,
+            has_op_panel=op_panel is not None,
+            apply_zscore=_apply_zscore,
+            artifact_limits=_artifact_limits,
+            causal_gedai=_causal_gedai,
+            channel_detector=_channel_detector,
+            correct=_correct,
+            display_mods=_display_mods,
+            feed_raw=_feed_raw,
+            good_rows=_good_rows,
+            marker_labels=_marker_labels,
+            marker_reader=_marker_reader,
+            marker_start_condition=_marker_start_condition,
+            marker_stream=_marker_stream,
+            now=_now,
+            osc_names=_osc_names,
+            pick_rows=_pick_rows,
+            picks_all=_picks_all,
+            poll_markers=_poll_markers,
+            potato=_potato,
+            proto_map=_proto_map,
+            push_brain=_push_brain,
+            push_psd=_push_psd,
+            push_spec=_push_spec,
+            push_topo=_push_topo,
+            snr_frange=_snr_frange,
+            stamp_lead=_stamp_lead,
+            track_latency=_track_latency,
+            trial_mods=_trial_mods,
+            brain_queue=brain_queue,
+            combined_name=combined_name,
+            combiner=combiner,
+            conn_queue=conn_queue,
+            duration=duration,
+            estimate_delays=estimate_delays,
+            gate_conditions=gate_conditions,
+            hist_queue=hist_queue,
+            lsl_senders=lsl_senders,
+            mods=mods,
+            monitors=monitors,
+            nf_fns=nf_fns,
+            nf_queue=nf_queue,
+            osc_senders=osc_senders,
+            precomps=precomps,
+            psd_queue=psd_queue,
+            raw_queue=raw_queue,
+            signal_smoothing=signal_smoothing,
+            spec_queue=spec_queue,
+            specs=specs,
+            topo_queue=topo_queue,
+            track_artifact_rate=track_artifact_rate,
+            track_snr=track_snr,
+            winsize=winsize,
+            zscore_normalize=zscore_normalize,
+            zscore_warmup=zscore_warmup,
+        )
+        acq_thread = threading.Thread(target=loop.run, name="mne-rt-acquisition", daemon=True)
         acq_thread.start()
 
         # Event loop or blocking join
@@ -4803,30 +4184,12 @@ class RTStream(ModalityMixin):
                 if _finished[0]:
                     return
                 _finished[0] = True
-                # The last windows, still queued: a session shorter than a pump's
-                # interval would otherwise end without reaching the viewer.
-                if spec_timer is not None and spec_timer.isActive():
-                    _pump_spec()
-                if topo_timer is not None and topo_timer.isActive():
-                    _pump_topo_qt()
-                if psd_timer is not None and psd_timer.isActive():
-                    _pump_psd()
-                if raw_timer is not None and raw_timer.isActive():
-                    _pump_raw()
+                viewers.flush()
                 if nf_plot is not None and signal_timer.isActive():
                     _pump_signal()  # the last windows' history, still queued
-                for _t in (
-                    signal_timer,
-                    topo_timer,
-                    psd_timer,
-                    spec_timer,
-                    brain_timer,
-                    raw_timer,
-                    conn_timer,
-                    done_timer,
-                ):
-                    if _t is not None:
-                        _t.stop()
+                viewers.stop()
+                signal_timer.stop()
+                done_timer.stop()
                 if op_timer is not None and op_timer.isActive():
                     op_timer.stop()
                     _pump_operator()  # its last state, then shown as over
@@ -4837,7 +4200,7 @@ class RTStream(ModalityMixin):
             # stops.
             done_timer = QTimer()
             done_timer.setInterval(100)
-            done_timer.timeout.connect(lambda: _finish() if done_event.is_set() else None)
+            done_timer.timeout.connect(lambda: _finish() if sess.done.is_set() else None)
             done_timer.start()
 
             _hist_warned = [False]
@@ -4885,7 +4248,7 @@ class RTStream(ModalityMixin):
                         parts=vals[n_disp:] if len(vals) > n_disp else None,
                     )
 
-                if done_event.is_set():
+                if sess.done.is_set():
                     _finish()
 
             signal_timer = QTimer()
@@ -4897,27 +4260,6 @@ class RTStream(ModalityMixin):
                 # pyqtgraph.
                 nf_plot.closed.connect(signal_timer.stop)
 
-            # Connectivity: every window's pairs, in order, as they arrive.
-            conn_timer: Optional[QTimer] = None
-            if conn_plot is not None:
-                _conn_warned = [False]
-
-                def _pump_conn() -> None:
-                    try:
-                        while not conn_queue.empty():
-                            conn_plot.push(conn_queue.get_nowait())
-                    except Exception:
-                        # Once: a frozen viewer must not be the only sign.
-                        if not _conn_warned[0]:
-                            _conn_warned[0] = True
-                            logger.warning("Connectivity viewer update failed.", exc_info=True)
-
-                conn_timer = QTimer()
-                conn_timer.setInterval(250)
-                conn_timer.timeout.connect(_pump_conn)
-                conn_timer.start()
-                conn_plot.closed.connect(conn_timer.stop)
-
             # The operator panel: what the session is doing, ~4 times a second, and
             # what the operator asks for, acted on here on the main thread.
             op_timer: Optional[QTimer] = None
@@ -4926,23 +4268,26 @@ class RTStream(ModalityMixin):
 
                 def _pump_operator() -> None:
                     try:
-                        t0 = _op_t_start[0]
+                        t0 = sess.op_t_start
                         op_panel.update(
                             elapsed=0.0 if t0 is None else _now() - t0,
-                            n_windows=_n_total_windows[0],
-                            values=[nf_data[m][-1] if nf_data[m] else None for m in _display_mods],
+                            n_windows=sess.n_total_windows,
+                            values=[
+                                sess.nf_data[m][-1] if sess.nf_data[m] else None
+                                for m in _display_mods
+                            ],
                             thresholds=[
                                 getattr(
-                                    _protocol_for(_proto_map.get(m), _op_condition[0]),
+                                    _protocol_for(_proto_map.get(m), sess.op_condition),
                                     "current_threshold",
                                     None,
                                 )
                                 for m in _display_mods
                             ],
-                            rewards=rewarded_data,
-                            n_markers=len(_markers),
-                            condition=_op_condition[0],
-                            quality=_op_quality[0],
+                            rewards=sess.rewarded_data,
+                            n_markers=len(sess.markers),
+                            condition=sess.op_condition,
+                            quality=sess.op_quality,
                         )
                     except Exception:
                         if not _op_warned[0]:
@@ -4950,11 +4295,11 @@ class RTStream(ModalityMixin):
                             logger.warning("Operator panel update failed.", exc_info=True)
 
                 def _op_event(kind: str, text: str = "") -> None:
-                    _op_events.append((float(_now()), kind, text))
+                    sess.op_events.append((float(_now()), kind, text))
                     logger.info("Operator: %s%s", kind, f" ({text})" if text else "")
 
                 def _op_pause(paused: bool) -> None:
-                    (_op_paused.set if paused else _op_paused.clear)()
+                    (sess.op_paused.set if paused else sess.op_paused.clear)()
                     _op_event("pause" if paused else "resume")
                     if nf_plot is not None:
                         nf_plot.set_feedback_paused(paused)
@@ -4963,13 +4308,13 @@ class RTStream(ModalityMixin):
                     if op_timer is not None:  # None once the session is over
                         op_timer.stop()
                     # No control would be left to resume it; at the end, nothing to resume.
-                    if _op_paused.is_set() and not done_event.is_set():
+                    if sess.op_paused.is_set() and not sess.done.is_set():
                         _op_pause(False)
 
                 def _op_end() -> None:
                     _op_event("end")
                     self._operator_ended = True
-                    stop_event.set()
+                    sess.stop.set()
 
                 op_panel.pauseToggled.connect(_op_pause)
                 op_panel.markRequested.connect(lambda label: _op_event("mark", label))
@@ -4981,144 +4326,10 @@ class RTStream(ModalityMixin):
                 op_timer.start()
                 op_panel.closed.connect(_op_closed)
 
-            # Topomap timer (~5 fps) — matplotlib redraws are slower than
-            # pyqtgraph so we use a separate slower timer.
-            topo_timer: Optional[QTimer] = None
-            if topo_plot is not None:
-                _topo_warned = [False]
-
-                def _pump_topo_qt() -> None:
-                    topo_data = None
-                    try:
-                        while not topo_queue.empty():
-                            topo_data = topo_queue.get_nowait()
-                        if topo_data is not None:
-                            topo_plot.push(topo_data)
-                    except Exception:
-                        # Once: an error in a Qt timer slot must not end the session.
-                        if not _topo_warned[0]:
-                            _topo_warned[0] = True
-                            logger.warning("Topomap viewer update failed.", exc_info=True)
-
-                topo_timer = QTimer()
-                topo_timer.setInterval(200)  # 5 fps
-                topo_timer.timeout.connect(_pump_topo_qt)
-                topo_timer.start()
-                topo_plot.closed.connect(topo_timer.stop)
-
-            psd_timer: Optional[QTimer] = None
-            if psd_plot is not None:
-                _psd_warned = [False]
-
-                def _pump_psd() -> None:
-                    window = None
-                    try:
-                        while not psd_queue.empty():
-                            window = psd_queue.get_nowait()
-                        if window is not None:
-                            psd_plot.push(window)
-                    except Exception:
-                        # Once: an error in a Qt timer slot must not end the session.
-                        if not _psd_warned[0]:
-                            _psd_warned[0] = True
-                            logger.warning("PSD viewer update failed.", exc_info=True)
-
-                psd_timer = QTimer()
-                psd_timer.setInterval(200)
-                psd_timer.timeout.connect(_pump_psd)
-                psd_timer.start()
-                psd_plot.closed.connect(psd_timer.stop)
-
-            spec_timer: Optional[QTimer] = None
-            if spec_plot is not None:
-                _spec_warned = [False]
-
-                def _pump_spec() -> None:
-                    try:
-                        while not spec_queue.empty():
-                            spec_plot.push(*spec_queue.get_nowait())
-                    except Exception:
-                        if not _spec_warned[0]:
-                            _spec_warned[0] = True
-                            logger.warning("Spectrogram update failed.", exc_info=True)
-
-                spec_timer = QTimer()
-                spec_timer.setInterval(200)
-                spec_timer.timeout.connect(_pump_spec)
-                spec_timer.start()
-                spec_plot.closed.connect(spec_timer.stop)
-
-            # Its own slower timer, so brain renders never block the signal pump: one
-            # render() at the end, after deferred updates.
-            brain_timer: Optional[QTimer] = None
-            if brain_plot is not None:
-                _brain_pump_warned = [False]
-
-                def _pump_brain() -> None:
-                    """Slow timer (~5 fps) — brain render only, newest frame only."""
-                    latest = None
-                    try:
-                        while True:
-                            latest = brain_queue.get_nowait()
-                    except _queue.Empty:
-                        pass
-                    if latest is None or latest[0] != brain_plot.band:
-                        return
-                    try:
-                        brain_plot.update_from_arrays(*latest[2:], deferred=True, scale=latest[1])
-                        brain_plot.plotter.render()
-                        brain_plot.write_frame_if_recording()
-                    except Exception:
-                        # Display only, but a frozen brain must not be the only
-                        # sign: the first failure is reported.
-                        if not _brain_pump_warned[0]:
-                            _brain_pump_warned[0] = True
-                            logger.warning("Updating the brain display failed.", exc_info=True)
-
-                brain_timer = QTimer()
-                brain_timer.setInterval(200)  # 5 fps — brain doesn't need more
-                brain_timer.timeout.connect(_pump_brain)
-                brain_timer.start()
-
-            raw_timer: Optional[QTimer] = None
-            if raw_plot is not None:
-                _raw_warned = [False]
-
-                def _pump_raw() -> None:
-                    try:
-                        while not raw_queue.empty():
-                            chunk = raw_queue.get_nowait()
-                            raw_plot.push(chunk)
-                    except Exception:
-                        # Report the first failure; an empty viewer is otherwise
-                        # indistinguishable from a stream with no data.
-                        if not _raw_warned[0]:
-                            _raw_warned[0] = True
-                            logger.warning("Raw viewer update failed.", exc_info=True)
-
-                raw_timer = QTimer()
-                raw_timer.setInterval(33)  # ~30 fps
-                raw_timer.timeout.connect(_pump_raw)
-                raw_timer.start()
-                raw_plot.closed.connect(raw_timer.stop)
-
+            viewers.start()
             # On a slow machine the viewers' timers stretch together rather than starve
             # the event loop. Not the NF pump: NFPlot counts each push as 1/30 s.
-            _paced = []
-            if topo_timer is not None:
-                _paced.append((topo_timer, 200))
-            if psd_timer is not None:
-                _paced.append((psd_timer, 200))
-            if spec_timer is not None:
-                _paced.append((spec_timer, 200))
-            if brain_timer is not None:
-                _paced.append((brain_timer, 200))
-            if raw_timer is not None:
-                _paced.append((raw_timer, 33))
-                _paced.append((raw_plot._flush_timer, 33))
-            if conn_timer is not None:
-                _paced.append((conn_timer, 250))
-            shedder = LoadShedder(_paced)
+            shedder = LoadShedder(viewers.paced())
             shedder.start()
             try:
                 app.exec()  # blocks here; drives all three windows in parallel
@@ -5134,11 +4345,11 @@ class RTStream(ModalityMixin):
                 # End as for a failure: stop the thread, save what was recorded, re-raise.
                 # Returning would leave the thread reading a disconnected stream.
                 logger.warning("Interrupted; saving what was recorded so far.")
-                _interrupted.append(exc)
+                sess.interrupted.append(exc)
 
         # Asked first: the loop runs to `t_start + duration` whether or not the
         # windows are open.
-        stop_event.set()
+        sess.stop.set()
         acq_thread.join(timeout=_ACQ_STOP_TIMEOUT)
         abandoned = acq_thread.is_alive()
         if not abandoned:  # else the thread may still be using the features
@@ -5149,9 +4360,9 @@ class RTStream(ModalityMixin):
                 # Shifts from each trial's start, which an absolute level does not describe.
                 self._baseline_ref.update(dict.fromkeys(_trial_mods))
         if abandoned:
-            with _commit_lock:
-                _abandoned.set()
-                lens, counts = _committed[0]
+            with sess.commit_lock:
+                sess.abandoned.set()
+                committed = sess.committed
             logger.warning(
                 "The acquisition thread did not stop within %g s; the session is being "
                 "saved up to its last whole window without it.",
@@ -5159,11 +4370,9 @@ class RTStream(ModalityMixin):
             )
             # The thread may still append but never removes, so the first `n` items are
             # final; copies cut there are saved.
-            _final = {id(x): x[:n] for x, n in zip(_window_lists, lens)}
-            _final_n = {id(c): n for c, n in zip(_window_counters, counts)}
+            fin = sess.cut(committed)
         else:
-            _final = {id(x): x for x in _window_lists}
-            _final_n = {id(c): c[0] for c in _window_counters}
+            fin = sess
         # After the join, so no brain task runs during the save; not waited on for an
         # abandoned thread, whose stuck task would hang here.
         if getattr(self, "executor", None) is not None:
@@ -5171,34 +4380,34 @@ class RTStream(ModalityMixin):
 
         # Persist results
 
-        n_tot = _final_n[id(_n_total_windows)]
-        n_gated = _final_n[id(_n_gated)]
-        self.nf_data = {m: _final[id(v)] for m, v in nf_data.items()}
-        self.reward_data = {m: _final[id(v)] for m, v in reward_data.items()}
-        self.rewarded_data = {m: [bool(x) for x in _final[id(v)]] for m, v in rewarded_data.items()}
-        self.threshold_data = {m: _final[id(v)] for m, v in threshold_data.items()}
+        n_tot = fin.n_total_windows
+        n_gated = fin.n_gated
+        self.nf_data = dict(fin.nf_data)
+        self.reward_data = dict(fin.reward_data)
+        self.rewarded_data = {m: [bool(x) for x in v] for m, v in fin.rewarded_data.items()}
+        self.threshold_data = dict(fin.threshold_data)
         self._zscore_normalize = zscore_normalize
         # The protocols themselves: create_report reads `current_threshold`, gone
         # with this frame.
         self._protocols = _proto_map
         self._combined_name = combined_name if combiner is not None else None
         # Absolute LSL-clock onsets; `save()` converts to session-relative.
-        self.window_onsets = _final[id(_win_onsets)]
-        self.window_durations = _final[id(_win_durations)]
-        self.n_short_windows = _final_n[id(_n_short)]
-        self.window_conditions = _final[id(_win_conditions)]
-        self.window_marker_counts = _final[id(_win_marker_counts)]
-        self.window_gated = _final[id(_win_gated)]
-        self.window_paused = _final[id(_win_paused)]
-        self.n_paused_windows = _final_n[id(_n_paused)]
-        self.window_rejected = _final[id(_win_rejected)]
-        self.window_artifact = _final[id(_win_artifact)]
-        n_rejected = _final_n[id(_n_rejected)]
+        self.window_onsets = fin.win_onsets
+        self.window_durations = fin.win_durations
+        self.n_short_windows = fin.n_short
+        self.window_conditions = fin.win_conditions
+        self.window_marker_counts = fin.win_marker_counts
+        self.window_gated = fin.win_gated
+        self.window_paused = fin.win_paused
+        self.n_paused_windows = fin.n_paused
+        self.window_rejected = fin.win_rejected
+        self.window_artifact = fin.win_artifact
+        n_rejected = fin.n_rejected
         self.n_rejected_windows = n_rejected
         self.bad_window_rate = (
             (n_rejected / n_tot if n_tot > 0 else 0.0) if _potato is not None else None
         )
-        self.bad_channels_found = dict(_bad_found) if _channel_detector is not None else None
+        self.bad_channels_found = dict(sess.bad_found) if _channel_detector is not None else None
         if _potato is not None and n_tot > 0 and n_rejected / n_tot > 0.2:
             logger.warning(
                 "%d of %d windows (%.0f %%) were rejected as outside the baseline's "
@@ -5208,12 +4417,12 @@ class RTStream(ModalityMixin):
                 n_tot,
                 100 * n_rejected / n_tot,
             )
-        self.markers = list(_markers)
+        self.markers = list(sess.markers)
         self.gate_conditions = gate_conditions
         self.n_gated_windows = n_gated
-        self._raw_chunks = _final[id(_raw_chunks)]
-        self._raw_starts = _final[id(_raw_starts)]
-        self._raw_ends = _final[id(_raw_ends)]
+        self._raw_chunks = fin.raw_chunks
+        self._raw_starts = fin.raw_starts
+        self._raw_ends = fin.raw_ends
 
         # A gate that never opened looks like a working session from outside: the
         # subject just never receives anything.
@@ -5225,29 +4434,29 @@ class RTStream(ModalityMixin):
                 "streams are clock-synchronised if they come from different machines.",
                 n_tot,
                 gate_conditions,
-                len(_markers),
+                len(sess.markers),
             )
         if estimate_delays:
             self.latencies = {
-                "sample_to_read": _final[id(_lat_read)],
-                "sample_to_output": _final[id(_lat_out)],
+                "sample_to_read": fin.lat_read,
+                "sample_to_output": fin.lat_out,
             }
-            self.acq_delays = _final[id(_acq_delays)]
-            self.artifact_delays = _final[id(_art_delays)]
-            self.method_delays = {m: _final[id(v)] for m, v in _meth_delays.items()}
-        n_artifact = _final_n[id(_n_artifact_windows)]
+            self.acq_delays = fin.acq_delays
+            self.artifact_delays = fin.art_delays
+            self.method_delays = dict(fin.meth_delays)
+        n_artifact = fin.n_artifact_windows
         self.artifact_rate = n_artifact / n_tot if n_tot > 0 else 0.0
         self.n_artifact_windows = n_artifact
         self.n_total_windows = n_tot
-        self.operator_events = list(_op_events)
-        _verdicts = _final[id(_win_crossed)]
+        self.operator_events = list(sess.op_events)
+        _verdicts = fin.win_crossed
         _rates = {}
         for m in _proto_map:
             _seen = [bool(v[m]) for v in _verdicts if m in v]
             if _seen:
                 _rates[m] = float(np.mean(_seen))
         # A run that failed or was interrupted is not one to compare with.
-        if _rates and not _acq_error and not _interrupted:
+        if _rates and not sess.acq_error and not sess.interrupted:
             if not hasattr(self, "run_history"):  # an RTStream from before 1.4
                 self.run_history = []
             self.run_history.append(
@@ -5256,33 +4465,16 @@ class RTStream(ModalityMixin):
                     "reward_rate": _rates,
                 }
             )
-        self.snr_data = _final[id(_snr_data)] if track_snr else []
+        self.snr_data = fin.snr_data if track_snr else []
 
         # Before saving, so a failed save leaves none on screen; all of them, or a
         # second block stacks a new set on top.
-        for _w in (nf_plot, raw_plot, topo_plot, psd_plot, spec_plot, conn_plot, op_panel):
-            if _w is not None:
-                try:
-                    _w.close()
-                except Exception:
-                    logger.debug("Closing %s failed.", type(_w).__name__, exc_info=True)
-        if brain_plot is not None:
-            # Not a QWidget: a PyVista plotter, with no close() of its own.
-            try:
-                brain_plot.stop_recording()
-            except Exception:
-                logger.debug("Stopping the brain recording failed.", exc_info=True)
-            try:
-                brain_plot.plotter.close()
-            except Exception:
-                logger.debug("Closing the brain plotter failed.", exc_info=True)
+        viewers.close()
         # Let go, so they are freed on this thread: a thread that outlived the join,
         # or a failed save's traceback, would keep them alive.
-        nf_plot = raw_plot = topo_plot = psd_plot = brain_plot = conn_plot = op_panel = None
-        spec_plot = None
-        signal_timer = conn_timer = topo_timer = psd_timer = brain_timer = raw_timer = None
-        op_timer = done_timer = spec_timer = None
-        _paced = shedder = None
+        viewers = nf_plot = brain_plot = op_panel = None
+        loop.has_nf_plot = loop.has_op_panel = False
+        signal_timer = op_timer = done_timer = shedder = None
 
         try:
             saved_files = self.save(
@@ -5298,26 +4490,26 @@ class RTStream(ModalityMixin):
                 disconnect=disconnect,
             )
         except Exception as exc:
-            if not _acq_error:
-                if _interrupted:
+            if not sess.acq_error:
+                if sess.interrupted:
                     exc.add_note("The run had been interrupted (KeyboardInterrupt).")
                 raise
             # Log, don't raise: the acquisition error is the one to raise, and raising
             # here would replace its context.
             logger.error("Saving the failed run failed too.", exc_info=True)
-            _acq_error[0].add_note(f"Saving the run then failed too: {exc!r}")
+            sess.acq_error[0].add_note(f"Saving the run then failed too: {exc!r}")
             saved_files = {}
         for kind, path in saved_files.items():
             logger.info("Saved %s → %s", kind, path)
 
         # Only now, so that what was recorded before the failure is already on
         # disk and in nf_data.
-        if _acq_error:
+        if sess.acq_error:
             # Popped: through the thread's frame, the traceback references this list and
             # would keep the run's locals alive.
-            raise _acq_error.pop()
-        if _interrupted:
-            raise _interrupted.pop()
+            raise sess.acq_error.pop()
+        if sess.interrupted:
+            raise sess.interrupted.pop()
         if abandoned:
             raise RuntimeError(
                 f"The acquisition thread did not stop within {_ACQ_STOP_TIMEOUT:g} s of "
@@ -6790,1306 +5982,6 @@ class RTStream(ModalityMixin):
         )
         subprocess.Popen([sys.executable, "-c", code])
         time.sleep(0.5)  # give the viewer process time to connect to the stream
-
-    # Data I/O
-
-    def _session_windows(self, *, with_t0: bool = False):
-        """The per-window table: onsets, durations, and the marker columns.
-
-        The counterpart of :meth:`_session_meta`, and shared for the same
-        reason: :meth:`save` writes this into the JSON and the TSV, and
-        :meth:`create_report` renders the column dictionary from it.  Building
-        it twice is how the two come to describe different tables.
-
-        Kept out of ``data``: everything there is treated as a modality — by
-        ``meta["modalities"]``, ``meta["n_windows"]``, the TSV columns and
-        ``TransferProtocol`` alike.
-        """
-        nf_data = getattr(self, "nf_data", {}) or {}
-        # Only rows already in `data`: the daemon acquisition thread may still append.
-        n_rows = max((len(v) for v in nf_data.values()), default=0)
-
-        def _take(name):
-            return list(getattr(self, name, []) or [])[:n_rows]
-
-        onsets = _take("window_onsets")
-        finite = [t for t in onsets if np.isfinite(t)]
-        t0 = float(finite[0]) if finite else None
-        windows: dict = {}
-        if t0 is not None:
-            windows = {
-                # Session-relative, so the first window is exactly 0.0.
-                # `None` where the stream had not timestamped the window yet.
-                "onset": [None if not np.isfinite(t) else float(t - t0) for t in onsets],
-                "duration": [float(d) for d in _take("window_durations")],
-                # Absolute, for alignment against a stimulus log without
-                # having to reapply the offset.
-                "onset_lsl": [None if not np.isfinite(t) else float(t) for t in onsets],
-            }
-        # Even with every onset unknown the gate ran: this says why the subject got
-        # nothing.
-        conditions = _take("window_conditions")
-        if conditions:
-            windows["condition"] = conditions
-            windows["n_markers"] = [int(v) for v in _take("window_marker_counts")]
-            windows["gated"] = [int(v) for v in _take("window_gated")]
-        paused = _take("window_paused")
-        if paused:
-            windows["paused"] = [int(v) for v in paused]
-        rejected = _take("window_rejected")
-        if rejected:
-            windows["rejected"] = [int(v) for v in rejected]
-        artifact = _take("window_artifact")
-        if artifact:
-            windows["artifact"] = [int(v) for v in artifact]
-        return (windows, t0) if with_t0 else windows
-
-    def _session_meta(self, *, start_iso: Optional[str] = None) -> dict:
-        """Describe the session that just ran.
-
-        The single source of truth for the ``meta`` block: :meth:`save` writes it
-        into the JSON and :meth:`create_report` renders it into the HTML.  They
-        used to be written independently, which is how a report can end up
-        claiming something the saved record contradicts.
-
-        Every field is read defensively, so this is also callable after a
-        baseline-only session, where most of them do not exist yet.
-        """
-        nf_data = getattr(self, "nf_data", {}) or {}
-        if start_iso is None and hasattr(self, "_session_start_time"):
-            start_iso = self._session_start_time.isoformat()
-        return {
-            "subject_id": self.subject_id,
-            "session": self.session,
-            "data_type": self.data_type,
-            "modalities": list(nf_data.keys()),
-            # Instance name -> base modality, so a reader can group the
-            # bands of one measure without knowing the separator.
-            "modality_bases": {s.name: s.base for s in getattr(self, "_mod_specs", []) or []},
-            "sfreq_hz": float(getattr(self, "_sfreq", 0)),
-            "winsize_s": float(getattr(self, "winsize", 0)),
-            "duration_s": float(getattr(self, "duration", 0)),
-            "n_windows": {m: len(v) for m, v in nf_data.items()},
-            "artifact_correction": str(self.artifact_correction),
-            "artifact_rate": getattr(self, "artifact_rate", None),
-            # None when not tracked, so a reader can tell "none" from "not checked".
-            "bad_window_rate": getattr(self, "bad_window_rate", None),
-            "bad_channels_found": getattr(self, "bad_channels_found", None),
-            "hop_s": float(getattr(self, "winsize", 0)) / 2.0,
-            # The stream's filters, and whether the baseline went through them, so
-            # a reader can compare the two (SessionReplay does).
-            "bandpass_hz": (
-                [float(f) if f is not None else None for f in self.bandpass_freq]
-                if getattr(self, "bandpass_freq", None) is not None
-                else None
-            ),
-            "notch_hz": self._notch_freqs() if hasattr(self, "notch_freq") else [],
-            "baseline_id": _baseline_id(getattr(self, "raw_baseline", None)),
-            # Where the values went: none means no participant display got them.
-            "feedback_outputs": getattr(self, "feedback_outputs", None),
-            "baseline_filtered": (
-                getattr(self, "raw_baseline", None) is not None
-                and getattr(self, "_prefiltered_baseline", None) is self.raw_baseline
-            ),
-            "zscore_normalize": bool(getattr(self, "_zscore_normalize", False)),
-            # Each feature on the baseline, for RunComparison; or why there is none.
-            "baseline_reference": getattr(self, "_baseline_ref", None),
-            "baseline_reference_note": getattr(self, "_baseline_ref_note", None),
-            # Unconditional: when every window is dropped this is the
-            # only durable record of why the session came out empty.
-            "n_short_windows": int(getattr(self, "n_short_windows", 0)),
-            # As for n_short_windows: when the gate never opened, the only record of why.
-            "gate_conditions": getattr(self, "gate_conditions", None),
-            "n_gated_windows": int(getattr(self, "n_gated_windows", 0)),
-            "marker_id": dict(getattr(self, "marker_id", {}) or {}),
-            "start_time": start_iso,
-            "end_time": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        }
-
-    def save(
-        self,
-        nf_data: bool = True,
-        acq_delay: bool = True,
-        artifact_delay: bool = True,
-        method_delay: bool = True,
-        raw_data: bool = False,
-        bids_tsv: bool = False,
-        format: Literal["json"] = "json",
-        delay_include_trace: bool = False,
-        disconnect: bool = True,
-    ) -> dict[str, Path]:
-        """Save session outputs and, by default, disconnect the LSL stream.
-
-        All output files share the stem set at the start of
-        :meth:`record_main` — see Notes for its shape. Two sessions saved
-        without a ``run`` index **do** overwrite each other; pass ``run=`` to
-        :meth:`record_main`, as :meth:`run_blocks` does.
-
-        Parameters
-        ----------
-        nf_data : bool, default True
-            Save feature time-series as
-            ``beh/<stem>_beh.json``.  The JSON contains a
-            ``"meta"`` block (subject, modalities, sfreq, duration, artifact
-            correction, artifact rate, SNR, start/end timestamps) and a
-            ``"data"`` block with per-modality value lists.  When
-            ``track`` of :meth:`record_main` included ``"snr"``, the
-            per-window SNR series is included in ``"data"`` under the key
-            ``"snr_db"``.  For each modality with a protocol, ``"data"`` also
-            holds ``"reward_<modality>"`` (the reward magnitude per window),
-            ``"rewarded_<modality>"`` (1 when the window was rewarded) and
-            ``"threshold_<modality>"`` (the threshold it was judged against).
-        acq_delay : bool, default True
-            Include acquisition-loop timing in the delays file (only
-            written when ``estimate_delays=True`` was set in
-            :meth:`record_main`).
-        artifact_delay : bool, default True
-            Include artifact-correction timing in the delays file.
-        method_delay : bool, default True
-            Include per-modality feature-extraction timing in the delays
-            file.
-        raw_data : bool, default False
-            Save the pre-correction M/EEG acquired during the main
-            session as ``eeg/<stem>_eeg.fif``.
-        bids_tsv : bool, default False
-            Additionally write a BIDS-compliant tab-separated values file
-            ``beh/<stem>_beh.tsv`` alongside the JSON.
-            Columns are: one per modality, the ``reward_``, ``rewarded_`` and
-            ``threshold_`` columns of each modality with a protocol, and
-            ``snr_db`` when available.  Each row is one
-            analysis window.  This file passes a BIDS validator and can be
-            loaded directly by EEGLAB, Fieldtrip, or any TSV reader.
-        format : str, default "json"
-            Serialisation format for NF data and delays.  Currently only
-            ``"json"`` is supported.
-        delay_include_trace : bool, default False
-            Embed the full per-window delay trace (ms) in the delays JSON
-            alongside the summary statistics.  Can be large for long sessions.
-        disconnect : bool, default True
-            Disconnect the stream once saved. ``False`` keeps it open for
-            another :meth:`record_main` call; see Notes.
-
-        Returns
-        -------
-        saved : dict[str, Path]
-            Maps output type (``"nf_data"``, ``"nf_tsv"``, ``"delays"``,
-            ``"raw"``) to the saved file path.  Only keys for files actually
-            written are included.
-
-        Raises
-        ------
-        ValueError
-            If ``format`` is not ``"json"``. Nothing is written and the stream
-            stays connected.
-
-        Notes
-        -----
-        Output filenames are built from the BIDS stem
-        ``sub-<ID>_ses-<session>_task-neurofeedback``, plus a ``_run-<NN>``
-        entity when :meth:`record_main` was given one.
-
-        Disconnects the LSL stream as a side effect, because the stream is not
-        normally needed once the session ends.  Pass ``disconnect=False`` to
-        keep it — :meth:`run_blocks` does, since a block is not the end of the
-        session.  Note the mock player is *stopped* rather than paused, and
-        :meth:`connect_to_lsl` builds a new one, so a disconnected mock session
-        cannot be resumed by reconnecting the stream alone.
-
-        Examples
-        --------
-        :meth:`record_main` saves on its own; call this to save again, with
-        other outputs::
-
-            paths = nf.save(raw_data=True, bids_tsv=True, disconnect=False)
-            paths["nf_data"]  # the session JSON
-        """
-        # Before anything else, so a bad value neither disconnects the stream
-        # nor writes a JSON file the caller did not ask for.
-        if format != "json":
-            raise ValueError(f'`format` must be "json", the only one supported; got {format!r}.')
-        if disconnect:
-            self._disconnect()
-
-        self._ensure_dirs()
-
-        # With the `task-` and any `run-` entity; the fallback, for save() without
-        # record_main(), builds the same.
-        stem = getattr(
-            self,
-            "_session_stem",
-            _build_bids_stem(self.subject_id, self.session, "neurofeedback", None),
-        )
-        saved: dict[str, Path] = {}
-
-        # helpers
-
-        def _summarize(vals: list, include_trace: bool = False) -> dict:
-            """Convert a list of wall-clock seconds to a ms summary dict."""
-            if not vals:
-                return {"n": 0}
-            arr = np.asarray(vals, dtype=float) * 1000.0
-            out: dict = {
-                "mean_ms": round(float(arr.mean()), 4),
-                "std_ms": round(float(arr.std()), 4),
-                "min_ms": round(float(arr.min()), 4),
-                "max_ms": round(float(arr.max()), 4),
-                "p95_ms": round(float(np.percentile(arr, 95)), 4),
-                "n": int(len(arr)),
-            }
-            if include_trace:
-                out["trace_ms"] = [round(v, 4) for v in arr.tolist()]
-            return out
-
-        def _ser(v: Any) -> Any:
-            if isinstance(v, np.ndarray):
-                return v.tolist()
-            if isinstance(v, (np.floating, np.integer)):
-                v = float(v)
-            if isinstance(v, float) and not np.isfinite(v):
-                return None  # JSON has no NaN: a rejected window's value is missing
-            return v
-
-        # feature time-series
-
-        if nf_data and hasattr(self, "nf_data"):
-            start_iso = (
-                self._session_start_time.isoformat()
-                if hasattr(self, "_session_start_time")
-                else None
-            )
-            payload: dict = {
-                "meta": self._session_meta(start_iso=start_iso),
-                "data": {m: [_ser(v) for v in vals] for m, vals in self.nf_data.items()},
-            }
-            # Per-window timing, kept out of `data`, where everything is a modality.
-            # Truncated to the rows in `data`: the acquisition thread may still append.
-            _windows, _t0 = self._session_windows(with_t0=True)
-            if _t0 is not None:
-                payload["meta"]["t0_lsl"] = _t0
-                # The acquisition stream's own LSL clock. With a remote sender and
-                # no clocksync this is the sender's, not this host's.
-                payload["meta"]["clock"] = "lsl_stream_clock"
-            if _windows:
-                payload["windows"] = _windows
-            if getattr(self, "_raw_chunks", None):
-                # Where the saved raw file starts on the stream's clock, to place it
-                # against the windows' onset_lsl.
-                _, payload["meta"]["raw_t0_lsl"], payload["meta"]["raw_t1_lsl"] = self._raw_layout()
-            # The markers as received: one in a dropped short window is in no column
-            # above.
-            _markers = list(getattr(self, "markers", []) or [])
-            if _markers:
-                payload["markers"] = {
-                    "onset_lsl": [_ser(t) for t, _ in _markers],
-                    "code": [int(c) for _, c in _markers],
-                }
-            # The operator panel's pauses, marks, notes and end, on the same clock.
-            _op = list(getattr(self, "operator_events", []) or [])
-            if _op:
-                payload["operator"] = {
-                    "onset_lsl": [_ser(t) for t, _, _ in _op],
-                    "kind": [k for _, k, _ in _op],
-                    "text": [x for _, _, x in _op],
-                }
-
-            snr = getattr(self, "snr_data", [])
-            if snr:
-                payload["data"]["snr_db"] = [_ser(v) for v in snr]
-            reward = getattr(self, "reward_data", {})
-            for m, vals in reward.items():
-                if vals:
-                    payload["data"][f"reward_{m}"] = [_ser(v) for v in vals]
-            rewarded = _matching_verdicts(self)
-            for m, vals in rewarded.items():
-                if vals:
-                    payload["data"][f"rewarded_{m}"] = [int(v) for v in vals]
-            threshold = getattr(self, "threshold_data", {}) or {}
-            for m, vals in threshold.items():
-                if vals:
-                    payload["data"][f"threshold_{m}"] = [_ser(v) for v in vals]
-            payload["columns"] = describe_nf_columns(
-                nf_data=self.nf_data,
-                windows=payload.get("windows"),
-                reward=reward,
-                snr=snr,
-                meta=payload["meta"],
-                threshold=threshold,
-                rewarded=rewarded,
-            )
-            p = self.subject_dir / "beh" / f"{stem}_beh.json"
-            with open(p, "w") as fh:
-                json.dump(payload, fh, indent=2)
-            saved["nf_data"] = p
-
-            if bids_tsv:
-                tsv_p = self.subject_dir / "beh" / f"{stem}_beh.tsv"
-                # sidecar=False: BIDS would name it `<stem>_beh.json`, the payload's own
-                # filename, so the descriptions go into the payload, under "columns".
-                write_nf_beh_tsv(
-                    tsv_p,
-                    nf_data=self.nf_data,
-                    windows=payload.get("windows"),
-                    reward=reward,
-                    snr=snr,
-                    threshold=threshold,
-                    rewarded=rewarded,
-                    sidecar=False,
-                    meta=payload["meta"],
-                )
-                saved["nf_tsv"] = tsv_p
-
-        # Timing / delay statistics
-
-        if getattr(self, "estimate_delays", False) and (
-            acq_delay or artifact_delay or method_delay
-        ):
-            delays_payload: dict = {}
-            if acq_delay and hasattr(self, "acq_delays"):
-                delays_payload["acquisition"] = _summarize(self.acq_delays, delay_include_trace)
-            if artifact_delay and hasattr(self, "artifact_delays"):
-                delays_payload["artifact_correction"] = _summarize(
-                    self.artifact_delays, delay_include_trace
-                )
-            if acq_delay and hasattr(self, "latencies"):
-                delays_payload["latency"] = {
-                    k: _summarize(v, delay_include_trace) for k, v in self.latencies.items()
-                }
-            if method_delay and hasattr(self, "method_delays"):
-                delays_payload["methods"] = {
-                    m: _summarize([float(v) for v in vals], delay_include_trace)
-                    for m, vals in self.method_delays.items()
-                }
-            p = self.subject_dir / "delays" / f"{stem}_delays.json"
-            with open(p, "w") as fh:
-                json.dump(delays_payload, fh, indent=2)
-            saved["delays"] = p
-
-        # Raw M/EEG (pre-correction)
-
-        if raw_data:
-            chunks = getattr(self, "_raw_chunks", None)
-            if chunks:
-                raw_all, _, skips = self._continuous_raw()
-                # The analysed channels: `picks`, bads left out.
-                raw_nf = RawArray(raw_all, self._acquired_info(), verbose=False)
-                if skips:
-                    raw_nf.set_annotations(
-                        mne.Annotations(
-                            [a for a, _ in skips], [d for _, d in skips], "BAD_ACQ_SKIP"
-                        )
-                    )
-                p = self.subject_dir / "eeg" / f"{stem}_eeg.fif"
-                raw_nf.save(p, overwrite=True, verbose=False)
-                saved["raw"] = p
-            else:
-                warn(
-                    "save(raw_data=True) but no raw chunks were accumulated. "
-                    "Did record_main() complete successfully?",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-
-        return saved
-
-    def _raw_layout(self) -> tuple[list, Optional[float], Optional[float]]:
-        """The kept pieces in order, each with the zeros to put before it.
-
-        Returns ``([(piece, n_zeros), ...], t0, t1)``: the stream times of the
-        recording's first and last samples, ``None`` if no piece was timed. A
-        gap is measured from the previous timed piece's last sample, so clock
-        drift and jitter do not open one; a clock that goes back opens none, and
-        a jump longer than the session is the clock's, not a stall, so it is not
-        filled either.
-        """
-        chunks = list(getattr(self, "_raw_chunks", []) or [])
-        n_pieces = len(chunks)
-        starts = (list(getattr(self, "_raw_starts", []) or []) + [np.nan] * n_pieces)[:n_pieces]
-        ends = (list(getattr(self, "_raw_ends", []) or []) + [np.nan] * n_pieces)[:n_pieces]
-        sfreq = float(self._sfreq)
-        longest = (float(getattr(self, "duration", 0) or 0) + 60.0) * sfreq
-        layout, t0, n, last_end = [], None, 0, None
-        for chunk, start, end in zip(chunks, starts, ends):
-            if not chunk.shape[1]:
-                continue
-            zeros = 0
-            if np.isfinite(start):
-                if t0 is None:
-                    t0 = float(start) - n / sfreq  # untimed pieces before it come first
-                if last_end is not None:
-                    zeros = max(0, int(round((start - last_end) * sfreq)) - 1)
-                if zeros > longest:
-                    logger.warning(
-                        "The stream's clock jumped %.0f s, longer than the session; the "
-                        "saved raw file joins the samples on either side.",
-                        zeros / sfreq,
-                    )
-                    zeros = 0
-            layout.append((chunk, zeros))
-            n += zeros + chunk.shape[1]
-            if np.isfinite(end):
-                last_end = float(end)
-        return layout, t0, last_end
-
-    def _continuous_raw(self) -> tuple[np.ndarray, Optional[float], list]:
-        """The session's recording from the kept pieces, each at its time.
-
-        Returns ``(data, t0, skips)``: the samples, the stream time of the first
-        (``None`` if no piece was timed), and ``(onset, duration)`` in seconds
-        of each gap the session did not read, filled with zeros.
-        """
-        layout, t0, _ = self._raw_layout()
-        sfreq = float(self._sfreq)
-        n_ch = layout[0][0].shape[0] if layout else 0
-        # One allocation: a long session's recording is the largest thing saved.
-        data = np.zeros((n_ch, sum(z + c.shape[1] for c, z in layout)))
-        skips, n = [], 0
-        for chunk, zeros in layout:
-            if zeros:
-                skips.append((n / sfreq, zeros / sfreq))
-                n += zeros
-            data[:, n : n + chunk.shape[1]] = chunk
-            n += chunk.shape[1]
-        return data, t0, skips
-
-    @classmethod
-    def load_nf_data(cls, path: Union[str, Path]) -> dict:
-        """Load a saved NF data file produced by :meth:`save`.
-
-        Parameters
-        ----------
-        path : str | Path
-            Path to a ``*_nf.json`` file.
-
-        Returns
-        -------
-        payload : dict
-            Dict with two keys:
-
-            * ``"meta"`` — session metadata: subject ID, session
-              type, modalities, sfreq, winsize, duration, n_windows,
-              artifact correction, start/end timestamps.
-            * ``"data"`` — ``{modality: [values, …]}`` per-modality lists.
-
-        Examples
-        --------
-        >>> d = RTStream.load_nf_data("subjects/sub-sub01/ses-01/beh/sub-sub01_ses-01_task-neurofeedback_beh.json")
-        >>> import numpy as np
-        >>> alpha = np.array(d["data"]["sensor_power"])
-        >>> print(f"Mean alpha power: {alpha.mean():.3e}")
-        >>> print(f"Session sfreq: {d['meta']['sfreq_hz']} Hz")
-        """
-        with open(Path(path)) as fh:
-            return json.load(fh)
-
-    # Reporting
-
-    # report helpers
-
-    def _report_runs(self, report, modalities: list) -> None:
-        """The subject's neurofeedback runs up to this one, compared, if there
-        are at least two."""
-        from mne_rt import _runs
-
-        try:
-            files, labels, starts = _runs.subject_runs(
-                self.subject_dir.parent, bids_task="neurofeedback"
-            )
-        except ValueError as err:  # several subjects in one folder, say
-            logger.info("The report has no run comparison: %s", err)
-            return
-        stem = getattr(self, "_session_stem", None)
-        this = self.subject_dir / "beh" / f"{stem}_beh.json" if stem else None
-        started = self._session_meta().get("start_time")
-        # Its file, unless an earlier recording under the same name (no run=)
-        # is still there: then this one is not saved yet.
-        k = files.index(this) if this is not None and this in files else None
-        if k is not None and started and starts[k] and starts[k] != started:
-            k = None
-        if k is not None:
-            keep = list(range(k + 1))
-        else:  # not saved yet: the runs recorded before it (a file with no time, before 1.4)
-            this = None
-            keep = [i for i, t in enumerate(starts) if not started or not t or t < started]
-        files, labels = [files[i] for i in keep], [labels[i] for i in keep]
-        if len(files) < 2:
-            return
-        try:
-            runs = _runs.load_runs(files, labels)
-        except (OSError, ValueError) as err:
-            logger.warning("The report has no run comparison: %s", err)
-            return
-        shared = [m for m in modalities if all(m in r._mods for r in runs)]
-        if not shared:
-            return
-        m = shared[-1] if getattr(self, "_combined_name", None) in shared else shared[0]
-        conds = _runs.conditions(runs)
-        task, rest = _runs.task_and_rest(conds, None, None)
-        # A run with no rewards for the feature had no feedback: a transfer run.
-        transfer = np.array([m not in r._rewarded for r in runs])
-        n = len(runs)
-        rows = _runs.table_rows(
-            runs,
-            runs,
-            m,
-            conds=conds,
-            task=task,
-            rest=rest,
-            transfer=transfer,
-            offsets=[0.0] * n,
-            align=None,
-            values="As recorded",
-        )
-
-        def fmt(v, spec):
-            return "—" if v is None or (isinstance(v, float) and not np.isfinite(v)) else spec % v
-
-        header = ("Run", "Reward rate", *(f"in {c}" for c in conds), "Task − rest (d)")
-        table = [
-            (
-                r["run"]
-                + (" (no feedback)" if r["transfer"] else "")
-                + (" ← this run" if this is not None and k == n - 1 else ""),
-                fmt(r["reward_rate_%"], "%.0f%%"),
-                *(fmt(r[f"reward_rate_{c}_%"], "%.0f%%") for c in conds),
-                fmt(r["cohen_d"], "%+.2f"),
-            )
-            for k, r in enumerate(rows)
-        ]
-        d = np.array([r["cohen_d"] for r in rows], dtype=float)
-        rate = np.array([r["reward_rate_%"] for r in rows], dtype=float)
-        x = np.arange(n)
-        fig, (ax_d, ax_r) = plt.subplots(1, 2, figsize=(10, 3.6), layout="constrained")
-        fb = ~transfer & np.isfinite(d)
-        ax_d.axhline(0.0, color="0.7", lw=1)
-        ax_d.plot(x[fb], d[fb], "o", color="0.15", ms=7)
-        ax_d.plot(
-            x[transfer & np.isfinite(d)],
-            d[transfer & np.isfinite(d)],
-            "o",
-            mfc="white",
-            mec="0.15",
-            ms=7,
-        )
-        s_d, b_d = _runs.slope(d, ~transfer)
-        if np.isfinite(s_d):
-            fx = np.array([x[fb].min(), x[fb].max()])
-            ax_d.plot(fx, b_d + s_d * fx, "--", color="0.4", lw=1)
-        ax_d.set_title(
-            f"Regulation effect, {task} − {rest} (Cohen's d)"
-            + (f"\nslope {round(s_d, 2) + 0.0:+.2f} per run" if np.isfinite(s_d) else ""),
-            fontsize=10,
-        )
-        ax_r.bar(x[np.isfinite(rate)], rate[np.isfinite(rate)], color="0.55", width=0.6)
-        s_r, _ = _runs.slope(rate, ~transfer)
-        ax_r.set_ylim(0, 100)
-        for k in np.flatnonzero(transfer):
-            ax_r.text(k, 2, "no\nfeedback", ha="center", va="bottom", fontsize=8, color="0.4")
-        names = [r.label for r in runs]
-        if this is not None:  # the run this report is about
-            names[-1] += "\n(this run)"
-        ax_r.set_title(
-            "Reward rate (%)"
-            + (f"\nslope {round(s_r, 1) + 0.0:+.1f} points per run" if np.isfinite(s_r) else ""),
-            fontsize=10,
-        )
-        for ax in (ax_d, ax_r):
-            ax.set_xticks(
-                x,
-                names,
-                rotation=30 if n > 6 else 0,
-                ha="right" if n > 6 else "center",
-            )
-            ax.spines[["top", "right"]].set_visible(False)
-            ax.set_xlim(-0.6, n - 0.4)
-        caption = (
-            f"{_label_for(m)} in each neurofeedback run of sub-{self.subject_id} saved so far, "
-            "in the order recorded. The regulation effect compares the windows of "
-            f"{task} with those of {rest} within each run; hollow points are runs without "
-            "feedback, left out of the slope. Windows overlap and follow one another, so d "
-            "describes a run and is no test."
-            if task is not None and rest is not None
-            else f"{_label_for(m)} in each neurofeedback run of sub-{self.subject_id} saved "
-            "so far; the runs have no task and rest conditions to compare."
-        )
-        report.add_figure(
-            fig=fig, title="Runs so far", caption=caption, section="Runs", tags=("runs",)
-        )
-        plt.close(fig)
-        report.add_html(
-            self._html_table(table, header=header),
-            title="Runs so far (table)",
-            section="Runs",
-            tags=("runs",),
-        )
-
-    @staticmethod
-    def _html_table(rows: list, *, header: Optional[tuple] = None) -> str:
-        """Render ``[(label, value), ...]`` as a plain, readable HTML table."""
-        style = "border-collapse:collapse;margin:0.5em 0;font-size:0.95em"
-        cell = "border:1px solid #ccc;padding:4px 10px"
-        out = [f"<table style='{style}'>"]
-        if header is not None:
-            out.append(
-                "<tr>"
-                + "".join(f"<th style='{cell};text-align:left'>{h}</th>" for h in header)
-                + "</tr>"
-            )
-        for row in rows:
-            out.append(
-                "<tr>"
-                + "".join(f"<td style='{cell}'>{'' if v is None else v}</td>" for v in row)
-                + "</tr>"
-            )
-        out.append("</table>")
-        return "".join(out)
-
-    @staticmethod
-    def _report_note(text: str, *, level: str = "info") -> str:
-        """A coloured callout.  ``level`` is ``"info"``, ``"warn"`` or ``"bad"``."""
-        colours = {
-            "info": ("#eef4fb", "#2f6fad"),
-            "warn": ("#fdf5e3", "#b8860b"),
-            "bad": ("#fdecea", "#c0392b"),
-        }
-        bg, fg = colours.get(level, colours["info"])
-        return (
-            f"<div style='background:{bg};border-left:4px solid {fg};"
-            f"padding:8px 12px;margin:0.6em 0'>{text}</div>"
-        )
-
-    def _report_times(self, n_rows: int) -> tuple:
-        """Session-relative window onsets in seconds, and whether they are real.
-
-        Returns ``(times, is_measured)``.  Real onsets come from
-        :attr:`window_onsets`; the fallback is the nominal ``index * hop`` grid,
-        which the acquisition loop is known to drift away from — so the caption
-        has to say which one the reader is looking at.
-        """
-        onsets = list(getattr(self, "window_onsets", []) or [])[:n_rows]
-        finite = [t for t in onsets if np.isfinite(t)]
-        if finite:
-            # One finite onset is enough: the unknown ones (routine at session start)
-            # stay NaN rather than discard the measured times; save() writes None.
-            t0 = finite[0]
-            return np.asarray([t - t0 for t in onsets], dtype=float), True
-        hop = float(getattr(self, "winsize", 1.0)) / 2.0
-        return np.arange(n_rows, dtype=float) * hop, False
-
-    def _report_condition_spans(self, times: np.ndarray) -> dict:
-        """Contiguous ``{condition: [(start, stop), ...]}`` runs over the session."""
-        conditions = list(getattr(self, "window_conditions", []) or [])[: len(times)]
-        if not conditions or len(times) == 0:
-            return {}
-        # From the configured hop, not the first two onsets, either of which may be NaN.
-        hop = float(getattr(self, "winsize", 1.0)) / 2.0 or 1.0
-        spans: dict = {}
-        run_start, run_label = times[0], conditions[0]
-        for i in range(1, len(conditions) + 1):
-            label = conditions[i] if i < len(conditions) else object()
-            if label != run_label:
-                stop = times[i - 1] + hop
-                # A run bounded by a window whose onset is unknown cannot be
-                # drawn; skip it rather than emitting a NaN-wide span.
-                if run_label is not None and np.isfinite(run_start) and np.isfinite(stop):
-                    spans.setdefault(str(run_label), []).append((float(run_start), float(stop)))
-                if i < len(conditions):
-                    run_start, run_label = times[i], label
-        return spans
-
-    def _report_timeline_figure(
-        self, modalities: list, *, markers: bool = True, quality: bool = True
-    ) -> tuple:
-        """Markers, window states, features with rewards, and SNR on one time axis.
-
-        Returns ``(fig, is_measured)``; ``fig`` is None when no row has data. See
-        :meth:`_report_times`.
-        """
-        n_rows = max(
-            (len(v) for v in (getattr(self, "nf_data", {}) or {}).values()),
-            default=len(getattr(self, "window_onsets", []) or []),
-        )
-        times, measured = self._report_times(n_rows)
-        hop = float(getattr(self, "winsize", 1.0)) / 2.0 or 1.0
-        # Each window at its end: when its condition was read, its feature computed
-        # and its reward given, so it lines up with the markers that caused them.
-        times = times + 2 * hop
-        spans = self._report_condition_spans(times - hop)
-        gate = getattr(self, "gate_conditions", None) or []
-        rewards = getattr(self, "reward_data", {}) or {}
-        rewarded = _matching_verdicts(self)
-        protocols = getattr(self, "_protocols", {}) or {}
-        combined = getattr(self, "_combined_name", None)
-
-        # Markers are on the stream's clock, so only the measured axis can place them.
-        marker_list = list(getattr(self, "markers", []) or []) if markers and measured else []
-        onsets = [t for t in (getattr(self, "window_onsets", []) or [])[:n_rows] if np.isfinite(t)]
-        t0 = onsets[0] if onsets else 0.0
-        inverse = {v: k for k, v in (getattr(self, "marker_id", {}) or {}).items()}
-        codes = sorted({int(c) for _, c in marker_list})
-        states = {
-            name: np.asarray(flags[:n_rows], dtype=bool)
-            for name, flags in (
-                ("withheld by the gate", getattr(self, "window_gated", None)),
-                ("paused by the operator", getattr(self, "window_paused", None)),
-                ("rejected (bad window)", getattr(self, "window_rejected", None)),
-                ("over the artifact limit", getattr(self, "window_artifact", None)),
-            )
-            if flags is not None and np.any(flags)
-        }
-        snr = list(getattr(self, "snr_data", []) or []) if quality else []
-
-        rows = (
-            (["markers"] if codes else [])
-            + (["windows"] if states else [])
-            + list(modalities)
-            + (["snr"] if snr else [])
-        )
-        if not rows:
-            return None, measured
-        heights = [
-            0.5 + 0.3 * len(codes)
-            if r == "markers"
-            else 0.4 + 0.3 * len(states)
-            if r == "windows"
-            else 1.6
-            if r == "snr"
-            else 2.4
-            for r in rows
-        ]
-        fig, axes = plt.subplots(
-            len(rows),
-            1,
-            figsize=(12, sum(heights)),
-            sharex=True,
-            squeeze=False,
-            gridspec_kw={"height_ratios": heights},
-        )
-        # Shade the gated conditions when there is a gate; otherwise every named
-        # condition, so an ungated but marked session still shows its structure.
-        shade = [c for c in spans if not gate or c in gate]
-        palette = ["#9ecae1", "#a1d99b", "#fdd0a2", "#dadaeb", "#c7e9c0"]
-        for i, row in enumerate(rows):
-            ax = axes[i, 0]
-            for j, condition in enumerate(shade):
-                for k, (lo, hi) in enumerate(spans[condition]):
-                    ax.axvspan(
-                        lo,
-                        hi,
-                        color=palette[j % len(palette)],
-                        alpha=0.35,
-                        lw=0,
-                        # Named once, on the top row's legend.
-                        label=condition if i == 0 and k == 0 else None,
-                    )
-            ax.grid(True, axis="x", alpha=0.25)
-            if row == "markers":
-                for r, code in enumerate(codes):
-                    t_m = [float(t) - t0 for t, c in marker_list if int(c) == code]
-                    ax.plot(t_m, [r] * len(t_m), "|", ms=12, mew=1.6, color="#2f6fad")
-                ax.set_yticks(range(len(codes)))
-                ax.set_yticklabels([f"{inverse.get(c, c)} ({c})" for c in codes], fontsize=8)
-                ax.set_ylim(-0.6, len(codes) - 0.4)
-                ax.set_ylabel("Markers", fontsize=8)
-            elif row == "windows":
-                colours = ["#7f8c8d", "#e67e22", "#c0392b"]
-                for r, (name, flags) in enumerate(states.items()):
-                    bars = [
-                        (times[w] - hop, hop)
-                        for w in np.flatnonzero(flags)
-                        if w < len(times) and np.isfinite(times[w])
-                    ]
-                    ax.broken_barh(bars, (r - 0.35, 0.7), color=colours[r % len(colours)])
-                ax.set_yticks(range(len(states)))
-                ax.set_yticklabels(list(states), fontsize=8)
-                ax.set_ylim(-0.6, len(states) - 0.4)
-            elif row == "snr":
-                ax.plot(times[: len(snr)], snr[: len(times)], lw=1.2, color="#2f6fad")
-                ax.set_ylabel("SNR (dB)", fontsize=8)
-                ax.grid(True, alpha=0.25)
-            else:
-                mod = row
-                vals = np.asarray(self.nf_data.get(mod, []), dtype=float)
-                t = times[: len(vals)]
-                ax.plot(t, vals, lw=1.4, color="#31424e", zorder=3)
-                # Rewarded windows, from the protocol's own record rather than a
-                # threshold re-applied here: those can disagree for an adaptive one.
-                if mod in rewarded:
-                    hit = np.asarray(rewarded[mod], dtype=bool)[: len(vals)]
-                else:  # reward_data set by hand: a magnitude above 0
-                    hit = np.asarray(rewards.get(mod, []), dtype=float)[: len(vals)] > 0
-                if hit.size and hit.any():
-                    ax.plot(
-                        t[: len(hit)][hit],
-                        vals[: len(hit)][hit],
-                        ".",
-                        ms=5,
-                        color="#c0392b",
-                        zorder=4,
-                        label=f"rewarded ({int(hit.sum())}/{len(hit)})",
-                    )
-                judged = np.asarray(
-                    (getattr(self, "threshold_data", {}) or {}).get(mod, []), dtype=float
-                )[: len(vals)]
-                threshold = getattr(protocols.get(mod), "current_threshold", None)
-                if judged.size and np.isfinite(judged).any():
-                    # The level each window was judged against, as it moved.
-                    ax.plot(
-                        t[: len(judged)],
-                        judged,
-                        ls="--",
-                        lw=1.0,
-                        color="#c0392b",
-                        alpha=0.7,
-                        label="threshold",
-                    )
-                elif threshold is not None and np.isfinite(threshold):
-                    # A snapshot, not a trace: an adaptive protocol moved during the
-                    # run and only its final value survives.
-                    ax.axhline(
-                        float(threshold),
-                        ls="--",
-                        lw=1.0,
-                        color="#c0392b",
-                        alpha=0.7,
-                        label="final threshold",
-                    )
-                # _label_for already appends the instance label.
-                ylabel = _label_for(mod)
-                unit = _unit_for(mod, (getattr(self, "mod_params_dict", {}) or {}).get(mod))
-                ax.set_ylabel(f"{ylabel}\n{unit}" if unit else ylabel, fontsize=8)
-                if mod == combined:
-                    ax.set_facecolor("#fbfbfd")
-                ax.grid(True, alpha=0.25)
-            handles, labels = ax.get_legend_handles_labels()
-            if handles:
-                seen: dict = {}
-                for h, lbl in zip(handles, labels):
-                    seen.setdefault(lbl, h)
-                ax.legend(seen.values(), seen.keys(), fontsize=7, loc="upper right", ncol=3)
-        axes[-1, 0].set_xlabel("Time from first window (s)" if measured else "Nominal time (s)")
-        finite = times[np.isfinite(times)]
-        if finite.size:
-            # The session's span: a marker from long before it would squash the traces.
-            axes[-1, 0].set_xlim(finite[0] - 2 * hop, finite[-1] + hop)
-        fig.tight_layout()
-        return fig, measured
-
-    def _report_source_rows(self, modalities: list) -> list:
-        """One row per source-space instance: ROIs, pairs, band, inverse method."""
-        params = getattr(self, "mod_params_dict", {}) or {}
-        rows = []
-        for mod in modalities:
-            base = split_modality(mod)[0]
-            if not base.startswith("source"):
-                continue
-            entry = params.get(mod, {}) or {}
-            rois = entry.get("rois")
-            if isinstance(rois, (list, tuple)):
-                names = []
-                for roi in rois:
-                    names.extend(roi.keys()) if isinstance(roi, dict) else names.append(str(roi))
-                rois = ", ".join(names)
-            pairs = entry.get("pairs") or ([entry["pair"]] if entry.get("pair") else None)
-            frange = entry.get("frange")
-            rows.append(
-                (
-                    mod,
-                    entry.get("atlas") or getattr(self, "source_atlas", None),
-                    entry.get("inverse_method") or entry.get("method"),
-                    f"{frange[0]}–{frange[1]} Hz" if frange else None,
-                    rois,
-                    " ; ".join("↔".join(map(str, p)) for p in pairs) if pairs else None,
-                )
-            )
-        return rows
-
-    def create_report(
-        self,
-        overwrite: bool = True,
-        include_psd: bool = True,
-        include_nf_signal: bool = True,
-        open_browser: bool = False,
-        *,
-        run: Optional[int] = None,
-        include_markers: bool = True,
-        include_quality: bool = True,
-        include_source: bool = True,
-        include_columns: bool = True,
-        include_runs: bool = True,
-    ) -> Path:
-        """Generate a self-contained HTML report for the session.
-
-        The report is organised into sections: a session summary, the
-        neurofeedback traces, markers and gating, data quality, the source-space
-        configuration, the baseline recording, and the column dictionary.
-        Sections whose data the session does not have are omitted, so a plain
-        sensor-space run produces a shorter report rather than empty panels.
-
-        The summary is rendered from the same ``meta`` block :meth:`save` writes
-        into the JSON, so the two cannot disagree.
-
-        Parameters
-        ----------
-        overwrite : bool, default True
-            Overwrite an existing report file with the same name.
-        include_psd : bool, default True
-            Add a baseline power-spectral-density plot (1–40 Hz).
-        include_nf_signal : bool, default True
-            Add the session timeline: markers, windows withheld, rejected or over
-            the artifact limit, each feature with its rewarded windows, and SNR,
-            on one time axis with the conditions shaded.
-        open_browser : bool, default False
-            Open the saved report in the default web browser.
-        run : int | None
-            BIDS ``run-`` entity.  Defaults to the run :meth:`record_main`
-            recorded, so the blocks of a :meth:`run_blocks` session each get
-            their own report instead of overwriting one another.
-        include_markers : bool, default True
-            Add the gating summary and the timeline's markers, if a marker stream
-            was attached.
-        include_quality : bool, default True
-            Add artifact rate, dropped windows, the latency summary, and the
-            timeline's SNR.
-        include_source : bool, default True
-            Add the ROIs, atlas and inverse method of each source-space
-            modality.
-        include_columns : bool, default True
-            Add the data dictionary describing every saved column.
-        include_runs : bool, default True
-            When the subject has earlier neurofeedback runs saved, add the runs
-            so far: each run's reward rate and regulation effect (task minus
-            rest, as Cohen's d), with its slope over the runs, as
-            :class:`~mne_rt.viz.RunComparison` computes them. Runs without
-            rewards (transfer runs) are marked and left out of the slope.
-
-            .. versionadded:: 1.4.0
-
-        Returns
-        -------
-        report_path : pathlib.Path
-            Full path of the saved HTML report file.
-
-        Raises
-        ------
-        RuntimeError
-            If :meth:`record_baseline` has not been called yet.
-
-        Examples
-        --------
-        ::
-
-            nf.record_main(duration=300, modality="sensor_power", run=1)
-            path = nf.create_report(open_browser=True)
-        """
-        if getattr(self, "raw_baseline", None) is None:
-            raise RuntimeError(
-                "create_report() needs a baseline recording. Call record_baseline() first."
-            )
-        self._ensure_dirs()
-
-        # Prefer the parsed specs so the report can never disagree with what
-        # the loop actually ran; fall back for a report built without one.
-        modalities = [s.name for s in getattr(self, "_mod_specs", []) or []] or [
-            m for m in (getattr(self, "nf_data", {}) or {})
-        ]
-        combined = getattr(self, "_combined_name", None)
-        if (
-            combined
-            and combined in (getattr(self, "nf_data", {}) or {})
-            and combined not in modalities
-        ):
-            # The trace the subject actually saw when a combiner is used; it is
-            # not in `_mod_specs`, and leaving it out omits the feedback itself.
-            modalities = modalities + [combined]
-        meta = self._session_meta()
-        title = f"Neurofeedback — sub-{self.subject_id} ses-{self.session}"
-        report = Report(title=title, image_format="png")
-
-        # Session summary
-        gate = meta["gate_conditions"]
-        n_total = int(getattr(self, "n_total_windows", 0))
-        # `n_gated_windows` counts the windows gated *out* (feedback withheld): named
-        # once, here, so the split is not inverted.
-        n_withheld = int(meta["n_gated_windows"])
-        n_delivered = max(0, n_total - n_withheld) if n_total else 0
-        summary = [
-            ("Subject", f"sub-{meta['subject_id']}"),
-            ("Session", f"ses-{meta['session']}"),
-            ("Data type", meta["data_type"]),
-            ("Modalities", ", ".join(meta["modalities"]) or "—"),
-            ("Sampling rate", f"{meta['sfreq_hz']:.1f} Hz" if meta["sfreq_hz"] else "—"),
-            (
-                "Window / hop",
-                f"{meta['winsize_s']:.2f} s / {meta['hop_s']:.2f} s" if meta["winsize_s"] else "—",
-            ),
-            ("Duration", f"{meta['duration_s']:.1f} s" if meta["duration_s"] else "—"),
-            ("Windows analysed", n_total or "—"),
-            ("Windows dropped (short)", meta["n_short_windows"]),
-            ("Artifact correction", meta["artifact_correction"]),
-            (
-                "Artifact rate",
-                f"{meta['artifact_rate']:.1%}" if meta["artifact_rate"] is not None else "—",
-            ),
-            ("Z-score normalised", "yes" if meta["zscore_normalize"] else "no"),
-            ("Gate conditions", ", ".join(gate) if gate else "none (ungated)"),
-            ("Windows with feedback", f"{n_delivered} of {n_total}" if gate and n_total else "—"),
-            ("Windows withheld", n_withheld if gate else "—"),
-            ("Started", meta["start_time"] or "—"),
-            ("Ended", meta["end_time"]),
-        ]
-        report.add_html(
-            self._html_table(summary), title="Session summary", section="Summary", tags=("summary",)
-        )
-
-        # Neurofeedback traces
-        shown = modalities if include_nf_signal and (getattr(self, "nf_data", None) or None) else []
-        fig_nf, measured = self._report_timeline_figure(
-            shown, markers=include_markers, quality=include_quality
-        )
-        if fig_nf is not None:
-            caption = (
-                "Markers, window states, features with their rewards, and SNR on one "
-                "time axis, from the recorded window onsets; each window is drawn at its "
-                "end, when its feature was computed."
-                if measured
-                else "No window onsets were recorded, so the time axis is the nominal "
-                "index × hop grid and drifts from real time; markers are left out."
-            )
-            if gate:
-                caption += f" Shaded spans are the gated condition(s): {', '.join(gate)}."
-            report.add_figure(
-                fig=fig_nf,
-                title="Session timeline",
-                caption=caption,
-                section="Neurofeedback",
-                tags=("neurofeedback",),
-            )
-            plt.close(fig_nf)
-
-        if include_runs:
-            self._report_runs(report, modalities)
-
-        # Markers and gating
-        if include_markers and (getattr(self, "markers", None) or meta["gate_conditions"]):
-            notes = []
-            if gate and n_total and n_delivered == 0:
-                notes.append(
-                    self._report_note(
-                        f"<b>No feedback was delivered.</b> Every one of the {n_total} "
-                        f"windows fell outside <code>gate_conditions={gate}</code>. Check "
-                        "that the paradigm publishes the expected codes, and that both "
-                        "streams are clock-synchronised if they come from different hosts.",
-                        level="bad",
-                    )
-                )
-            elif gate and n_total and n_withheld == 0:
-                notes.append(
-                    self._report_note(
-                        "Every window was inside the gate, so gating never suppressed "
-                        "feedback. That is expected only if the task ran continuously.",
-                        level="warn",
-                    )
-                )
-            counts: dict = {}
-            for condition in getattr(self, "window_conditions", []) or []:
-                counts[str(condition)] = counts.get(str(condition), 0) + 1
-            rows = [
-                (
-                    name,
-                    meta["marker_id"].get(name, "—"),
-                    n,
-                    f"{n / max(1, sum(counts.values())):.1%}",
-                    "yes" if (not gate or name in gate) else "no",
-                )
-                for name, n in sorted(counts.items(), key=lambda kv: -kv[1])
-            ]
-            html = "".join(notes)
-            if rows:
-                html += self._html_table(
-                    rows, header=("Condition", "Code", "Windows", "Share", "In gate")
-                )
-            html += self._html_table(
-                [
-                    ("Markers received", len(getattr(self, "markers", []) or [])),
-                    ("Marker codes", ", ".join(f"{k}={v}" for k, v in meta["marker_id"].items())),
-                    ("Windows with feedback", f"{n_delivered} of {n_total or '?'}"),
-                    ("Windows withheld by the gate", n_withheld),
-                ]
-            )
-            report.add_html(html, title="Gating", section="Markers", tags=("markers",))
-
-        # Data quality
-        if include_quality:
-            rows = [
-                ("Windows analysed", n_total or "—"),
-                (
-                    "Artifact-flagged windows",
-                    f"{getattr(self, 'n_artifact_windows', 0)}"
-                    + (f" ({meta['artifact_rate']:.1%})" if meta["artifact_rate"] else ""),
-                ),
-                ("Windows dropped (short)", meta["n_short_windows"]),
-            ]
-            notes = []
-            if meta["n_short_windows"]:
-                notes.append(
-                    self._report_note(
-                        f"{meta['n_short_windows']} window(s) were discarded for arriving "
-                        "short. A non-integral <code>winsize × sfreq</code> drops every "
-                        "window; a few scattered drops are normal.",
-                        level="warn" if n_total else "bad",
-                    )
-                )
-            hop_ms = meta["hop_s"] * 1e3
-            for key, label in (
-                ("sample_to_read", "Latency — sample to read"),
-                ("sample_to_output", "Latency — sample to output"),
-            ):
-                vals = (getattr(self, "latencies", None) or {}).get(key) or []
-                if vals:
-                    arr = np.asarray(vals, dtype=float) * 1e3
-                    rows.append(
-                        (
-                            label,
-                            f"median {np.median(arr):.1f} ms, p95 {np.percentile(arr, 95):.1f} ms",
-                        )
-                    )
-            delays = getattr(self, "method_delays", {}) or {}
-            for name, vals in delays.items():
-                if not vals:
-                    continue
-                arr = np.asarray(vals, dtype=float) * 1e3
-                rows.append(
-                    (
-                        f"Latency — {name}",
-                        f"mean {arr.mean():.1f} ms, p95 {np.percentile(arr, 95):.1f} ms",
-                    )
-                )
-            if delays and hop_ms:
-                # p95 of the summed per-window cost: summing each method's p95 assumes they
-                # peak together.
-                traces = [np.asarray(v, dtype=float) for v in delays.values() if v]
-                width = min(len(t) for t in traces)
-                total_p95 = float(
-                    np.percentile(np.sum([t[:width] for t in traces], axis=0) * 1e3, 95)
-                )
-                rows.append(("Latency — total p95", f"{total_p95:.1f} ms of a {hop_ms:.0f} ms hop"))
-                if total_p95 > hop_ms:
-                    notes.append(
-                        self._report_note(
-                            f"Feature computation (p95 {total_p95:.0f} ms) exceeds the "
-                            f"{hop_ms:.0f} ms hop, so the loop cannot keep up and feedback "
-                            "lags behind the subject.",
-                            level="bad",
-                        )
-                    )
-            report.add_html(
-                "".join(notes) + self._html_table(rows),
-                title="Data quality",
-                section="Quality",
-                tags=("quality",),
-            )
-
-        # Source space
-        # Tables, not renderings: a 3-D view needs the optional pyvista.
-        if include_source:
-            rows = self._report_source_rows(modalities)
-            if rows:
-                report.add_html(
-                    self._html_table(
-                        rows,
-                        header=("Modality", "Atlas", "Inverse", "Band", "ROIs", "Pairs"),
-                    ),
-                    title="Source-space configuration",
-                    section="Source space",
-                    tags=("source",),
-                )
-
-        # Baseline
-        report.add_raw(
-            self.raw_baseline,
-            title="Baseline recording",
-            psd=False,
-            butterfly=False,
-            tags=("baseline",),
-        )
-        if include_psd:
-            spectrum = self.raw_baseline.compute_psd(fmax=40.0)
-            # One axes per channel type in the spectrum (compute_psd drops ECG, EMG,
-            # misc and bads), or the plot refuses the axes list.
-            n_axes = max(1, len(set(spectrum.info.get_channel_types(unique=True))))
-            # constrained_layout, not tight_layout: MNE's PSD plot adds an inset
-            # axes that tight_layout cannot place, and warns about it every time.
-            fig_psd, ax_psd = plt.subplots(
-                n_axes, 1, figsize=(10, 4 * n_axes), layout="constrained"
-            )
-            axes = list(np.atleast_1d(ax_psd))
-            spectrum.plot(axes=axes, show=False)
-            # On the figure: MNE titles each panel with its channel type.
-            fig_psd.suptitle("Baseline PSD (up to 40 Hz)")
-            report.add_figure(
-                fig=fig_psd, title="Baseline PSD", section="Baseline", tags=("baseline",)
-            )
-            plt.close(fig_psd)
-
-        # Column dictionary
-        if include_columns and (getattr(self, "nf_data", None) or None):
-            columns = describe_nf_columns(
-                nf_data=self.nf_data,
-                # Without `windows`, the six columns a reader most needs are absent; save()
-                # describes them in the same sidecar.
-                windows=self._session_windows(),
-                reward=getattr(self, "reward_data", {}) or {},
-                snr=getattr(self, "snr_data", []) or [],
-                meta=meta,
-                threshold=getattr(self, "threshold_data", {}) or {},
-                rewarded=_matching_verdicts(self),
-            )
-            # The sidecar also carries scalar session metadata (sfreq_hz and
-            # friends) beside the per-column dicts; only the dicts are columns.
-            rows = [
-                (
-                    name,
-                    entry.get("LongName", ""),
-                    entry.get("Units", ""),
-                    entry.get("Description", ""),
-                )
-                for name, entry in columns.items()
-                if isinstance(entry, dict)
-            ]
-            report.add_html(
-                self._html_table(rows, header=("Column", "Long name", "Units", "Description")),
-                title="Saved columns",
-                section="Data dictionary",
-                tags=("columns",),
-            )
-
-        # BIDS order puts `run-` after `task-`, and the stem record_main built
-        # already has it — without one, block 2 overwrites block 1's report.
-        if run is not None:
-            # Zero-padded, matching the stem record_main builds, so a report
-            # asked for by number sits beside the beh files of the same run.
-            stem = _build_bids_stem(
-                self.subject_id, self.session, "neurofeedback", f"{int(run):02d}"
-            )
-            # run_blocks rebinds nf_data per block, so only the last run is held:
-            # refuse another name rather than save it under the wrong file.
-            current = getattr(self, "_session_stem", None)
-            if current is not None and current != stem:
-                raise ValueError(
-                    f"run={run} does not match the run this session last recorded "
-                    f"({current!r}). The stream holds only the most recent run's data, so "
-                    "a report for an earlier one would carry the wrong traces. Call "
-                    "create_report() with no run= for the run just recorded."
-                )
-        else:
-            stem = getattr(
-                self,
-                "_session_stem",
-                _build_bids_stem(self.subject_id, self.session, "neurofeedback", None),
-            )
-        report_path = self.subject_dir / "reports" / f"{stem}_report.html"
-        report.save(report_path, overwrite=overwrite, open_browser=open_browser)
-        return report_path
 
     def __del__(self) -> None:
         """Release the thread pool, stop the mock player, disconnect the stream."""

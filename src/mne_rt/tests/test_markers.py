@@ -27,7 +27,12 @@ class _RecordingSender:
         self.sends.append((list(names), list(values)))
 
 
-def _gated_session(tmp_path, array_info, *, codes, onsets, duration=12.0, wait=0.0, **kwargs):
+_MARKER_ID = {"speech": 1, "rest": 2}
+
+
+def _gated_session(
+    tmp_path, array_info, *, codes, onsets, duration=12.0, wait=0.0, marker_id=_MARKER_ID, **kwargs
+):
     """Run a short gated session against an array stream and a marker schedule.
 
     Its tests are ``real_time``: the schedule starts at connect, before
@@ -35,7 +40,7 @@ def _gated_session(tmp_path, array_info, *, codes, onsets, duration=12.0, wait=0
     """
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info, duration=40.0), array_info, n_repeat=np.inf)
-    nf.connect_marker_array(codes=codes, onsets=onsets, marker_id={"speech": 1, "rest": 2})
+    nf.connect_marker_array(codes=codes, onsets=onsets, marker_id=marker_id)
     time.sleep(wait)
     kwargs.setdefault("modality", "sensor_power")
     nf.record_main(duration=duration, winsize=1.0, **kwargs, viewers=[])
@@ -165,13 +170,18 @@ def test_gate_conditions_without_a_marker_stream_is_refused(tmp_path, array_info
         nf.stream.disconnect()
 
 
-def test_gate_condition_that_can_never_match_is_refused(tmp_path, array_info):
-    """A typo here would otherwise mute the whole session in silence."""
+@pytest.mark.parametrize(
+    ("marker_id", "match"),
+    [({"speech": 1}, "not in the marker stream"), (None, "can never match")],
+)
+def test_gate_condition_that_can_never_match_is_refused(tmp_path, array_info, marker_id, match):
+    """A typo here would otherwise mute the whole session in silence; without a
+    marker_id map, so would any name."""
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
-    nf.connect_marker_array(codes=[1], onsets=[0.0], marker_id={"speech": 1})
+    nf.connect_marker_array(codes=[1], onsets=[0.0], marker_id=marker_id)
     try:
-        with pytest.raises(ValueError, match="not in the marker stream"):
+        with pytest.raises(ValueError, match=match):
             nf.record_main(
                 duration=1.0,
                 modality="sensor_power",
@@ -279,7 +289,12 @@ def test_every_marker_is_counted_exactly_once(tmp_path, array_info):
 
 
 @pytest.mark.real_time
-def test_gating_mutes_the_protocol_and_the_senders(tmp_path, array_info):
+@pytest.mark.parametrize(
+    ("marker_id", "gate"),
+    [(_MARKER_ID, ["speech"]), (None, [1])],  # windows of an unmapped code carry "1"
+    ids=["names", "codes"],
+)
+def test_gating_mutes_the_protocol_and_the_senders(tmp_path, array_info, marker_id, gate):
     """A muted window still records a value, but drives nothing outward.
 
     And every per-window record keeps one row per window: a missing reward
@@ -293,7 +308,8 @@ def test_gating_mutes_the_protocol_and_the_senders(tmp_path, array_info):
         codes=[1, 2],
         onsets=[0.2, 5.0],
         duration=10.0,
-        gate_conditions=["speech"],
+        marker_id=marker_id,
+        gate_conditions=gate,
         protocol={"sensor_power": proto},
         outputs=[osc, lsl],
     )
@@ -494,7 +510,18 @@ def test_sidecar_omits_empty_levels():
 
 
 @pytest.mark.real_time
-def test_each_condition_is_judged_by_its_own_protocol(tmp_path, array_info):
+@pytest.mark.parametrize(
+    ("marker_id", "keys", "labels"),
+    [
+        (_MARKER_ID, ("speech", "rest"), ("speech", "rest")),
+        (None, (1, "2"), ("1", "2")),  # by code: an int or its digits, never judged before
+        (_MARKER_ID, (1, "rest"), ("speech", "rest")),  # a mapped code stands for its name
+    ],
+    ids=["names", "codes", "mapped-code"],
+)
+def test_each_condition_is_judged_by_its_own_protocol(
+    tmp_path, array_info, marker_id, keys, labels
+):
     """A window is judged by its condition's protocol; one with none is not judged."""
     speech, rest = _CountingProtocol(threshold=-1e30), _CountingProtocol(threshold=-1e30)
     nf = _gated_session(
@@ -503,13 +530,14 @@ def test_each_condition_is_judged_by_its_own_protocol(tmp_path, array_info):
         codes=[1, 2],
         onsets=[4.0, 8.0],
         duration=12.0,
-        protocol={"sensor_power": {"speech": speech, "rest": rest}},
+        marker_id=marker_id,
+        protocol={"sensor_power": dict(zip(keys, (speech, rest)))},
     )
 
     conds = nf.window_conditions
-    assert len(speech.values) == conds.count("speech") > 0
-    assert len(rest.values) == conds.count("rest") > 0
-    unjudged = [c not in ("speech", "rest") for c in conds]
+    assert len(speech.values) == conds.count(labels[0]) > 0
+    assert len(rest.values) == conds.count(labels[1]) > 0
+    unjudged = [c not in labels for c in conds]
     thresholds = np.asarray(nf.threshold_data["sensor_power"])
     assert np.isnan(thresholds[unjudged]).all()
     assert not any(np.asarray(nf.rewarded_data["sensor_power"])[unjudged])
@@ -522,6 +550,9 @@ def test_each_condition_is_judged_by_its_own_protocol(tmp_path, array_info):
         (True, {"sensor_power": {"speach": None}}, ValueError, "not in the marker stream"),
         (True, {"speech": None}, ValueError, "It is a condition"),
         (None, {"sensor_power": {"speech": None}}, ValueError, "can never match"),
+        (True, {"sensor_power": {1: None, "speech": None}}, ValueError, "twice"),
+        (True, {"sensor_power": {1.5: None}}, ValueError, "not in the marker stream"),
+        (True, {"sensor_power": {7: None}}, ValueError, "not in the marker stream"),
     ],
 )
 def test_protocols_per_condition_are_checked(tmp_path, array_info, markers, protocol, error, match):
@@ -561,6 +592,43 @@ def test_scp_trial_baseline_is_the_shift_since_the_latest_marker(tmp_path, array
         np.testing.assert_allclose(trial[start:end], level[start:end] - level[start], atol=1e-12)
 
 
+def test_a_late_trial_reference_is_reported(tmp_path, array_info, fast_clock):
+    """A trial's first windows without a value move its reference later, and its
+    shifts with it: that must not pass for a shift from the cue."""
+    import logging
+
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)
+    nf.connect_marker_array(codes=[1], onsets=[1000.0], marker_id={"speech": 1})  # none
+    calls = []
+
+    def scp(data, **_):  # no value for the run's first two windows
+        calls.append(1)
+        return (float("nan") if len(calls) <= 2 else float(len(calls))), 0.0
+
+    nf._scp = scp
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logging.getLogger("mne_rt").addHandler(handler)
+    try:
+        nf.record_main(
+            duration=4.0,
+            winsize=0.5,
+            modality="scp",
+            modality_params={"scp": {"baseline": "trial"}},
+            signal_smoothing=1.0,
+            viewers=[],
+        )
+    finally:
+        logging.getLogger("mne_rt").removeHandler(handler)
+        nf._disconnect()
+    values = nf.nf_data["scp"]
+    assert np.isnan(values[:2]).all() and values[2] == 0.0  # the reference: window 3
+    late = [r.getMessage() for r in records if "trial reference" in r.getMessage()]
+    assert len(late) == 1 and "2 window(s)" in late[0]
+
+
 def test_scp_trial_baseline_needs_a_marker_stream(tmp_path, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
@@ -581,3 +649,25 @@ def test_scp_trial_baseline_needs_a_marker_stream(tmp_path, array_info):
             )
     finally:
         nf.stream.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("key", "labels", "expected"),
+    [
+        ("speech", {1: "speech"}, "speech"),
+        (1, {1: "speech"}, "speech"),  # a mapped code: its name
+        ("1", {1: "speech"}, "speech"),
+        (7, {1: "speech"}, None),  # outside a map: a typo, or never carried (one-hot)
+        (7, {}, "7"),  # without a map, windows carry their code
+        (np.int64(7), {}, "7"),
+        ("-3", {}, "-3"),
+        ("speech", {}, None),  # without a map no window has a name
+        ("speach", {1: "speech"}, None),
+        (True, {1: "speech"}, None),  # not a code, though an int
+        (1.0, {1: "speech"}, None),
+    ],
+)
+def test_a_condition_key_is_the_label_its_windows_carry(key, labels, expected):
+    from mne_rt.rt_stream import _condition_label
+
+    assert _condition_label(key, labels) == expected

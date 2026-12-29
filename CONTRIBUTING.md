@@ -138,10 +138,10 @@ self-contained classes. To add one, copy the nearest existing example:
 **A neurofeedback modality.** Add a `_<name>(self, data, ...)` method to
 `ModalityMixin` in `src/mne_rt/modalities.py`, returning one float per window,
 plus an optional `_<name>_prep(self)` for anything that can be computed once per
-session. Register its defaults under `NF_modality` in
-`src/mne_rt/config_methods.yml` and give it a display scale in
-`rt_stream.py`. Modalities are resolved by name, so the method name must match
-the config key.
+session. Add its defaults to `MODALITY_DEFAULTS` in
+`src/mne_rt/_defaults.py` (the modalities page shows them) and give it a display
+scale in `rt_stream.py`. Modalities are resolved by name, so the method name must
+match the key.
 
 **A protocol.** Add a class in `src/mne_rt/protocols/` implementing
 `evaluate(value) -> (crossed, magnitude)`, `reset()`, and — if it has one — a

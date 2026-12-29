@@ -114,9 +114,8 @@ requested like any other modality via ``modality=["decode"]``:
 
 ``record_main`` queries :meth:`~mne_rt.RTDecode.predict_proba` once per
 acquisition window and reports the probability of
-``decoder.classes_[class_index]`` (``class_index`` defaults to ``1``,
-configurable via ``config_methods.yml``'s ``decode`` section or
-``modality_params``). The value flows through the same pipeline as every
+``decoder.classes_[class_index]`` (``class_index`` defaults to ``1``;
+change it with ``modality_params={"decode": {"class_index": 0}}``). The value flows through the same pipeline as every
 other modality — EMA smoothing, z-scoring, reward protocols, plotting, and
 BIDS export — which is why the ``"decode"`` modality always reports a
 continuous probability rather than a discrete predicted label: a discrete

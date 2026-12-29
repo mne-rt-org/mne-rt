@@ -31,6 +31,9 @@ Enhancements
   on one time axis, with each run's reward rate overall and in each condition.
 - :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF
   (:meth:`~mne_rt.viz.SessionReplay.export`, *Export clip*, ``mne-rt replay --export``).
+- :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser` is about 3x faster per chunk on 64 channels
+  with ``broadband_pass=False`` (5-6x with ``refit=False``), using buffered BLAS/FFT FIR filtering,
+  precomputed Cholesky whitening, and an incremental ring-buffer covariance update.
 - :class:`~mne_rt.viz.TopomapPlot` builds each map's interpolation once and redraws only the maps: 23 ms a frame
   instead of 45.
 - The viewers draw their grid behind the data instead of in their axes, which no longer repaint with each frame:
@@ -115,8 +118,17 @@ Bug fixes
 - ORICA and single-band GEDAI blink templates now work on a plain install: ``onnxruntime`` is a core
   dependency, and :func:`~mne_rt.tools.create_blink_template` checks for an ICLabel backend before
   fitting ICA, failing fast with install instructions if none is present.
+- ``gate_conditions`` given as marker codes (``[1]``) muted the whole run: windows carry their code as a string. A code now matches, and
+  a name that no window can carry (without a ``marker_id`` map) is refused before the run, as a misspelt one already was.
+- A window that fails after its protocols judged it is now undone in them too, as it already was in the saved data:
+  the report's thresholds and a protocol reused in the next block no longer count it. A custom protocol keeps it, with a warning.
+- Adaptive z-scoring (``normalize`` with ``alpha > 0``) overestimated the input variance by ``2/(2-alpha)``
+  and, by scoring a window after folding it in, could never pass ``|z| = (1-alpha)/sqrt(alpha)`` (2.85 at
+  ``alpha=0.1``). Each window is now scored first, then folded in with a discounted Welford update.
 - :func:`~mne_rt.tools.compute_bandpower` sums the spectrum's bins instead of integrating them with Simpson's rule, which gave a band
   holding one bin no power and relative powers above 1 (``sensor_power``, ``band_ratio`` and the others built on it). Absolute values change slightly.
+- :func:`~mne_rt.tools.compute_bandpower` gives the same absolute power with every method, the signal's variance over the
+  whole spectrum: ``fft`` gave half of it and ``multitaper`` ``sfreq`` times it, which changed absolute ``sensor_power``.
 - :meth:`~mne_rt.RTStream.record_main` no longer passes
   :class:`~mne_rt.ZScoredNormCombiner` warmup placeholder zeros
   (or ``0.0`` fallbacks from a failing ``combine()``) to the combined
@@ -250,6 +262,10 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- Each modality's defaults live in Python and are listed on the :ref:`modalities`
+  page; ``config_file=`` (:class:`~mne_rt.RTStream`, :func:`~mne_rt.tools.get_params`)
+  is deprecated until 1.6 in favour of ``modality_params``, and the bundled
+  ``config_methods.yml`` is gone.
 - :meth:`~mne_rt.RTEpochs.run` takes ``viewers=["erp"]``, as ``record_main``
   does; ``show_erp`` is deprecated and will be removed in 1.5.
 - :meth:`~mne_rt.RTStream.record_main` groups its options: ``viewers`` and
@@ -289,6 +305,7 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- A :ref:`roadmap` page: what is built and the larger goals ahead, as a tree.
 - :class:`~mne_rt.RTStream`'s reference lists what a session fills (``nf_data``, ``rewarded_data``, ``window_onsets``, the latencies, ...), with an example; :meth:`~mne_rt.RTStream.save` documents its saved columns and ``disconnect``.
 - Two examples on source space: why source power separates left and right occipital alpha that every electrode mixes, and how many epochs an evoked response needs before its source estimate stands out from the noise.
 - The references of the live viewers (:class:`~mne_rt.viz.NFPlot`, :class:`~mne_rt.viz.RawPlot`, :class:`~mne_rt.viz.BrainPlot`, ...) each have an example and describe every parameter, and no longer list Qt's event handlers (``closeEvent``, ...) as methods.

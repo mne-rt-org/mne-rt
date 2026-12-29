@@ -6,7 +6,9 @@ import pytest
 
 from mne_rt._stats import (
     DEGENERATE_REL_TOL,
-    ema_variance,
+    discounted_welford,
+    discounted_welford_seed,
+    discounted_welford_std,
     usable_std,
     welford_std,
     zscore,
@@ -85,7 +87,7 @@ def test_explicit_min_std_overrides_the_degeneracy_rule():
     assert zscore(2.0, 1.0, 0.0, min_std=1e-6) == pytest.approx(1e6)
 
 
-# welford_std / ema_variance
+# welford_std / discounted_welford
 
 
 def test_welford_std_needs_more_samples_than_ddof():
@@ -104,40 +106,72 @@ def test_welford_std_accepts_fractional_weight():
     assert welford_std(2.0, 3.0) == pytest.approx(1.0)
 
 
-def test_ema_variance_converges_to_the_true_variance():
-    """Tracks a variance, not a mean absolute deviation.
+def _discounted_state(values):
+    """A state seeded at unit weights, whatever alpha the updates use."""
+    return discounted_welford_seed(values, 0.0)
 
-    Averaging ``abs(delta)`` instead — as the previous implementation did —
-    converges to ~0.798 sigma for Gaussian input, inflating z by ~25%.
-    """
+
+@pytest.mark.parametrize(
+    "warmup, alpha, weight", [(4, 0.05, 20.0), (4, 0.25, 4.0), (10, 0.5, 10.0), (10, 0.0, 10.0)]
+)
+def test_discounted_welford_seed_keeps_the_warmup_statistics(warmup, alpha, weight):
+    """The seed holds the warmup's mean and sample variance, and weighs at
+    least the steady state 1/alpha, so the first update moves the mean by
+    at most alpha, not by 1/warmup."""
+    import numpy as np
+
+    values = np.random.default_rng(0).normal(5.0, 2.0, warmup)
+    state = discounted_welford_seed(values, alpha)
+    w, mean, m2, ssq = state
+    assert w == pytest.approx(weight)
+    assert mean == pytest.approx(values.mean())
+    assert discounted_welford_std(m2, w, ssq) == pytest.approx(values.std(ddof=1))
+    if alpha > 0:
+        new_mean = discounted_welford(*state, mean + 1.0, alpha)[1]
+        assert new_mean - mean <= alpha + 1e-12
+
+
+def test_discounted_welford_without_forgetting_matches_plain_welford():
+    """alpha=0 is ordinary Welford: the sample variance of everything seen."""
     import numpy as np
 
     rng = np.random.default_rng(0)
-    alpha, mean, var = 0.02, 0.0, 1.0
-    for x in rng.normal(0.0, 1.0, 20000):
-        delta = x - mean
-        var = ema_variance(var, delta, alpha)
-        mean += alpha * delta
-    assert math.sqrt(var) == pytest.approx(1.0, rel=0.05)
+    values = rng.normal(3.0, 2.0, 200)
+    state = _discounted_state(values[:5])
+    for x in values[5:]:
+        state = discounted_welford(*state, float(x), 0.0)
+    weight, mean, m2, ssq = state
+    assert mean == pytest.approx(values.mean())
+    assert discounted_welford_std(m2, weight, ssq) == pytest.approx(values.std(ddof=1), rel=1e-12)
 
 
-def test_ema_variance_is_unbiased():
-    """Fixed point is the true variance, not (1 - alpha) times it."""
-    for alpha, sigma in [(0.05, 1.0), (0.5, 1.0), (0.2, 3.0)]:
-        var = sigma**2
-        for i in range(4000):
-            # +/- sigma alternating has exactly variance sigma**2 about 0
-            var = ema_variance(var, sigma * (-1) ** i, alpha)
-        assert math.sqrt(var) == pytest.approx(sigma, rel=1e-6)
+def test_discounted_welford_variance_is_unbiased_with_moving_mean():
+    """With the mean tracking the data, the variance used for scoring still
+    averages the input variance, not ``2/(2-alpha)`` times it (#181)."""
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    sigma = 2.0
+    values = rng.normal(0.0, sigma, 60_000)
+    for alpha in (0.1, 0.5):
+        state = _discounted_state(values[:3])
+        estimates = []
+        for i, x in enumerate(values[3:], start=3):
+            if i >= 10_000:
+                weight, mean, m2, ssq = state
+                estimates.append(discounted_welford_std(m2, weight, ssq) ** 2)
+            state = discounted_welford(*state, float(x), alpha)
+        assert float(np.mean(estimates)) == pytest.approx(sigma**2, rel=0.03)
 
 
 @pytest.mark.parametrize("k", [1e-24, 1e-14, 1.0, 1e6])
-def test_ema_variance_is_scale_equivariant(k):
+def test_discounted_welford_is_scale_equivariant(k):
     """Scaling the data by k scales the standard deviation by k."""
-    var = 1.0 * k**2
-    for i in range(50):
-        var = ema_variance(var, 0.3 * k * (-1) ** i, 0.1)
-    ref = 1.0
-    for i in range(50):
-        ref = ema_variance(ref, 0.3 * (-1) ** i, 0.1)
-    assert math.sqrt(var) == pytest.approx(math.sqrt(ref) * k, rel=1e-9)
+    values = [1.0, 2.0, 3.0, 1.0, 3.0, 2.0]
+    results = []
+    for scale in (1.0, k):
+        state = _discounted_state([v * scale for v in values[:3]])
+        for x in values[3:]:
+            state = discounted_welford(*state, x * scale, 0.1)
+        results.append(discounted_welford_std(state[2], state[0], state[3]))
+    assert results[1] == pytest.approx(results[0] * k, rel=1e-9)

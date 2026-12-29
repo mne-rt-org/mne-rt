@@ -17,8 +17,10 @@ from typing import Optional
 
 from mne_rt._stats import usable_std, welford_std, zscore
 
+from ._utils import _Rollback
 
-class ZScoreProtocol:
+
+class ZScoreProtocol(_Rollback):
     """Z-score feedback protocol with rolling baseline normalisation.
 
     Normalises each incoming NF value against the running mean and standard

@@ -19,8 +19,10 @@ from typing import Optional
 
 import numpy as np
 
+from ._utils import _Rollback
 
-class LinearTrendProtocol:
+
+class LinearTrendProtocol(_Rollback):
     """Reward protocol that detects a statistically significant NF trend.
 
     Instead of rewarding for exceeding a fixed threshold at a single time

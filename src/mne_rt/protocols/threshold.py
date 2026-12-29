@@ -19,8 +19,10 @@ import numpy as np
 
 from mne_rt._stats import usable_std
 
+from ._utils import _Rollback
 
-class ThresholdProtocol:
+
+class ThresholdProtocol(_Rollback):
     """Threshold-based NF reward protocol with optional adaptive threshold.
 
     Converts a continuous NF feature value into a binary reward signal.

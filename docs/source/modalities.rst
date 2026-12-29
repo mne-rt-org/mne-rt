@@ -4,10 +4,11 @@ Real-time Feature Modalities
 ============================
 
 The reference for MNE-RT's 22 modalities: what each computes, its formula and
-its parameters. The :ref:`real-time features tutorials
+its parameters, with their defaults. The :ref:`real-time features tutorials
 <sphx_glr_auto_tutorials_features>` show them running. Select a modality by its
 config key, with ``modality=`` in :meth:`~mne_rt.RTStream.record_main` or
-``--modality`` in the :doc:`command line <cli>`.
+``--modality`` in the :doc:`command line <cli>`, and change a default with
+``modality_params``, e.g. ``modality_params={"sensor_power": {"frange": [4, 8]}}``.
 
 .. contents::
    :local:
@@ -257,7 +258,8 @@ SCP training rewards a shift from the level at each trial's start
 :footcite:p:`birbaumer1990slow`. With ``baseline="trial"`` (it needs a marker
 stream), each value is the shift from the level just before the latest marker:
 the value of the window that ends as it arrives (or of the session's first
-window). Give each condition its own protocol so that
+window). If that window has no value or is rejected, the next one with a value
+is the reference, and the run warns. Give each condition its own protocol so that
 negativity and positivity trials reward opposite directions:
 
 .. code-block:: python

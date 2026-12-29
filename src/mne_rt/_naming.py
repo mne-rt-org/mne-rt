@@ -7,8 +7,8 @@ those with an **instance label** appended to the modality name::
 
     modality=["source_connectivity@theta", "source_connectivity@alpha"]
 
-The part before the separator is the *base* modality — it selects the entry in
-``config_methods.yml`` and the ``_<base>`` / ``_<base>_prep`` methods on
+The part before the separator is the *base* modality — it selects the defaults in
+:mod:`mne_rt._defaults` and the ``_<base>`` / ``_<base>_prep`` methods on
 :class:`~mne_rt.modalities.ModalityMixin`.  The full name is what keys every
 piece of per-instance state (values, smoothing, z-score buffers, protocols) and
 every output channel (plot trace, OSC address, LSL channel, saved column).
@@ -106,9 +106,8 @@ def parse_modality(name: str) -> ModalitySpec:
     Returns
     -------
     spec : ModalitySpec
-        The parsed name.  The base is *not* checked against the config here —
-        that happens in :func:`~mne_rt.tools.tools.get_params`, which owns the
-        list of known modalities.
+        The parsed name.  The base is *not* checked against the known modalities
+        here; :func:`~mne_rt.tools.tools.get_params` does that.
 
     Raises
     ------

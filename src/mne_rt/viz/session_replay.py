@@ -364,7 +364,7 @@ class SessionReplay(QMainWindow):
         One found beside the session is used only if it is the one the session
         ran with: the file is overwritten by each baseline recorded.
         """
-        from mne_rt.rt_stream import _baseline_id
+        from mne_rt._saving import _baseline_id
 
         ns._baseline = None
         if ns._raw is None:

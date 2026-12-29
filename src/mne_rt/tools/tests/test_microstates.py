@@ -16,7 +16,6 @@ from mne_rt.tools.microstates import (
     zscore_templates,
 )
 
-CONFIG = Path(mne_rt.__file__).parent / "config_methods.yml"
 SFREQ = 256.0
 CH = ["Fp1", "Fp2", "F3", "F4", "C3", "C4", "P3", "P4", "O1", "O2", "Fz", "Cz", "Pz", "T7", "T8"]
 
@@ -214,7 +213,7 @@ def _session(ch_names, data_type="eeg", bads=()):
     session.data_type = data_type
     session.rec_info = info
     session.picks = None
-    session.config_file = str(CONFIG)
+    session.config_file = None
     return session
 
 

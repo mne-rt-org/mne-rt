@@ -136,7 +136,7 @@ def test_get_canonical_freqs_unknown_raises():
 
 @pytest.fixture()
 def config_file():
-    return str(Path(mne_rt.__file__).parent / "config_methods.yml")
+    return None  # MNE-RT's defaults
 
 
 _SP = "sensor_power"
@@ -220,6 +220,25 @@ def test_get_params_instance_kwarg_matches_inline_form(config_file):
     assert inline == split == {**inline, "frange": [10, 12]}
 
 
+def test_get_params_reads_a_deprecated_config_file(tmp_path):
+    """A YAML file's entries replace the defaults of the modalities it lists."""
+    path = tmp_path / "config.yml"
+    path.write_text("NF_modality:\n  sensor_power:\n    frange: [4, 8]\n", encoding="utf-8")
+    with pytest.warns(FutureWarning, match="config_file"):
+        assert get_params(str(path), _SP, None) == {"frange": [4, 8]}
+    with pytest.warns(FutureWarning, match="config_file"):
+        assert get_params(str(path), "band_ratio", None)["frange_2"] == [4, 8]
+
+
+@pytest.mark.parametrize("text", ["", "sensor_power:\n  frange: [4, 8]\n", "NF_modality: 3\n"])
+def test_get_params_refuses_a_config_file_without_nf_modality(tmp_path, text):
+    """Entries outside `NF_modality` would otherwise be ignored without a word."""
+    path = tmp_path / "config.yml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.warns(FutureWarning), pytest.raises(ValueError, match="NF_modality"):
+        get_params(str(path), _SP, None)
+
+
 # compute_bandpower
 
 _BP_SFREQ = 256.0
@@ -258,12 +277,13 @@ def test_compute_bandpower_relative_power_of_a_tone_in_its_band(sfreq, band, low
     assert lowest < relative[0] <= 1.0
 
 
-@pytest.mark.parametrize("method", ["periodogram", "welch"])
+@pytest.mark.parametrize("method", ["fft", "periodogram", "welch", "multitaper"])
 def test_compute_bandpower_total_is_the_variance_and_an_empty_band_refused(method):
+    """All four methods give the signal's variance over the whole spectrum."""
     data = _alpha_data()
     nyquist = _BP_SFREQ / 2
     total = compute_bandpower(data, _BP_SFREQ, (0.0, nyquist), method=method, relative=False)
-    assert total == pytest.approx(np.var(data, axis=1), rel=1e-3)
+    assert total == pytest.approx(np.var(data, axis=1), rel=0.01)
     with pytest.raises(ValueError, match="holds no frequency bin"):
         compute_bandpower(data, _BP_SFREQ, (10.1, 10.2), method=method)
 

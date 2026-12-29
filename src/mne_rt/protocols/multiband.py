@@ -23,8 +23,10 @@ from typing import Any
 
 import numpy as np
 
+from ._utils import _Rollback
 
-class MultiBandProtocol:
+
+class MultiBandProtocol(_Rollback):
     """Reward protocol for simultaneous two-band control.
 
     Wraps two inner protocols (one for up-regulation, one for

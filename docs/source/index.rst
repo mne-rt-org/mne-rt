@@ -93,6 +93,7 @@
    protocols
    latency
    whats_new
+   roadmap
 
 .. raw:: html
 

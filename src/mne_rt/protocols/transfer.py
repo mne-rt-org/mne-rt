@@ -22,8 +22,10 @@ import numpy as np
 
 from mne_rt._stats import usable_std, welford_std, zscore
 
+from ._utils import _Rollback
 
-class TransferProtocol:
+
+class TransferProtocol(_Rollback):
     """Cross-session transfer NF protocol seeded from a prior-session file.
 
     Loads a previous session's NF feature time-series from a BIDS
@@ -100,6 +102,8 @@ class TransferProtocol:
 
     .. versionadded:: 1.0.0
     """
+
+    _CONSTANT = ("_prior_data",)  # the prior session, read once
 
     def __init__(
         self,
