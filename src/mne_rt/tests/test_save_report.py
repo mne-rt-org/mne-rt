@@ -216,6 +216,17 @@ def test_create_report_shouts_when_the_gate_never_opened(tmp_path):
     assert "No feedback was delivered" in html
 
 
+def test_the_report_escapes_names_from_the_session(tmp_path):
+    """Condition names are the user's: in the HTML they are text, not markup."""
+    nf = _gated(_report_ready(_make_rt_stream(tmp_path)), ["<i>rest</i>"] * 4, gate=("<b>go",))
+
+    html = nf.create_report().read_text(encoding="utf-8")
+
+    assert "No feedback was delivered" in html  # the note that names the gate
+    assert "&lt;b&gt;go" in html and "<b>go" not in html
+    assert "&lt;i&gt;rest&lt;/i&gt;" in html and "<i>rest</i>" not in html
+
+
 def test_create_report_does_not_alarm_when_every_window_was_in_gate(tmp_path):
     nf = _gated(_report_ready(_make_rt_stream(tmp_path)), ["speech"] * 4)
 

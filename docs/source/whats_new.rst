@@ -112,6 +112,7 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :meth:`~mne_rt.RTStream.create_report` escapes condition names and the other text it puts in its tables, so a name with ``<`` or ``&`` no longer breaks the page.
 - ``gate_conditions`` given as marker codes (``[1]``) muted the whole run: windows carry their code as a string. A code now matches, and
   a name that no window can carry (without a ``marker_id`` map) is refused before the run, as a misspelt one already was.
 - A window that fails after its protocols judged it is now undone in them too, as it already was in the saved data:
