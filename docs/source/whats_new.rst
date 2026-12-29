@@ -31,6 +31,9 @@ Enhancements
   on one time axis, with each run's reward rate overall and in each condition.
 - :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF
   (:meth:`~mne_rt.viz.SessionReplay.export`, *Export clip*, ``mne-rt replay --export``).
+- :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser` is about 3x faster per chunk on 64 channels
+  with ``broadband_pass=False`` (5-6x with ``refit=False``), using buffered BLAS/FFT FIR filtering,
+  precomputed Cholesky whitening, and an incremental ring-buffer covariance update.
 - :class:`~mne_rt.viz.TopomapPlot` builds each map's interpolation once and redraws only the maps: 23 ms a frame
   instead of 45.
 - The viewers draw their grid behind the data instead of in their axes, which no longer repaint with each frame:
@@ -113,6 +116,9 @@ Bug fixes
 ^^^^^^^^^
 
 - :meth:`~mne_rt.RTStream.create_report` escapes condition names and the other text it puts in its tables, so a name with ``<`` or ``&`` no longer breaks the page.
+- ORICA and single-band GEDAI blink templates now work on a plain install: ``onnxruntime`` is a core
+  dependency, and :func:`~mne_rt.tools.create_blink_template` checks for an ICLabel backend before
+  fitting ICA, failing fast with install instructions if none is present.
 - ``gate_conditions`` given as marker codes (``[1]``) muted the whole run: windows carry their code as a string. A code now matches, and
   a name that no window can carry (without a ``marker_id`` map) is refused before the run, as a misspelt one already was.
 - A window that fails after its protocols judged it is now undone in them too, as it already was in the saved data:
