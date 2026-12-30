@@ -218,14 +218,13 @@ def _session(ch_names, data_type="eeg", bads=()):
 
 
 def _prep(session, **overrides):
-    from mne_rt.tools import get_params
+    from mne_rt.tests._helpers import _prepared_modality
 
-    session.params = get_params(session.config_file, "microstates", {"microstates": overrides})
-    return session._microstates_prep()
+    return _prepared_modality(session, "microstates", {"microstates": overrides}, int(SFREQ))
 
 
 def _value(session, data, **overrides):
-    value, delay = session._microstates(data, **_prep(session, **overrides))
+    value, delay = _prep(session, **overrides).timed(data)
     assert delay >= 0
     return value
 
@@ -297,7 +296,7 @@ def test_modality_without_band_pass():
 
 def test_instances_can_train_different_states():
     """``microstates@A`` and ``microstates@C`` keep separate target states."""
-    from mne_rt.tools import get_params
+    from mne_rt.tests._helpers import _prepared_modality
 
     rng = np.random.default_rng(10)
     maps = _maps()
@@ -311,8 +310,8 @@ def test_instances_can_train_different_states():
     session = _session(CH)
     values = {}
     for name in ("microstates@A", "microstates@C"):
-        session.params = get_params(session.config_file, "microstates", overrides, instance=name)
-        values[name] = session._microstates(x, **session._microstates_prep())[0]
+        modality = _prepared_modality(session, "microstates", overrides, x.shape[-1], instance=name)
+        values[name] = modality.timed(x)[0]
     assert values["microstates@A"] == pytest.approx(np.mean(states == 0), abs=0.08)
     assert values["microstates@C"] == pytest.approx(np.mean(states == 2), abs=0.08)
 

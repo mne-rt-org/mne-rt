@@ -85,7 +85,7 @@ from mne_rt._stats import (
 from mne_rt._viewers import _first_band, _ViewerContext, _Viewers
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
-from mne_rt.modalities import EdgeValues, ModalityMixin
+from mne_rt.modalities import EdgeValues, Hjorth, ModalityMixin, Scp
 from mne_rt.protocols._utils import (
     _protocol_for,
     evaluate_protocol,
@@ -3490,10 +3490,13 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         self.params = None
         # Reported as their shift since the latest marker: the reference is the first
         # value after it, so each trial starts from 0.
+        # By class too: a renamed Scp subclass is still scp.
+        _of = {s.name: type(m) for s, m in zip(specs, modalities)}
         _trial_mods = {
             s.name
             for s in specs
-            if s.base == "scp" and self.mod_params_dict[s.name].get("baseline") == "trial"
+            if (s.base == "scp" or issubclass(_of[s.name], Scp))
+            and self.mod_params_dict[s.name].get("baseline") == "trial"
         }
         if _trial_mods and getattr(self, "marker_stream", None) is None:
             self.executor.shutdown(wait=False)
@@ -3536,7 +3539,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         # NFPlot looks up every displayed name in scales_dict: an instance takes its
         # base's scale unless given its own.
         for s in specs:
-            if s.base == "hjorth" and self.mod_params_dict[s.name].get("measure") == "mobility":
+            _hjorth = s.base == "hjorth" or issubclass(_of[s.name], Hjorth)
+            if _hjorth and self.mod_params_dict[s.name].get("measure") == "mobility":
                 scales_dict.setdefault(s.name, 13.0)  # Hz
             if s.name not in scales_dict and s.base in scales_dict:
                 scales_dict[s.name] = scales_dict[s.base]

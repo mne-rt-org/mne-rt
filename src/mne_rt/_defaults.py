@@ -11,51 +11,6 @@ Frequency ranges are ``[low, high]`` in Hz.
 from __future__ import annotations
 
 MODALITY_DEFAULTS: dict[str, dict] = {
-    "hjorth": {
-        "frange": [8, 13],  # band-pass before the computation
-        "measure": "complexity",  # "complexity" | "mobility"
-    },
-    "spectral_centroid": {
-        "frange": [8, 13],
-    },
-    "argmax_freq": {
-        "frange": [8, 13],
-        "method": "welch",  # "welch" | "multitaper"
-    },
-    "peak_alpha_freq": {
-        "frange": [7, 13],
-        "method": "welch",  # "welch" | "fft"
-        "smoothing": 0.85,  # EMA coefficient: 0 instantaneous, 0.99 very slow
-    },
-    "scp": {
-        "highpass": 0.0,  # 0.0: DC-coupled
-        "lowpass": 1.0,
-        "reference": "mean",  # "mean" | "median"
-        "baseline": None,  # None: the level; "trial": its shift since the latest marker
-    },
-    "entropy": {
-        "frange": [8, 13],
-        "method": "Spectral",  # "AppEn" | "SampEn" | "Spectral" | "SVD"
-        "psd_method": "welch",  # with method="Spectral"
-    },
-    "instantaneous_phase": {
-        "frange": [8, 13],
-        "channel_indices": None,  # None: the mean of all channels
-    },
-    # Sensor-space microstates
-    "microstates": {
-        # (n_states, n_channels) or (n_channels, n_states), or a fitted
-        # pycrostates ModKMeans
-        "templates": None,
-        "template_ch_names": None,  # not needed for a ModKMeans
-        "state_names": None,  # taken from a ModKMeans if given
-        "target_state": 0,  # index or name of the state fed back
-        "metric": "timecov",  # "timecov" | "meandurs" | "occurrences" | "gev" | "mean_corr"
-        "frange": [2, 20],  # the band the templates were fitted on; None: demean only
-        # True drops each window's first and last segment, as pycrostates does;
-        # a 1 s window that is one segment would then be rejected entirely.
-        "reject_edges": False,
-    },
     # Sensor-space connectivity
     "sensor_connectivity": {
         "frange": [8, 13],
