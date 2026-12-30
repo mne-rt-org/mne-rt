@@ -68,17 +68,26 @@ def _make_array_data(info, duration=8.0):
     return rng.standard_normal((len(info["ch_names"]), n_samples)) * 1e-6
 
 
-def _failing_after(n_ok, exc):
-    """A modality stand-in: ``n_ok`` good windows, then ``exc``."""
+def _failing_after(n_ok, exc, cls=None):
+    """A modality named ``"failing"``: ``n_ok`` good windows of 1.0, then ``exc``.
+
+    A subclass of the built-in ``cls`` (SensorPower by default), so it is prepared
+    as that one is. The count is shared by the session's copies of it.
+    """
+    from mne_rt.modalities import SensorPower
+
     calls = {"n": 0}
 
-    def modality(data, **_):
-        calls["n"] += 1
-        if calls["n"] > n_ok:
-            raise exc
-        return 1.0, 0.0
+    class Failing(cls or SensorPower):
+        name = "failing"
 
-    return modality
+        def __call__(self, window):
+            calls["n"] += 1
+            if calls["n"] > n_ok:
+                raise exc
+            return 1.0
+
+    return Failing()
 
 
 _HEADLESS = {"viewers": []}

@@ -7,6 +7,7 @@ import pathlib
 import numpy as np
 import pytest
 
+from mne_rt.modalities import BandRatio
 from mne_rt.tests._helpers import _HEADLESS, _failing_after, _make_array_data, _make_rt_stream
 
 pytestmark = pytest.mark.usefixtures("fast_clock")
@@ -42,9 +43,9 @@ def test_run_blocks_disconnects_when_an_early_block_fails(tmp_path, array_info):
             _make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf
         )
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
-        nf._band_ratio = _failing_after(0, RuntimeError("block 1 failed"))
+        failing = _failing_after(0, RuntimeError("block 1 failed"), BandRatio)
         blocks = [
-            {"duration": 2.0, "modality": "band_ratio", **_HEADLESS},
+            {"duration": 2.0, "modality": failing, **_HEADLESS},
             {"duration": 2.0, "modality": "sensor_power", **_HEADLESS},
         ]
         with pytest.raises(RuntimeError, match="block 1 failed"):
@@ -66,14 +67,14 @@ def test_run_blocks_failing_cleanup_does_not_hide_the_block_error(
             _make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf
         )
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
-        nf._band_ratio = _failing_after(0, RuntimeError("block 1 failed"))
+        failing = _failing_after(0, RuntimeError("block 1 failed"), BandRatio)
 
         def broken_disconnect(**_):
             raise OSError("disconnect failed")
 
         monkeypatch.setattr(nf, "_disconnect", broken_disconnect)
         blocks = [
-            list({"duration": 2.0, "modality": "band_ratio", **_HEADLESS}.items()),
+            list({"duration": 2.0, "modality": failing, **_HEADLESS}.items()),
             list({"duration": 2.0, "modality": "sensor_power", **_HEADLESS}.items()),
         ]
         with pytest.raises(RuntimeError, match="block 1 failed"):
@@ -111,10 +112,10 @@ def test_run_blocks_keeps_finished_blocks_when_one_fails(tmp_path, array_info):
             _make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf
         )
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
-        nf._band_ratio = _failing_after(0, RuntimeError("block 2 failed"))
+        failing = _failing_after(0, RuntimeError("block 2 failed"), BandRatio)
         blocks = [
             {"duration": 2.0, "modality": "sensor_power", **_HEADLESS},
-            {"duration": 2.0, "modality": "band_ratio", **_HEADLESS},
+            {"duration": 2.0, "modality": failing, **_HEADLESS},
         ]
         with pytest.raises(RuntimeError, match="block 2 failed"):
             nf.run_blocks(blocks, rest_duration=0)

@@ -135,13 +135,12 @@ This policy may change as these tools do.
 The package is built so that the parts that vary between studies are small,
 self-contained classes. To add one, copy the nearest existing example:
 
-**A neurofeedback modality.** Add a `_<name>(self, data, ...)` method to
-`ModalityMixin` in `src/mne_rt/modalities.py`, returning one float per window,
-plus an optional `_<name>_prep(self)` for anything that can be computed once per
-session. Add its defaults to `MODALITY_DEFAULTS` in
-`src/mne_rt/_defaults.py` (the modalities page shows them) and give it a display
-scale in `rt_stream.py`. Modalities are resolved by name, so the method name must
-match the key.
+**A neurofeedback modality.** Add a `Modality` subclass to
+`src/mne_rt/modalities.py` (on `_BuiltinModality`, beside the nearest existing one)
+with its `name` and `needs`, its parameters and defaults in `__init__` (the
+modalities page shows them), anything that can be computed once per session in
+`prepare(ctx)`, and `__call__(window)` returning one float per window. Register
+it in the tuple at the end of the file and give it a display scale (`_nf_scale`).
 
 **A protocol.** Add a class in `src/mne_rt/protocols/` implementing
 `evaluate(value) -> (crossed, magnitude)`, `reset()`, and — if it has one — a
