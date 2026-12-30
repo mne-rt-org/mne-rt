@@ -41,7 +41,8 @@ class SessionContext:
         The name without the label (``"sensor_power"``).
     params : dict
         Its parameters, defaults merged with the session's ``modality_params``;
-        empty for an instance given to ``record_main``, which holds its own.
+        for an instance given to ``record_main``, its constructor's parameters
+        as the instance holds them, in attributes of the same names.
     sfreq : float
         The sampling rate of the windows, in Hz.
     info : mne.Info
@@ -129,6 +130,8 @@ class Modality:
 
     name: str = ""
     needs: tuple = ()
+    # Your code's failure on one window is that window's nan; a built-in's ends the run.
+    _lenient = True
 
     def prepare(self, ctx: SessionContext) -> None:
         """Precompute, and refuse what cannot work, before the session.
@@ -180,6 +183,8 @@ class Modality:
         view = window.view()
         view.flags.writeable = False  # the other modalities read the same array
         tic = time.perf_counter()
+        if not self._lenient:
+            return self(view), time.perf_counter() - tic
         try:
             value = float(self(view))
         except Exception:
@@ -290,7 +295,8 @@ def _defaults_of(cls: type) -> dict:
                 f"{cls.__name__}'s parameter {p.name!r} has no default: a modality "
                 "must run with its defaults, and be changed through modality_params."
             )
-        out[p.name] = p.default
+        # A tuple default reads as the list users pass in modality_params.
+        out[p.name] = list(p.default) if isinstance(p.default, tuple) else p.default
     return out
 
 
@@ -358,12 +364,51 @@ def registered_defaults() -> dict:
     return {name: _defaults_of(cls) for name, cls in _REGISTRY.items()}
 
 
+def modality_defaults() -> dict:
+    """Every modality's parameters and defaults, by name."""
+    from copy import deepcopy
+
+    from mne_rt._defaults import MODALITY_DEFAULTS
+
+    return {**deepcopy(MODALITY_DEFAULTS), **registered_defaults()}
+
+
+def _defined_outside(stream, attr: str) -> bool:
+    """Whether a class of ``stream``'s outside MNE-RT's own code defines ``attr``."""
+    for klass in type(stream).__mro__:
+        if attr in vars(klass):
+            module = klass.__module__
+            return not module.startswith("mne_rt.") or ".tests" in module
+    return False
+
+
 def make_modality(stream, base: str, params: dict) -> Modality:
-    """The modality ``base`` names: a registered class, else the mixin's methods."""
+    """The modality ``base`` names: a registered class, else the mixin's methods.
+
+    A ``_<base>`` method set on the stream instance still runs in its place, as it
+    did in place of the mixin's method.
+    """
     cls = _REGISTRY.get(base)
-    if cls is not None:
-        return cls(**params)
-    return _MixinModality(stream, base)
+    if cls is None or f"_{base}" in vars(stream):
+        return _MixinModality(stream, base)
+    for attr in (f"_{base}", f"_{base}_prep"):
+        if _defined_outside(stream, attr):
+            # The class runs neither, and its kwargs no longer exist: refused, not ignored.
+            raise TypeError(
+                f"{type(stream).__name__}.{attr} replaces the {base!r} modality, which is "
+                f"now the class {cls.__module__}.{cls.__qualname__}: subclass it and give "
+                "an instance to modality= instead."
+            )
+    return cls(**params)
+
+
+def _params_of(modality: Modality) -> dict:
+    """An instance's constructor parameters, as it holds them in attributes."""
+    out = {}
+    for p in list(inspect.signature(type(modality).__init__).parameters.values())[1:]:
+        if p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD) and hasattr(modality, p.name):
+            out[p.name] = getattr(modality, p.name)
+    return out
 
 
 def check_needs(modality: Modality, ctx: SessionContext) -> None:

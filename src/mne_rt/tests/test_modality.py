@@ -247,6 +247,60 @@ def test_register_modality_is_a_class_decorator(monkeypatch):
             name = "test_gained@x"
 
 
+def test_a_built_in_instance_runs_as_its_name_does(tmp_path, array_info):
+    from mne_rt.modalities import SensorPower
+
+    nf = _session(
+        tmp_path,
+        array_info,
+        modality=["sensor_power@theta", SensorPower(frange=(4, 8))],
+        modality_params={"sensor_power@theta": {"frange": [4, 8]}},
+    )
+    assert nf.nf_data["sensor_power"] == pytest.approx(nf.nf_data["sensor_power@theta"])
+
+
+def test_a_built_in_instance_s_band_is_the_session_s(tmp_path, array_info):
+    """Its SNR and viewers read the band from the instance, as from modality_params."""
+    from mne_rt.modalities import SensorPower
+
+    nf = _session(tmp_path, array_info, modality=SensorPower(frange=(4, 8)))
+    assert nf.mod_params_dict["sensor_power"] == {
+        "frange": (4, 8),
+        "method": "welch",
+        "relative": False,
+    }
+
+
+def test_a_subclass_replacing_a_moved_modality_is_refused(tmp_path, array_info, monkeypatch):
+    """Its method would be called without the kwargs it was written for."""
+    from mne_rt import RTStream
+
+    class Mine(RTStream):
+        def _sensor_power_prep(self):
+            return {}
+
+    monkeypatch.setattr("mne_rt.RTStream", Mine)
+    with pytest.raises(TypeError, match="Mine._sensor_power_prep replaces the 'sensor_power'"):
+        _session(tmp_path, array_info, modality="sensor_power")
+
+
+def test_a_band_too_narrow_stops_the_session_before_it_starts(tmp_path, array_info):
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)
+    try:
+        with pytest.raises(ValueError, match=r"frange=\[10.2, 10.6\] cannot be computed on 1 s"):
+            nf.record_main(
+                duration=3.0,
+                winsize=1.0,
+                viewers=[],
+                modality="sensor_power",
+                modality_params={"sensor_power": {"frange": [10.2, 10.6]}},
+            )
+    finally:
+        nf._disconnect()
+    assert not getattr(nf, "nf_data", {}).get("sensor_power")
+
+
 class _NoDefault(Modality):
     name = "test_no_default"
 
@@ -272,7 +326,7 @@ class _UnknownNeed(Modality):
     [
         (dict, TypeError, "must subclass Modality"),
         (_NoDefault, TypeError, "has no default"),
-        (_Clash, ValueError, "a modality.s name already"),
+        (_Clash, ValueError, "exists already"),
         (_BadName, ValueError, "plain name"),
         (_UnknownNeed, ValueError, "needs has"),
     ],
@@ -280,7 +334,7 @@ class _UnknownNeed(Modality):
 def test_a_modality_that_cannot_run_is_refused_when_registered(cls, error, match):
     with pytest.raises(error, match=match):
         register_modality(cls)
-    assert getattr(cls, "name", None) not in _REGISTRY
+    assert _REGISTRY.get(getattr(cls, "name", None)) is not cls
 
 
 def test_a_fork_is_a_copy():

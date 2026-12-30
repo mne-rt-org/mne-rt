@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import mne_rt
-from mne_rt._defaults import MODALITY_DEFAULTS
+from mne_rt._modality import modality_defaults
 from mne_rt._naming import (
     MODALITY_SEP,
     ModalitySpec,
@@ -15,7 +15,7 @@ from mne_rt._naming import (
     split_modality,
 )
 
-KNOWN_MODALITIES = sorted(MODALITY_DEFAULTS)
+KNOWN_MODALITIES = sorted(modality_defaults())
 
 
 # split_modality / parse_modality
@@ -46,12 +46,13 @@ def test_split_modality_never_raises_on_junk():
 
 @pytest.mark.parametrize("name", KNOWN_MODALITIES)
 def test_plain_modality_names_are_unchanged(name):
-    """Every shipped modality name survives parsing untouched, and has a method."""
+    """Every shipped modality name survives parsing untouched, and has a class or method."""
+    from mne_rt._modality import _REGISTRY
     from mne_rt.modalities import ModalityMixin
 
     spec = parse_modality(name)
     assert (spec.base, spec.label, spec.is_instanced) == (name, "", False)
-    assert callable(getattr(ModalityMixin, f"_{name}", None))
+    assert name in _REGISTRY or callable(getattr(ModalityMixin, f"_{name}", None))
 
 
 @pytest.mark.parametrize(

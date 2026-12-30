@@ -1,37 +1,16 @@
 """Each modality's default parameters.
 
+The modalities still written as ``_<name>`` methods of ``ModalityMixin``,
+keyed by that name. A modality written as a class takes its defaults from its
+constructor's signature instead (see ``mne_rt._modality.modality_defaults``).
 :func:`~mne_rt.tools.get_params` starts from these and applies
-``modality_params`` on top; the modalities page renders them as tables. A new
-modality gets an entry here, keyed by the name of its ``_<name>`` method.
+``modality_params`` on top; the modalities page renders them as tables.
 Frequency ranges are ``[low, high]`` in Hz.
 """
 
 from __future__ import annotations
 
 MODALITY_DEFAULTS: dict[str, dict] = {
-    # Sensor-space power
-    "sensor_power": {
-        "frange": [8, 13],
-        "method": "welch",  # "welch" | "fft" | "multitaper"
-        "relative": False,  # True: power / total power
-    },
-    "band_ratio": {
-        "frange_1": [8, 13],  # numerator band
-        "frange_2": [4, 8],  # denominator band
-        "method": "welch",
-    },
-    "erd_ers": {
-        "frange": [8, 13],
-        "method": "welch",
-    },
-    "laterality": {
-        "frange": [8, 13],
-        "method": "welch",
-    },
-    "laterality_erd_ers": {
-        "frange": [8, 13],
-        "method": "welch",
-    },
     "hjorth": {
         "frange": [8, 13],  # band-pass before the computation
         "measure": "complexity",  # "complexity" | "mobility"
@@ -42,10 +21,6 @@ MODALITY_DEFAULTS: dict[str, dict] = {
     "argmax_freq": {
         "frange": [8, 13],
         "method": "welch",  # "welch" | "multitaper"
-    },
-    "individual_peak_power": {
-        "frange": [8, 13],  # search window for the peak
-        "method": "welch",
     },
     "peak_alpha_freq": {
         "frange": [7, 13],
