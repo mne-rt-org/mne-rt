@@ -68,6 +68,7 @@ parameters of your own (see :ref:`modalities` for each one's formula).
    mne_rt.modalities.SourcePower
    mne_rt.modalities.SourceConnectivity
    mne_rt.modalities.SourceGraph
+   mne_rt.modalities.Decode
 
 Source space
 ------------

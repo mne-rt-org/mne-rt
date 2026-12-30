@@ -319,17 +319,15 @@ class TestDecodeModality:
     def test_decode_class_index_out_of_range_raises(self, nf_obj):
         nf_obj.decoder = _fit_decoder_for(nf_obj)  # binary decoder: classes_ = [0, 1]
 
-        nf_obj.params = {"class_index": 5}
         with pytest.raises(ValueError, match="class_index"):
-            nf_obj._decode_prep()
+            _prepared(nf_obj, "decode", {"class_index": 5})
 
     def test_decode_channel_count_mismatch_raises(self, nf_obj):
         # Decoder fit on half as many channels as the session provides.
         nf_obj.decoder = _fit_decoder_for(nf_obj, n_channels=N_CHANNELS // 2)
 
-        nf_obj.params = {"class_index": 1}
         with pytest.raises(ValueError, match="channels"):
-            nf_obj._decode_prep()
+            _prepared(nf_obj, "decode")
 
     def test_decode_without_predict_proba_raises(self, nf_obj):
         from sklearn.svm import LinearSVC
@@ -343,9 +341,8 @@ class TestDecodeModality:
             X, y, verbose=False
         )
 
-        nf_obj.params = {"class_index": 1}
         with pytest.raises(AttributeError, match="predict_proba"):
-            nf_obj._decode_prep()
+            _prepared(nf_obj, "decode")
 
 
 # SCP — Slow Cortical Potentials
