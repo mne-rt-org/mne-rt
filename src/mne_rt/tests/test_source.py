@@ -786,6 +786,17 @@ def test_modality_params_keep_the_default_pair_whatever_the_rois_order(
     assert _prep_source(obj, name)._labels == expected
 
 
+def test_source_modalities_refuse_picks(tmp_path, stub_source):
+    """The head model's operator takes every channel it was built from."""
+    from mne_rt._modality import SessionContext
+    from mne_rt.modalities import SourcePower
+
+    obj = _modality_obj(tmp_path, {})
+    ctx = SessionContext("source_power", "source_power", {}, 250.0, obj.rec_info, 500, ["a"], obj)
+    with pytest.raises(ValueError, match="'picks' must be None for source-space"):
+        SourcePower(rois=["A"])._nf_for_session(ctx)
+
+
 def test_a_source_subclass_may_fix_its_rois(tmp_path, stub_source):
     """Its __init__ need not take rois, nor pass them by keyword."""
     from mne_rt.modalities import SourcePower

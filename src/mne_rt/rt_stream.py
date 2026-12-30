@@ -62,13 +62,12 @@ from scipy.signal import sosfilt, sosfilt_zi
 from mne_rt import _record_options
 from mne_rt._acquisition import _AcquisitionLoop
 from mne_rt._logging import logger, set_log_level, verbose
-from mne_rt._modality import Modality, _check_instances, _params_of, prepared
+from mne_rt._modality import _REGISTRY, Modality, _check_instances, _params_of, prepared
 from mne_rt._montage import builtin_montage
 from mne_rt._naming import (
     MODALITY_SEP,
     RESERVED_COLUMNS,
     RESERVED_PREFIXES,
-    SOURCE_MODALITIES,
     osc_address_name,
     parse_modality,
     split_modality,
@@ -85,7 +84,7 @@ from mne_rt._stats import (
 from mne_rt._viewers import _first_band, _ViewerContext, _Viewers
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
-from mne_rt.modalities import EdgeValues, Hjorth, ModalityMixin, Scp
+from mne_rt.modalities import EdgeValues, ModalityMixin
 from mne_rt.protocols._utils import (
     _protocol_for,
     evaluate_protocol,
@@ -126,16 +125,6 @@ from mne_rt.viz._pacing import LoadShedder
 
 _PKG_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _PKG_DIR.parent.parent  # src/mne_rt → src → repo root
-# The modalities whose value comes from connection pairs (show_connectivity).
-_CONNECTIVITY_MODALITIES = frozenset(
-    {
-        "sensor_connectivity",
-        "source_connectivity",
-        "connectivity_ratio",
-        "sensor_graph",
-        "source_graph",
-    }
-)
 
 
 # How long record_main waits, past the end of a run, for the acquisition thread
@@ -1486,8 +1475,6 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
     _VALID_ARTIFACT_METHODS = {False, "orica", "lms", "gedai", "asr", "maxwell"}
     _VALID_DATA_TYPES = {"eeg", "meg"}
-
-    _SENSOR_POWER_SCALE: dict[str, float] = {"eeg": 1e-12, "meg": 1e-24}
 
     def __init__(
         self,
@@ -3480,10 +3467,6 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             else _get_params(self.config_file, s.base, self.modality_params, instance=s.name)
             for s in specs
         }
-        for s in specs:
-            # The base, not the full name: "sensor_power@source" is a sensor modality.
-            if s.base in SOURCE_MODALITIES and picks is not None:
-                raise ValueError("'picks' must be None for source-space modalities.")
         # Each checked for what it needs and prepared, once, before the session.
         modalities = prepared(self, specs, self.mod_params_dict, picks=picks, instances=instances)
         for s, modality in zip(specs, modalities):
@@ -3495,14 +3478,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         self.params = None
         # Reported as their shift since the latest marker: the reference is the first
         # value after it, so each trial starts from 0.
-        # By class too: a renamed Scp subclass is still scp.
-        _of = {s.name: type(m) for s, m in zip(specs, modalities)}
-        _trial_mods = {
-            s.name
-            for s in specs
-            if (s.base == "scp" or issubclass(_of[s.name], Scp))
-            and self.mod_params_dict[s.name].get("baseline") == "trial"
-        }
+        _trial_mods = {s.name for s, m in zip(specs, modalities) if m._nf_per_trial}
         if _trial_mods and getattr(self, "marker_stream", None) is None:
             self.executor.shutdown(wait=False)
             raise RuntimeError(
@@ -3517,38 +3493,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         # Visualization setup (main thread)
 
-        scales_dict = {
-            "sensor_power": self._SENSOR_POWER_SCALE[self.data_type],
-            "band_ratio": 4.0,
-            "source_power": 3e-2,
-            "sensor_connectivity": 1.0,
-            "source_connectivity": 1.0,
-            "connectivity_ratio": 4.0,
-            "sensor_graph": 1.0,  # edge weights, normalised to [0, 1]
-            "source_graph": 1.0,  # edge weights, scaled to [0, 1]
-            "entropy": 3.0,
-            "argmax_freq": 8.0,
-            "peak_alpha_freq": 13.0,
-            "individual_peak_power": self._SENSOR_POWER_SCALE[self.data_type],
-            "cfc_sensor": 1.0,
-            "erd_ers": 50.0,
-            "laterality": 2.0,
-            "hjorth": 2.0,  # complexity, 1 for a sine
-            "spectral_centroid": 5.0,
-            "scp": 50e-6,
-            "decode": 1.0,
-            "instantaneous_phase": 3.2,  # radians, |phase| <= pi
-            "microstates": 1.0,  # timecov / gev / mean_corr lie in [0, 1]
-            "laterality_erd_ers": 50.0,
-        }
-        # NFPlot looks up every displayed name in scales_dict: an instance takes its
-        # base's scale unless given its own.
-        for s in specs:
-            _hjorth = s.base == "hjorth" or issubclass(_of[s.name], Hjorth)
-            if _hjorth and self.mod_params_dict[s.name].get("measure") == "mobility":
-                scales_dict.setdefault(s.name, 13.0)  # Hz
-            if s.name not in scales_dict and s.base in scales_dict:
-                scales_dict[s.name] = scales_dict[s.base]
+        # Each its own: an instance's parameters may set it (hjorth's mobility, in Hz).
+        scales_dict = {s.name: float(m._nf_scale) for s, m in zip(specs, modalities)}
         if zscore_normalize:
             # Normalised traces are unitless: scale 1, not a 1e-12 band-power scale.
             # During warmup the raw value passes through and sits near 0.
@@ -3563,7 +3509,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                 )
             # The combined trace shares namespaces with the modalities, the
             # per-modality scales and labels, and the columns save() writes.
-            _reserved = set(mods) | RESERVED_COLUMNS | set(scales_dict)
+            _reserved = set(mods) | RESERVED_COLUMNS | set(_REGISTRY)
             if combined_name in _reserved or combined_name.startswith(RESERVED_PREFIXES):
                 raise ValueError(
                     f"`combined_name` {combined_name!r} is already in use — it collides with "
@@ -3705,7 +3651,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             self._ensure_head_model("The brain-activation display", need_inverse=True)
             brain_kernel = self._brain_kernel()
 
-        _conn_mods = [s.name for s in specs if s.base in _CONNECTIVITY_MODALITIES]
+        _conn_mods = [s.name for s, m in zip(specs, modalities) if m._nf_edge_values]
         if show_connectivity and not _conn_mods:
             logger.warning(
                 'The "connectivity" viewer: none of %s computes connectivity; no window.',
