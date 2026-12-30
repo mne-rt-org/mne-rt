@@ -395,3 +395,67 @@ def _context(nf, params):
         name="feature", base="feature", params=params, sfreq=256.0, info=None,
         n_times=256, picks=None, stream=nf,
     )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "name, params, data_type, picks, expected",
+    [
+        ("sensor_power", {}, "meg", None, {"_nf_scale": 1e-24}),
+        ("individual_peak_power", {}, "meg", None, {"_nf_scale": 1e-24}),
+        ("hjorth", {"measure": "mobility"}, "eeg", None, {"_nf_scale": 13.0}),
+        ("scp", {"baseline": "trial"}, "eeg", None, {"_nf_per_trial": True}),
+        ("sensor_graph", {}, "eeg", None, {"_nf_edge_values": True}),
+        ("source_power", {}, "eeg", ["C3"], "'picks' must be None"),
+    ],
+)
+def test_a_stand_in_is_shown_and_refused_as_its_built_in(name, params, data_type, picks, expected):
+    """A method set on the stream in a built-in's place runs none of the class's prepare."""
+    import types
+
+    import mne
+
+    from mne_rt._modality import SessionContext, make_modality
+    from mne_rt.tools import get_params
+
+    stream = types.SimpleNamespace(data_type=data_type)
+    setattr(stream, f"_{name}", lambda data, **kw: (0.0, 0.0))
+    params = get_params(None, name, params)
+    modality = make_modality(stream, name, params)
+    info = mne.create_info(["C3", "C4"], 250.0, "eeg")
+    ctx = SessionContext(name, name, params, 250.0, info, 250, picks, stream)
+    if isinstance(expected, str):
+        with pytest.raises(ValueError, match=expected):
+            modality._nf_for_session(ctx)  # as prepared() calls it, before prepare
+        return
+    modality._nf_for_session(ctx)
+    modality.prepare(ctx)
+    for trait, value in expected.items():
+        assert getattr(modality, trait) == value
+
+
+def test_a_subclass_s_own_prepare_keeps_its_built_in_s_scale():
+    """The session sets it before prepare, which a subclass may write without super()."""
+    import types
+
+    import mne
+
+    from mne_rt._modality import prepared
+    from mne_rt._naming import parse_modality
+    from mne_rt.modalities import Hjorth
+
+    class MyHjorth(Hjorth):
+        name = "my_hjorth"
+
+        def prepare(self, ctx):
+            pass
+
+    stream = types.SimpleNamespace(
+        rec_info=mne.create_info(["C3", "C4"], 250.0, "eeg"), window_size_s=250
+    )
+    (modality,) = prepared(
+        stream,
+        [parse_modality("my_hjorth")],
+        {"my_hjorth": {}},
+        instances={"my_hjorth": MyHjorth(measure="mobility")},
+    )
+    assert modality._nf_scale == 13.0

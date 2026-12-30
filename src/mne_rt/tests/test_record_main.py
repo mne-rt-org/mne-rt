@@ -14,7 +14,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from mne_rt import viz
+from mne_rt import Modality, viz
 from mne_rt.tests._helpers import (
     _HEADLESS,
     _CountingProtocol,
@@ -1043,10 +1043,30 @@ def test_adaptive_zscore_variance_estimates_input_variance(tmp_path):
         assert std**2 == pytest.approx(8 / 9)
 
 
-def test_display_scales_follow_the_zscored_units(tmp_path, array_info):
-    """A z-score is O(1); dividing it by a 1e-12 band-power scale hides it."""
-    import mne_rt.rt_stream as rs
+class _Scaled(Modality):
+    name = "scaled_variance"
+    _nf_scale = 7.0
 
+    def __call__(self, window):
+        return float(np.var(window))
+
+
+@pytest.mark.parametrize(
+    "kwargs, expected",
+    [
+        # A z-score is O(1); dividing it by a 1e-12 band-power scale hides it.
+        ({"modality": "sensor_power", "normalize": {"warmup": 2}}, {"sensor_power": 1.0}),
+        ({"modality": "sensor_power"}, {"sensor_power": 1e-12}),
+        # Each modality's own: mobility is in Hz, under the base name too.
+        (
+            {"modality": "hjorth", "modality_params": {"hjorth": {"measure": "mobility"}}},
+            {"hjorth": 13.0},
+        ),
+        ({"modality": ["hjorth@a", "sensor_power"]}, {"hjorth@a": 2.0, "sensor_power": 1e-12}),
+        ({"modality": _Scaled()}, {"scaled_variance": 7.0}),
+    ],
+)
+def test_display_scales_are_each_modality_s_own(tmp_path, array_info, kwargs, expected):
     captured = {}
     real_init = viz.NFPlot.__init__
 
@@ -1060,17 +1080,11 @@ def test_display_scales_follow_the_zscored_units(tmp_path, array_info):
     monkey = pytest.MonkeyPatch()
     monkey.setattr(viz.NFPlot, "__init__", _spy)
     try:
-        nf.record_main(
-            duration=2.0,
-            winsize=1.0,
-            modality="sensor_power",
-            viewers=["nf"],
-            normalize={"warmup": 2},
-        )
+        nf.record_main(duration=2.0, winsize=1.0, viewers=["nf"], **kwargs)
     finally:
         monkey.undo()
         nf.save()
-    assert captured["scales"]["sensor_power"] == 1.0
+    assert captured["scales"] == expected
 
 
 # Sessions with their windows open. They once had to stay out of viz/tests,

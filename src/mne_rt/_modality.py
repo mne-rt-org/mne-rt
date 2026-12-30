@@ -132,6 +132,19 @@ class Modality:
     needs: tuple = ()
     # Your code's failure on one window is that window's nan; a built-in's ends the run.
     _lenient = True
+    # What the session reads from a modality, rather than from its name. Private
+    # for now, and prefixed so a subclass's own attributes do not collide: NFPlot's
+    # y-range for a value, whether each trial is reported as its shift since the
+    # trial's marker, and whether the value is an EdgeValues the connectivity
+    # viewer can draw.
+    _nf_scale = 1.0
+    _nf_per_trial = False
+    _nf_edge_values = False
+
+    def _nf_for_session(self, ctx: SessionContext) -> None:
+        # Sets the traits that depend on the session, and refuses what cannot run:
+        # called by the session before prepare, so a subclass's prepare cannot skip it.
+        pass
 
     def prepare(self, ctx: SessionContext) -> None:
         """Precompute, and refuse what cannot work, before the session.
@@ -228,12 +241,33 @@ class _MixinModality(Modality):
     the instance (a test's stand-in, a subclass's own modality) is the one run.
     """
 
+    # A stand-in for a built-in is shown, and refused, as the built-in would be with
+    # its parameters: the class is made from them, and asked (its prepare is not run).
+    @property
+    def _nf_scale(self):
+        return getattr(self._builtin, "_nf_scale", 1.0)
+
+    @property
+    def _nf_edge_values(self):
+        return getattr(self._builtin, "_nf_edge_values", False)
+
+    @property
+    def _nf_per_trial(self):
+        return getattr(self._builtin, "_nf_per_trial", False)
+
+    def _nf_for_session(self, ctx: SessionContext) -> None:
+        cls = _REGISTRY.get(self.name)
+        self._builtin = None if cls is None else cls(**ctx.params)
+        if self._builtin is not None:
+            self._builtin._nf_for_session(ctx)
+
     def __init__(self, stream, base: str) -> None:
         fn = getattr(stream, f"_{base}", None)
         if not callable(fn):
             raise NotImplementedError(f"Modality '{base}' is not implemented.")
         self.name = base
         self._stream = stream
+        self._builtin = None
         self._fn = fn
         self._prep = getattr(stream, f"_{base}_prep", None)
         self._kwargs: dict = {}
@@ -461,6 +495,7 @@ def prepared(
             stream=stream,
         )
         check_needs(modality, ctx)
+        modality._nf_for_session(ctx)
         modality.prepare(ctx)
         out.append(modality)
     return out

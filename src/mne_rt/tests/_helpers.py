@@ -46,6 +46,7 @@ def _prepared_modality(stream, name, params=None, n_times=None, *, instance=None
         stream=stream,
     )
     check_needs(modality, ctx)
+    modality._nf_for_session(ctx)
     modality.prepare(ctx)
     return modality
 

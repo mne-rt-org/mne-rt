@@ -41,6 +41,8 @@ from mne_rt.tools import microstates as microstate_tools
 
 #: Inverse solutions the source-space modalities accept.
 _SOURCE_METHODS = frozenset({"MNE", "dSPM", "sLORETA", "eLORETA", "LCMV"})
+#: A band power's display scale, by the stream's data type: V²/Hz or T²/Hz.
+_POWER_SCALE = {"eeg": 1e-12, "meg": 1e-24}
 
 #: Connectivity metrics that are meaningless on a magnitude (phase-free) source
 #: estimate, because they are defined in terms of relative phase.
@@ -424,11 +426,15 @@ class SensorPower(_BuiltinModality):
     """
 
     name = "sensor_power"
+    _nf_scale = 1e-12  # V²/Hz for EEG; set for MEG in prepare
 
     def __init__(self, frange=(8, 13), method="welch", relative=False):
         self.frange = tuple(frange)
         self.method = method
         self.relative = relative
+
+    def _nf_for_session(self, ctx):
+        self._nf_scale = _POWER_SCALE[getattr(ctx.stream, "data_type", "eeg")]
 
     def prepare(self, ctx):
         _check_band(ctx, "frange", self.frange, self.method, self.relative)
@@ -456,6 +462,7 @@ class BandRatio(_BuiltinModality):
     """
 
     name = "band_ratio"
+    _nf_scale = 4.0
 
     def __init__(self, frange_1=(8, 13), frange_2=(4, 8), method="welch"):
         self.frange_1 = tuple(frange_1)
@@ -490,6 +497,7 @@ class ErdErs(_BuiltinModality):
     """
 
     name = "erd_ers"
+    _nf_scale = 50.0
     needs = ("baseline",)
 
     def __init__(self, frange=(8, 13), method="welch"):
@@ -524,6 +532,7 @@ class Laterality(_BuiltinModality):
     """
 
     name = "laterality"
+    _nf_scale = 2.0
 
     def __init__(self, frange=(8, 13), method="welch"):
         self.frange = tuple(frange)
@@ -557,6 +566,7 @@ class LateralityErdErs(_BuiltinModality):
     """
 
     name = "laterality_erd_ers"
+    _nf_scale = 50.0
     needs = ("baseline",)
 
     def __init__(self, frange=(8, 13), method="welch"):
@@ -598,12 +608,16 @@ class IndividualPeakPower(_BuiltinModality):
     """
 
     name = "individual_peak_power"
+    _nf_scale = 1e-12  # as sensor_power's
     needs = ("baseline",)
     _half_width = 2.0
 
     def __init__(self, frange=(8, 13), method="welch"):
         self.frange = tuple(frange)
         self.method = method
+
+    def _nf_for_session(self, ctx):
+        self._nf_scale = _POWER_SCALE[getattr(ctx.stream, "data_type", "eeg")]
 
     def prepare(self, ctx):
         _, peaks = estimate_aperiodic_component(
@@ -661,10 +675,15 @@ class Hjorth(_BuiltinModality):
     """
 
     name = "hjorth"
+    _nf_scale = 2.0  # complexity, 1 for a sine; mobility's is set in prepare
 
     def __init__(self, frange=(8, 13), measure="complexity"):
         self.frange = tuple(frange)
         self.measure = measure
+
+    def _nf_for_session(self, ctx):
+        if self.measure == "mobility":
+            self._nf_scale = 13.0  # Hz
 
     def prepare(self, ctx):
         if self.measure not in ("mobility", "complexity"):
@@ -703,6 +722,7 @@ class SpectralCentroid(_BuiltinModality):
     """
 
     name = "spectral_centroid"
+    _nf_scale = 5.0
 
     def __init__(self, frange=(8, 13)):
         self.frange = tuple(frange)
@@ -747,6 +767,7 @@ class ArgmaxFreq(_BuiltinModality):
     """
 
     name = "argmax_freq"
+    _nf_scale = 8.0
     needs = ("baseline",)
 
     def __init__(self, frange=(8, 13), method="welch"):
@@ -831,6 +852,7 @@ class PeakAlphaFreq(_BuiltinModality):
     """
 
     name = "peak_alpha_freq"
+    _nf_scale = 13.0
 
     def __init__(self, frange=(7, 13), method="welch", smoothing=0.85):
         self.frange = tuple(frange)
@@ -888,6 +910,12 @@ class Scp(_BuiltinModality):
     """
 
     name = "scp"
+    _nf_scale = 50e-6
+
+    @property
+    def _nf_per_trial(self):
+        # Each trial's shifts from the level at its marker, not the level itself.
+        return self.baseline == "trial"
 
     def __init__(self, highpass=0.0, lowpass=1.0, reference="mean", baseline=None):
         self.highpass = highpass
@@ -936,6 +964,7 @@ class Entropy(_BuiltinModality):
     """
 
     name = "entropy"
+    _nf_scale = 3.0
 
     def __init__(self, frange=(8, 13), method="Spectral", psd_method="welch"):
         self.frange = tuple(frange)
@@ -984,6 +1013,7 @@ class InstantaneousPhase(_BuiltinModality):
     """
 
     name = "instantaneous_phase"
+    _nf_scale = 3.2  # radians, |phase| <= pi
 
     def __init__(self, frange=(8, 13), channel_indices=None):
         self.frange = tuple(frange)
@@ -1031,6 +1061,7 @@ class Microstates(_BuiltinModality):
     """
 
     name = "microstates"
+    _nf_scale = 1.0  # timecov / gev / mean_corr lie in [0, 1]
 
     def __init__(
         self,
@@ -1187,6 +1218,8 @@ class SensorConnectivity(_SpectralConnectivity):
     """
 
     name = "sensor_connectivity"
+    _nf_scale = 1.0
+    _nf_edge_values = True
 
     def __init__(
         self,
@@ -1237,6 +1270,8 @@ class ConnectivityRatio(_SpectralConnectivity):
     """
 
     name = "connectivity_ratio"
+    _nf_scale = 4.0
+    _nf_edge_values = True
 
     def __init__(
         self,
@@ -1286,6 +1321,7 @@ class CfcSensor(_BuiltinModality):
     """
 
     name = "cfc_sensor"
+    _nf_scale = 1.0
 
     def __init__(self, frange_1=(8, 13), frange_2=(30, 45), method="tort"):
         self.frange_1 = tuple(frange_1)
@@ -1342,6 +1378,8 @@ class SensorGraph(_BuiltinModality):
     """
 
     name = "sensor_graph"
+    _nf_scale = 1.0  # edge weights, normalised to [0, 1]
+    _nf_edge_values = True
 
     def __init__(
         self,
@@ -1437,6 +1475,11 @@ class _SourceModality(_BuiltinModality):
         )
         return legacy
 
+    def _nf_for_session(self, ctx):
+        if ctx.picks is not None:
+            # The head model's operator takes every channel it was built from.
+            raise ValueError("'picks' must be None for source-space modalities.")
+
     def _prepare_source(self, ctx, inverse_method: str, param: str) -> None:
         if inverse_method not in _SOURCE_METHODS:
             raise ValueError(
@@ -1517,6 +1560,7 @@ class SourcePower(_SourceModality):
     """
 
     name = "source_power"
+    _nf_scale = 3e-2
 
     def __init__(
         self,
@@ -1591,6 +1635,8 @@ class SourceConnectivity(_SourceModality):
     """
 
     name = "source_connectivity"
+    _nf_scale = 1.0
+    _nf_edge_values = True
 
     def __init__(
         self,
@@ -1724,6 +1770,8 @@ class SourceGraph(_SourceModality):
     """
 
     name = "source_graph"
+    _nf_scale = 1.0  # edge weights, scaled to [0, 1]
+    _nf_edge_values = True
     _legacy_keys = (*_LEGACY_ROI_KEYS, "pairs")
 
     def __init__(
@@ -1818,6 +1866,7 @@ class Decode(_BuiltinModality):
     """
 
     name = "decode"
+    _nf_scale = 1.0
 
     def __init__(self, class_index=1):
         self.class_index = class_index
