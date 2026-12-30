@@ -533,6 +533,8 @@ the band power, as in :ref:`modality-sensor_power`, over
 Cross-Frequency Coupling (Sensor)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.CfcSensor`
+
 **Config key:** ``cfc_sensor``
 
 Cross-frequency coupling (CFC) quantifies interactions between the phase of a
@@ -564,6 +566,8 @@ which frequency combinations exhibit significant coupling.
 Sensor Connectivity
 ~~~~~~~~~~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.SensorConnectivity`
+
 **Config key:** ``sensor_connectivity``
 
 Pairwise functional connectivity between sensor channels.
@@ -579,6 +583,8 @@ or the mean connectivity across a set of channel pairs.
 
 Connectivity Ratio
 ~~~~~~~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.ConnectivityRatio`
 
 **Config key:** ``connectivity_ratio``
 
@@ -599,6 +605,8 @@ coherence).  A common use is laterality of interhemispheric connectivity
 
 Sensor Graph
 ~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.SensorGraph`
 
 **Config key:** ``sensor_graph``
 

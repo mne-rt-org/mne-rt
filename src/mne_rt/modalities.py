@@ -508,36 +508,6 @@ class ModalityMixin:
             "freq_band_idxs": freq_band_idxs,
         }
 
-    def _sensor_connectivity_prep(self) -> dict:
-        ch_names = self._acquired_ch_names()  # data excludes bads; rec_info does not
-        chs = self.params["channels"]
-        # `channels` is a list of [ch_A, ch_B] pairs; build (seeds, targets).
-        missing = sorted({c for pair in chs for c in pair} - set(ch_names))
-        if missing:
-            raise ValueError(
-                f"sensor_connectivity: channels {missing} not found in recording. "
-                f"Available: {ch_names}"
-            )
-        seeds = np.array([ch_names.index(pair[0]) for pair in chs])
-        targets = np.array([ch_names.index(pair[1]) for pair in chs])
-        indices = (seeds, targets)
-        fmin, fmax = self.params["frange"]
-        freqs = np.linspace(fmin, fmax, 6)
-        method, take_imag = resolve_connectivity_method(self.params["method"])
-        n_cycles = resolve_n_cycles(freqs, self.params.get("n_cycles", 5), self.winsize)
-        return {
-            "indices": indices,
-            "freqs": freqs,
-            "fmin": fmin,
-            "fmax": fmax,
-            "mode": self.params["mode"],
-            "method": method,
-            "take_imag": take_imag,
-            "n_cycles": n_cycles,
-            "labels": [tuple(pair) for pair in chs],
-            "metric": self.params["method"],
-        }
-
     def _source_connectivity_prep(self) -> dict:
         inverse_method = self.params.get("inverse_method", "dSPM")
         if inverse_method not in _SOURCE_METHODS:
@@ -601,42 +571,6 @@ class ModalityMixin:
             **self._circle_nodes(rois),
         }
 
-    def _sensor_graph_prep(self) -> dict:
-        ch_names = self._acquired_ch_names()  # data excludes bads; rec_info does not
-        # A list of [ch_A, ch_B] pairs, as for sensor_connectivity.
-        pairs = [tuple(pair) for pair in self.params["channels"]]
-        bad = [list(p) for p in pairs if len(p) != 2]
-        if bad:
-            raise ValueError(
-                f"sensor_graph: 'channels' is a list of [ch_A, ch_B] pairs, as for "
-                f"sensor_connectivity; got {bad}. (It was once read as two lists of "
-                "channels, paired up by position.)"
-            )
-        missing = sorted({c for pair in pairs for c in pair} - set(ch_names))
-        if missing:
-            raise ValueError(
-                f"sensor_graph: channels {missing} not found in recording. Available: {ch_names}"
-            )
-        if len(ch_names) < 3:
-            raise ValueError(
-                f"sensor_graph learns a graph over the channels and needs at least three; "
-                f"got {ch_names}."
-            )
-        indices = tuple((ch_names.index(a), ch_names.index(b)) for a, b in pairs)
-        sos = butter_bandpass(
-            self.params["frange"][0],
-            self.params["frange"][1],
-            self._sfreq,
-            order=5,
-        )
-        return {
-            "indices": indices,
-            "sos": sos,
-            "dist_type": self.params["dist_type"],
-            **_graph_params(self.params, "sensor_graph"),
-            "labels": pairs,
-        }
-
     def _source_graph_prep(self) -> dict:
         inverse_method = self.params.get("inverse_method", "dSPM")
         if inverse_method not in _SOURCE_METHODS:
@@ -679,28 +613,6 @@ class ModalityMixin:
             **self._circle_nodes(common["rois"]),
         }
 
-    def _cfc_sensor_prep(self) -> dict:
-        # Here, not at module level: pactools imports scipy's interp2d, which
-        # SciPy 2.0 removes, and then `import mne_rt` itself would fail.
-        try:
-            from pactools import Comodulogram
-        except ImportError as err:
-            raise ImportError(
-                "The cfc_sensor modality needs pactools, which failed to import "
-                f"({err}). pactools uses scipy.interpolate.interp2d, removed in "
-                "SciPy 2.0: install scipy<2 to use this modality."
-            ) from err
-
-        comod = Comodulogram(
-            fs=self._sfreq,
-            low_fq_range=np.linspace(self.params["frange_1"][0], self.params["frange_1"][1], 5),
-            high_fq_range=np.linspace(self.params["frange_2"][0], self.params["frange_2"][1], 5),
-            method=self.params["method"],
-            n_surrogates=0,
-            progress_bar=False,  # else printed to the terminal on every window
-        )
-        return {"comod": comod}
-
     # Feature-extraction methods  (decorated with @timed)
 
     @timed
@@ -720,38 +632,6 @@ class ModalityMixin:
         tcs = tcs * fft_window
         fft_val = np.abs(np.fft.rfft(tcs, axis=1) / tcs.shape[-1])
         return float(np.mean(np.square(fft_val[:, freq_band_idxs])))
-
-    @timed
-    def _sensor_connectivity(
-        self,
-        data: np.ndarray,
-        indices: tuple,
-        freqs: np.ndarray,
-        fmin: float,
-        fmax: float,
-        mode: str,
-        method: str,
-        take_imag: bool,
-        n_cycles: np.ndarray,
-        labels: list = (),
-        metric: str = "",
-    ) -> float:
-        """Sensor-level spectral connectivity between channel pairs."""
-        con = spectral_connectivity_time(
-            data=data[np.newaxis, :],
-            freqs=freqs,
-            indices=indices,
-            average=False,
-            sfreq=self._sfreq,
-            fmin=fmin,
-            fmax=fmax,
-            faverage=True,
-            mode=mode,
-            method=method,
-            n_cycles=n_cycles,
-        )
-        values = _connectivity_values(con, take_imag)
-        return EdgeValues(values.mean(), values, labels, metric, space="sensor")
 
     @timed
     def _source_connectivity(
@@ -808,24 +688,6 @@ class ModalityMixin:
         )
 
     @timed
-    def _sensor_graph(
-        self,
-        data: np.ndarray,
-        indices: tuple,
-        sos: np.ndarray,
-        dist_type: str,
-        alpha: float,
-        beta: float,
-        labels: list = (),
-    ) -> float:
-        """Graph-theoretic connectivity from sensor-space M/EEG."""
-        data_filt = sosfiltfilt(sos, data)
-        graph_matrix = learn_graph(data_filt, dist_type=dist_type, alpha=alpha, beta=beta)
-        # One weight per pair: graph_matrix[array([i, j])] would take two rows.
-        edges = np.array([graph_matrix[i, j] for i, j in indices])
-        return EdgeValues(edges.mean(), edges, labels, "graph", space="sensor")
-
-    @timed
     def _source_graph(
         self,
         data: np.ndarray,
@@ -854,92 +716,6 @@ class ModalityMixin:
         )
         value = float(graph_matrix[edge[0], edge[1]])
         return EdgeValues(value, [value], labels, "graph", space="source", nodes=nodes, sides=sides)
-
-    @timed
-    def _cfc_sensor(self, data: np.ndarray, comod) -> float:
-        """Cross-frequency coupling (modulation index) at sensor level."""
-        comod.fit(data)
-        return float(comod.comod_.mean())
-
-    # Connectivity Ratio
-
-    def _connectivity_ratio_prep(self) -> dict:
-        """Prep: build connectivity indices for numerator and denominator pairs."""
-        ch_names = self._acquired_ch_names()  # data excludes bads; rec_info does not
-
-        def _pair_to_indices(pair):
-            a, b = pair[0], pair[1]
-            if a not in ch_names or b not in ch_names:
-                missing = [c for c in [a, b] if c not in ch_names]
-                raise ValueError(
-                    f"connectivity_ratio: channels {missing} not found in recording. "
-                    f"Available: {ch_names}"
-                )
-            return (np.array([ch_names.index(a)]), np.array([ch_names.index(b)]))
-
-        indices_num = _pair_to_indices(self.params["channels_num"])
-        indices_den = _pair_to_indices(self.params["channels_den"])
-
-        freqs = np.linspace(self.params["frange"][0], self.params["frange"][1], 6)
-        method, take_imag = resolve_connectivity_method(self.params["method"])
-        n_cycles = resolve_n_cycles(freqs, self.params.get("n_cycles", 5), self.winsize)
-
-        return {
-            "labels": [tuple(self.params["channels_num"]), tuple(self.params["channels_den"])],
-            "metric": self.params["method"],
-            "indices_num": indices_num,
-            "indices_den": indices_den,
-            "freqs": freqs,
-            "fmin": float(self.params["frange"][0]),
-            "fmax": float(self.params["frange"][1]),
-            "mode": self.params["mode"],
-            "method": method,
-            "take_imag": take_imag,
-            "n_cycles": n_cycles,
-        }
-
-    @timed
-    def _connectivity_ratio(
-        self,
-        data: np.ndarray,
-        indices_num: tuple,
-        indices_den: tuple,
-        freqs: np.ndarray,
-        fmin: float,
-        fmax: float,
-        mode: str,
-        method: str,
-        take_imag: bool,
-        n_cycles: np.ndarray,
-        labels: list = (),
-        metric: str = "",
-    ) -> float:
-        """Ratio of functional connectivity between two channel pairs (or groups).
-
-        Useful for laterality of connectivity, e.g. ipsilateral / contralateral.
-        Returns conn_pair1 / conn_pair2.
-        """
-
-        def _connectivity(indices):
-            con = spectral_connectivity_time(
-                data=data[np.newaxis, :],
-                freqs=freqs,
-                indices=indices,
-                average=False,
-                sfreq=self._sfreq,
-                fmin=fmin,
-                fmax=fmax,
-                faverage=True,
-                mode=mode,
-                method=method,
-                n_cycles=n_cycles,
-            )
-            return float(_connectivity_values(con, take_imag).mean())
-
-        conn_num = _connectivity(indices_num)
-        conn_den = _connectivity(indices_den)
-        ratio = conn_num / (conn_den + 1e-30)
-        return EdgeValues(ratio, [conn_num, conn_den], labels, metric, space="sensor")
 
     # Decoding
 
@@ -1771,6 +1547,270 @@ class Microstates(_BuiltinModality):
         return params[self.metric]
 
 
+# Sensor connectivity
+
+
+def _pair_rows(ctx, pairs) -> list:
+    """Each pair's two rows in the windows, refused if a channel is not in them."""
+    names = list(ctx.info["ch_names"])  # the windows' rows: bads left out
+    missing = sorted({ch for pair in pairs for ch in pair} - set(names))
+    if missing:
+        raise ValueError(
+            f"{ctx.name}: channels {missing} not found in recording. Available: {names}"
+        )
+    return [(names.index(a), names.index(b)) for a, b in pairs]
+
+
+class _SpectralConnectivity(_BuiltinModality):
+    """What sensor_connectivity and connectivity_ratio share: the band's wavelets."""
+
+    def _prepare_spectral(self, ctx):
+        self._freqs = np.linspace(self.frange[0], self.frange[1], 6)
+        self._method, self._take_imag = resolve_connectivity_method(self.method)
+        self._n_cycles = resolve_n_cycles(self._freqs, self.n_cycles, ctx.n_times / ctx.sfreq)
+        self._sfreq = ctx.sfreq
+
+    def _connectivity(self, window, indices) -> np.ndarray:
+        con = spectral_connectivity_time(
+            data=window[np.newaxis, :],
+            freqs=self._freqs,
+            indices=indices,
+            average=False,
+            sfreq=self._sfreq,
+            fmin=self.frange[0],
+            fmax=self.frange[1],
+            faverage=True,
+            mode=self.mode,
+            method=self._method,
+            n_cycles=self._n_cycles,
+        )
+        return _connectivity_values(con, self._take_imag)
+
+
+class SensorConnectivity(_SpectralConnectivity):
+    """Mean spectral connectivity over channel pairs.
+
+    The value carries each pair's own for the connectivity viewer. See
+    :ref:`modality-sensor_connectivity`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    channels : list of (str, str)
+        The channel pairs.
+    method : str
+        The connectivity measure: ``"corr"``, ``"coh"``, ``"imcoh"``, ``"mic"``,
+        ``"mim"``, ``"plv"``, ``"ciplv"``, ``"pli"``, ``"wpli"``, ``"gc"`` or
+        ``"gc_tr"``.
+    mode : {"cwt_morlet", "multitaper"}
+        How the spectrum is estimated.
+    n_cycles : float | "auto"
+        The Morlet wavelets' cycles. A wavelet spans ``n_cycles / freq`` seconds
+        and must fit in the window: 5 cycles at 4 Hz need 1.25 s. ``"auto"``
+        scales them with the window.
+    """
+
+    name = "sensor_connectivity"
+
+    def __init__(
+        self,
+        frange=(8, 13),
+        channels=(("C3", "C4"), ("F3", "F4")),
+        method="coh",
+        mode="cwt_morlet",
+        n_cycles=5,
+    ):
+        self.frange = tuple(frange)
+        self.channels = [tuple(pair) for pair in channels]
+        self.method = method
+        self.mode = mode
+        self.n_cycles = n_cycles
+
+    def prepare(self, ctx):
+        rows = _pair_rows(ctx, self.channels)
+        self._indices = (np.array([a for a, _ in rows]), np.array([b for _, b in rows]))
+        self._prepare_spectral(ctx)
+
+    def __call__(self, window):
+        values = self._connectivity(window, self._indices)
+        return EdgeValues(values.mean(), values, self.channels, self.method, space="sensor")
+
+
+class ConnectivityRatio(_SpectralConnectivity):
+    """The connectivity of one channel pair over another's.
+
+    Useful for a laterality of connectivity, ipsilateral over contralateral.
+    See :ref:`modality-connectivity_ratio`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    channels_num : (str, str)
+        The numerator's pair.
+    channels_den : (str, str)
+        The denominator's pair.
+    method : str
+        The connectivity measure, as :class:`SensorConnectivity` takes it.
+    mode : {"cwt_morlet", "multitaper"}
+        How the spectrum is estimated.
+    n_cycles : float | "auto"
+        The Morlet wavelets' cycles, as :class:`SensorConnectivity` takes them.
+    """
+
+    name = "connectivity_ratio"
+
+    def __init__(
+        self,
+        frange=(8, 13),
+        channels_num=("C3", "C4"),
+        channels_den=("F3", "F4"),
+        method="coh",
+        mode="cwt_morlet",
+        n_cycles=5,
+    ):
+        self.frange = tuple(float(f) for f in frange)
+        self.channels_num = tuple(channels_num)
+        self.channels_den = tuple(channels_den)
+        self.method = method
+        self.mode = mode
+        self.n_cycles = n_cycles
+
+    def prepare(self, ctx):
+        (num,), (den,) = _pair_rows(ctx, [self.channels_num]), _pair_rows(ctx, [self.channels_den])
+        self._num = (np.array([num[0]]), np.array([num[1]]))
+        self._den = (np.array([den[0]]), np.array([den[1]]))
+        self._prepare_spectral(ctx)
+
+    def __call__(self, window):
+        conn_num = float(self._connectivity(window, self._num).mean())
+        conn_den = float(self._connectivity(window, self._den).mean())
+        ratio = conn_num / (conn_den + 1e-30)
+        labels = [self.channels_num, self.channels_den]
+        return EdgeValues(ratio, [conn_num, conn_den], labels, self.method, space="sensor")
+
+
+class CfcSensor(_BuiltinModality):
+    """Phase-amplitude coupling between two bands, the comodulogram's mean.
+
+    Needs pactools. See :ref:`modality-cfc_sensor`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange_1 : tuple of float
+        The phase's band, ``(low, high)`` in Hz.
+    frange_2 : tuple of float
+        The amplitude's band.
+    method : str
+        The coupling measure, as pactools' ``Comodulogram`` takes it.
+    """
+
+    name = "cfc_sensor"
+
+    def __init__(self, frange_1=(8, 13), frange_2=(30, 45), method="tort"):
+        self.frange_1 = tuple(frange_1)
+        self.frange_2 = tuple(frange_2)
+        self.method = method
+
+    def prepare(self, ctx):
+        # Here, not at module level: pactools imports scipy's interp2d, which
+        # SciPy 2.0 removes, and then `import mne_rt` itself would fail.
+        try:
+            from pactools import Comodulogram
+        except ImportError as err:
+            raise ImportError(
+                "The cfc_sensor modality needs pactools, which failed to import "
+                f"({err}). pactools uses scipy.interpolate.interp2d, removed in "
+                "SciPy 2.0: install scipy<2 to use this modality."
+            ) from err
+        self._comod = Comodulogram(
+            fs=ctx.sfreq,
+            low_fq_range=np.linspace(self.frange_1[0], self.frange_1[1], 5),
+            high_fq_range=np.linspace(self.frange_2[0], self.frange_2[1], 5),
+            method=self.method,
+            n_surrogates=0,
+            progress_bar=False,  # else printed to the terminal on every window
+        )
+
+    def __call__(self, window):
+        self._comod.fit(window)
+        return float(self._comod.comod_.mean())
+
+
+class SensorGraph(_BuiltinModality):
+    """Mean learned graph weight over channel pairs.
+
+    A graph is learned over all the windows' channels from their band-passed
+    time courses; the value carries each pair's weight for the connectivity
+    viewer. See :ref:`modality-sensor_graph`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band-pass applied first, ``(low, high)`` in Hz.
+    channels : list of (str, str)
+        The channel pairs whose weights are fed back.
+    dist_type : str
+        The distance between time courses, as :func:`scipy.spatial.distance.pdist`
+        takes it.
+    alpha : float
+        The log-degree barrier, > 0.
+    beta : float
+        The degree-density regularisation, >= 0.
+    """
+
+    name = "sensor_graph"
+
+    def __init__(
+        self,
+        frange=(8, 13),
+        channels=(("C3", "C4"), ("F3", "F4")),
+        dist_type="sqeuclidean",
+        alpha=1,
+        beta=1,
+    ):
+        self.frange = tuple(frange)
+        self.channels = [tuple(pair) for pair in channels]
+        self.dist_type = dist_type
+        self.alpha = alpha
+        self.beta = beta
+
+    def prepare(self, ctx):
+        bad = [list(p) for p in self.channels if len(p) != 2]
+        if bad:
+            raise ValueError(
+                f"sensor_graph: 'channels' is a list of [ch_A, ch_B] pairs, as for "
+                f"sensor_connectivity; got {bad}. (It was once read as two lists of "
+                "channels, paired up by position.)"
+            )
+        self._indices = tuple(_pair_rows(ctx, self.channels))
+        names = list(ctx.info["ch_names"])
+        if len(names) < 3:
+            raise ValueError(
+                f"sensor_graph learns a graph over the channels and needs at least three; "
+                f"got {names}."
+            )
+        self._sos = _bandpass(ctx, self.frange)
+        self._weights = _graph_params({"alpha": self.alpha, "beta": self.beta}, ctx.name)
+
+    def __call__(self, window):
+        graph = learn_graph(
+            sosfiltfilt(self._sos, window), dist_type=self.dist_type, **self._weights
+        )
+        # One weight per pair: graph[array([i, j])] would take two rows.
+        edges = np.array([graph[i, j] for i, j in self._indices])
+        return EdgeValues(edges.mean(), edges, self.channels, "graph", space="sensor")
+
+
 for _cls in (
     SensorPower,
     BandRatio,
@@ -1786,6 +1826,10 @@ for _cls in (
     Entropy,
     InstantaneousPhase,
     Microstates,
+    SensorConnectivity,
+    ConnectivityRatio,
+    CfcSensor,
+    SensorGraph,
 ):
     register_modality(_cls)
 del _cls
