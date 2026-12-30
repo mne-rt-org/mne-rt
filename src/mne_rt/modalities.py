@@ -176,7 +176,7 @@ class ModalityMixin:
     Notes
     -----
     All methods are private (single-underscore prefix). The modalities are
-    listed on the :ref:`modalities` page; a modality of your own is a
+    listed under :ref:`modalities <modalities>`; a modality of your own is a
     :class:`~mne_rt.Modality` subclass.
 
     Examples
@@ -409,9 +409,10 @@ def _band_power(window, sfreq, frange, method, relative=False) -> float:
 
 
 class SensorPower(_BuiltinModality):
-    """Mean band power across channels.
+    r"""Mean band power across channels.
 
-    See :ref:`modality-sensor_power` for its formula.
+    Run it by name, ``modality="sensor_power"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -423,10 +424,29 @@ class SensorPower(_BuiltinModality):
         How each window's spectrum is estimated.
     relative : bool
         Whether to divide by the window's total power.
+
+    Notes
+    -----
+    Spectral power within a target frequency band, averaged over the channels.
+    For each channel :math:`i`, the one-sided power spectral density
+    :math:`S_i(f)` is estimated by ``method``. The channel's band power is the
+    sum of its bins in the band :math:`[f_1, f_2]` times the frequency
+    resolution :math:`\Delta f`, which is the signal's variance in the band
+    (in V² for EEG), whatever the method; it is then averaged over the
+    :math:`N_\mathrm{ch}` channels:
+
+    .. math::
+
+       P = \frac{1}{N_\mathrm{ch}} \sum_{i=1}^{N_\mathrm{ch}}
+           \Delta f \sum_{f \,\in\, \mathcal{F}} S_i(f)
+
+    where :math:`\mathcal{F}` is the set of discrete frequency bins in the band.
+    With ``relative=True``, each channel's sum is divided by its sum over the
+    whole spectrum instead.
     """
 
     name = "sensor_power"
-    _nf_scale = 1e-12  # V²/Hz for EEG; set for MEG in prepare
+    _nf_scale = 1e-12  # V² for EEG; set for MEG in prepare
 
     def __init__(self, frange=(8, 13), method="welch", relative=False):
         self.frange = tuple(frange)
@@ -445,9 +465,10 @@ class SensorPower(_BuiltinModality):
 
 
 class BandRatio(_BuiltinModality):
-    """Ratio of the mean power in two bands.
+    r"""Ratio of the mean power in two bands.
 
-    See :ref:`modality-band_ratio` for its formula.
+    Run it by name, ``modality="band_ratio"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -459,6 +480,20 @@ class BandRatio(_BuiltinModality):
         The denominator's band.
     method : {"welch", "fft", "periodogram", "multitaper"}
         How each window's spectrum is estimated.
+
+    Notes
+    -----
+    Ratio of mean band power in two frequency bands.
+    Let :math:`P_1` and :math:`P_2` denote the mean band powers (computed as in
+    :class:`~mne_rt.modalities.SensorPower`) for bands :math:`[f_{1a}, f_{1b}]` and
+    :math:`[f_{2a}, f_{2b}]`, respectively:
+
+    .. math::
+
+       R = \frac{P_1}{P_2}
+
+    A common example is the theta/beta ratio used as an index of attentional
+    engagement.
     """
 
     name = "band_ratio"
@@ -481,10 +516,12 @@ class BandRatio(_BuiltinModality):
 
 
 class ErdErs(_BuiltinModality):
-    """Band power's change from the baseline's, in percent.
+    r"""Band power's change from the baseline's, in percent.
 
-    Negative is desynchronisation (ERD), positive synchronisation (ERS). See
-    :ref:`modality-erd_ers` for its formula.
+    Negative is desynchronisation (ERD), positive synchronisation (ERS).
+
+    Run it by name, ``modality="erd_ers"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -494,6 +531,25 @@ class ErdErs(_BuiltinModality):
         The band, ``(low, high)`` in Hz.
     method : {"welch", "fft", "periodogram", "multitaper"}
         How the spectrum is estimated, on the baseline and on each window.
+
+    Notes
+    -----
+    Event-related desynchronisation (ERD) and event-related synchronisation (ERS)
+    quantify power changes relative to a resting-state baseline
+    :footcite:p:`pfurtscheller1999event`.
+    Let :math:`B` be the mean band power computed from the baseline recording and
+    :math:`P` the mean band power in the current analysis window:
+
+    .. math::
+
+       \mathrm{ERD/ERS} = \frac{P - B}{B} \times 100\;\%
+
+    Negative values indicate desynchronisation (power decrease); positive values
+    indicate synchronisation (power increase).
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "erd_ers"
@@ -516,10 +572,13 @@ class ErdErs(_BuiltinModality):
 
 
 class Laterality(_BuiltinModality):
-    """Log power of the right hemisphere's channels minus the left's.
+    r"""Log power of the right hemisphere's channels minus the left's.
 
     Positive is right dominance. Channels are sided by the 10-20 convention
-    (odd numbers left, even right). See :ref:`modality-laterality`.
+    (odd numbers left, even right).
+
+    Run it by name, ``modality="laterality"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -529,6 +588,20 @@ class Laterality(_BuiltinModality):
         The band, ``(low, high)`` in Hz.
     method : {"welch", "fft", "periodogram", "multitaper"}
         How each window's spectrum is estimated.
+
+    Notes
+    -----
+    Inter-hemispheric log power asymmetry between right and left electrode sets.
+    Let :math:`P_R` and :math:`P_L` be the mean band powers of the right- and
+    left-hemisphere channels, respectively:
+
+    .. math::
+
+       \mathrm{LAT} = \log\!\left(\frac{P_R}{P_L}\right)
+
+    Positive values reflect greater right-hemisphere power; negative values
+    reflect greater left-hemisphere power.
+    The logarithmic transformation renders the index symmetric around zero.
     """
 
     name = "laterality"
@@ -550,10 +623,13 @@ class Laterality(_BuiltinModality):
 
 
 class LateralityErdErs(_BuiltinModality):
-    """The right hemisphere's ERD/ERS minus the left's, each from its own baseline.
+    r"""The right hemisphere's ERD/ERS minus the left's, each from its own baseline.
 
     Right-hand motor imagery desynchronises the left hemisphere, so the value
-    falls during the task. See :ref:`modality-laterality_erd_ers`.
+    falls during the task.
+
+    Run it by name, ``modality="laterality_erd_ers"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -563,6 +639,20 @@ class LateralityErdErs(_BuiltinModality):
         The band, ``(low, high)`` in Hz.
     method : {"welch", "fft", "periodogram", "multitaper"}
         How the spectrum is estimated, on the baseline and on each window.
+
+    Notes
+    -----
+    ERD/ERS-based laterality index — the difference of the ERD/ERS values
+    computed separately for the right and left hemisphere electrode sets:
+
+    .. math::
+
+       \mathrm{LAT}_{\mathrm{ERD/ERS}} =
+           \mathrm{ERD/ERS}_\mathrm{right} - \mathrm{ERD/ERS}_\mathrm{left}
+
+    This measure combines baseline normalisation (from ERD/ERS) with hemispheric
+    asymmetry (from laterality) and is particularly useful for motor-imagery
+    neurofeedback and BCI applications.
     """
 
     name = "laterality_erd_ers"
@@ -590,11 +680,13 @@ class LateralityErdErs(_BuiltinModality):
 
 
 class IndividualPeakPower(_BuiltinModality):
-    """Power within 2 Hz of the participant's own peak frequency.
+    r"""Power within 2 Hz of the participant's own peak frequency.
 
     The peak is the strongest in ``frange`` above the baseline's aperiodic
-    background, fitted once before the session. See
-    :ref:`modality-individual_peak_power`.
+    background, fitted once before the session.
+
+    Run it by name, ``modality="individual_peak_power"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -605,6 +697,29 @@ class IndividualPeakPower(_BuiltinModality):
     method : str
         How the baseline's aperiodic background is fitted, as
         :func:`~mne_rt.tools.estimate_aperiodic_component` takes it.
+
+    Notes
+    -----
+    Power around the participant's own spectral peak. Once, on the baseline, the
+    `FOOOF / specparam <https://fooof-tools.github.io/fooof>`_ model
+    :footcite:p:`donoghue2020parameterizing` separates the spectrum into an
+    aperiodic (1/f) component and Gaussian peaks:
+
+    .. math::
+
+       \log S(f) = L(f) + \sum_{k} G_k(f)
+
+    The centre :math:`\mu` of the strongest peak inside the target band (the
+    highest above the aperiodic fit) is the individual peak frequency; if the
+    band holds none, its middle is used, with a warning. In each window, the
+    feature value is then
+    the band power, as in :class:`~mne_rt.modalities.SensorPower`, over
+    :math:`[\mu - 2, \mu + 2]` Hz. Requires
+    :meth:`~mne_rt.RTStream.record_baseline`.
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "individual_peak_power"
@@ -659,10 +774,13 @@ def _baseline_rows(ctx):
 
 
 class Hjorth(_BuiltinModality):
-    """Hjorth mobility or complexity, averaged over channels.
+    r"""Hjorth mobility or complexity, averaged over channels.
 
     Mobility, in Hz, follows the dominant frequency; complexity is 1 for a
-    pure sine and grows as the signal gets irregular. See :ref:`modality-hjorth`.
+    pure sine and grows as the signal gets irregular.
+
+    Run it by name, ``modality="hjorth"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -672,6 +790,42 @@ class Hjorth(_BuiltinModality):
         The band-pass applied first, ``(low, high)`` in Hz.
     measure : {"complexity", "mobility"}
         Which parameter to feed back.
+
+    Notes
+    -----
+    Hjorth parameters are pure time-domain descriptors computed from the variance
+    of a signal :math:`x(t)` and its successive derivatives. :footcite:p:`hjorth1970eeg`
+
+    Let :math:`x_i` denote channel :math:`i` after band-pass filtering in
+    ``frange`` (a 5th-order Butterworth, run forward and backward, so zero-phase).
+    Define sample variances:
+
+    .. math::
+
+       \sigma^2_x = \operatorname{Var}(x), \quad
+       \sigma^2_{x'} = \operatorname{Var}\!\left(\tfrac{dx}{dt}\right), \quad
+       \sigma^2_{x''} = \operatorname{Var}\!\left(\tfrac{d^2x}{dt^2}\right).
+
+    The three Hjorth parameters are:
+
+    .. math::
+
+       \text{Activity}  &= \sigma^2_x \\[4pt]
+       \text{Mobility}  &= \sqrt{\frac{\sigma^2_{x'}}{\sigma^2_x}} \\[4pt]
+       \text{Complexity}&= \frac{\sqrt{\sigma^2_{x''}/\sigma^2_{x'}}}
+                                 {\sqrt{\sigma^2_{x'}/\sigma^2_x}}
+
+    **Mobility** approximates the dominant frequency of the signal; **Complexity**
+    quantifies how closely the signal resembles a pure sine wave, a pure
+    oscillation having Complexity ≈ 1.
+
+    MNE-RT reports one of them, averaged over the selected channels: ``measure``
+    is ``"complexity"`` (default) or ``"mobility"``, given in Hz
+    (:math:`\text{Mobility} / 2\pi`, the derivatives being per second).
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "hjorth"
@@ -708,10 +862,12 @@ class Hjorth(_BuiltinModality):
 
 
 class SpectralCentroid(_BuiltinModality):
-    """The spectrum's centre of mass within a band, in Hz, averaged over channels.
+    r"""The spectrum's centre of mass within a band, in Hz, averaged over channels.
 
-    It rises as activity shifts towards the band's upper edge. See
-    :ref:`modality-spectral_centroid`.
+    It rises as activity shifts towards the band's upper edge.
+
+    Run it by name, ``modality="spectral_centroid"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -719,6 +875,35 @@ class SpectralCentroid(_BuiltinModality):
     ----------
     frange : tuple of float
         The band, ``(low, high)`` in Hz.
+
+    Notes
+    -----
+    The spectral centroid estimates the *centre of mass* of the power spectrum
+    within a frequency band, giving a single-number proxy for the dominant
+    frequency of the signal at any given moment.
+
+    Given channel data :math:`x_i(t)` and its power spectrum :math:`S_i(f)`,
+    the squared magnitude of the window's FFT (untapered, one segment, so
+    :math:`1/\text{winsize}` Hz apart), the spectral centroid for channel
+    :math:`i` is:
+
+    .. math::
+
+       f_{\mathrm{centroid},i} =
+       \frac{\displaystyle\sum_{f \,\in\, [f_1,\, f_2]} f\; S_i(f)}
+            {\displaystyle\sum_{f \,\in\, [f_1,\, f_2]} S_i(f)}
+
+    MNE-RT reports the **mean centroid across channels** in the selected electrode
+    set as the feature value:
+
+    .. math::
+
+       SC = \frac{1}{N_{\mathrm{ch}}} \sum_{i=1}^{N_{\mathrm{ch}}}
+            f_{\mathrm{centroid},i}
+
+    :math:`SC` shifts upward when neural activity moves toward the upper edge of
+    the band (e.g., during cognitive load in the alpha band) and downward when
+    activity consolidates near the lower edge.
     """
 
     name = "spectral_centroid"
@@ -749,12 +934,15 @@ def _gaussian(x, a, mu, sigma):
 
 
 class ArgmaxFreq(_BuiltinModality):
-    """The peak frequency above the 1/f background, from a Gaussian fit.
+    r"""The peak frequency above the 1/f background, from a Gaussian fit.
 
     The background is fitted on the baseline once, before the session; each
     window's band, less that background, is fitted with a Gaussian whose centre
     is the value. A window with no peak above the background gives 0 Hz, with a
-    warning. See :ref:`modality-argmax_freq`.
+    warning.
+
+    Run it by name, ``modality="argmax_freq"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -764,6 +952,35 @@ class ArgmaxFreq(_BuiltinModality):
         Where the peak is sought, ``(low, high)`` in Hz.
     method : {"welch", "multitaper"}
         How the baseline's background is fitted.
+
+    Notes
+    -----
+    The frequency of the spectral peak within the target band, above the 1/f
+    background. The aperiodic component :math:`L(f) = 10^{b} / f^{\chi}` is fitted
+    once on the baseline's spectrum (``method``) with FOOOF
+    :footcite:p:`donoghue2020parameterizing`, over a range covering the band. In
+    each window, the Hann-windowed spectrum :math:`S(f)`, in the same units and
+    averaged across channels, has it removed, and a Gaussian with
+    :math:`a \geq 0` and :math:`f_1 \leq \mu \leq f_2` is fitted to what is left:
+
+    .. math::
+
+       S(f) - L(f) \approx a \exp\!\left(-\frac{(f - \mu)^2}{2\sigma^2}\right),
+       \qquad f \in [f_1, f_2]
+
+    The feature value is the centre :math:`\mu`, so it is not limited to the
+    spectrum's frequency bins. A window with nothing above the background reads
+    0 Hz, with a warning. The band needs at least three frequency bins at the
+    window length. Requires :meth:`~mne_rt.RTStream.record_baseline`; the
+    background comes from the uncorrected baseline, so with artifact correction
+    that changes the spectrum's level, the peak is found less reliably.
+
+    This feature tracks shifts in the dominant oscillatory peak, for example the
+    individual alpha frequency (IAF) during rest or task conditions.
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "argmax_freq"
@@ -832,11 +1049,14 @@ class ArgmaxFreq(_BuiltinModality):
 
 
 class PeakAlphaFreq(_BuiltinModality):
-    """The strongest frequency in a band, smoothed from window to window.
+    r"""The strongest frequency in a band, smoothed from window to window.
 
     Each window's spectrum, averaged over channels, gives a peak; the value is
     an exponential moving average of the peaks, started from the baseline's
-    peak when there is a baseline. See :ref:`modality-peak_alpha_freq`.
+    peak when there is a baseline.
+
+    Run it by name, ``modality="peak_alpha_freq"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -849,6 +1069,39 @@ class PeakAlphaFreq(_BuiltinModality):
     smoothing : float
         The moving average's weight on the previous value: 0 follows each
         window's peak, 0.99 moves very slowly.
+
+    Notes
+    -----
+    Real-time tracker of the individual peak alpha frequency (PAF), smoothed
+    with an exponential moving average (EMA) across consecutive analysis windows.
+
+    In each window the channels are averaged into one signal :math:`\bar{x}`,
+    whose spectrum :math:`S_{\bar{x}}(f)` is estimated, by Welch's method with
+    segments as long as the window for ``method="welch"`` (so
+    :math:`1/\text{winsize}` Hz apart, for the baseline's starting estimate
+    too) and by the squared magnitude of its FFT otherwise (the baseline's
+    then over its whole length, so on a finer grid); the frequency with maximum
+    power within the search band :math:`[f_1, f_2]` is identified:
+
+    .. math::
+
+       f^*_t = \operatorname*{argmax}_{f \in [f_1, f_2]}\; S_{\bar{x}}(f)
+
+    The instantaneous estimate is smoothed by an EMA with coefficient
+    :math:`\alpha \in [0, 1)`:
+
+    .. math::
+
+       \widehat{f}^\mathrm{PAF}_t =
+           \alpha\,\widehat{f}^\mathrm{PAF}_{t-1}
+           + (1 - \alpha)\,f^*_t
+
+    At :math:`\alpha = 0` the output is the raw instantaneous peak; at
+    :math:`\alpha = 0.99` the estimate changes very slowly, acting as a
+    long-term personalised frequency anchor.
+
+    The estimate starts at the baseline's peak, or at the band's middle without
+    a baseline, and each session's copy of the modality tracks it afresh.
     """
 
     name = "peak_alpha_freq"
@@ -886,12 +1139,14 @@ class PeakAlphaFreq(_BuiltinModality):
 
 
 class Scp(_BuiltinModality):
-    """Slow cortical potential: the mean of the low-passed signal.
+    r"""Slow cortical potential: the mean of the low-passed signal.
 
     Positive is cortical deactivation, negative activation. With
     ``baseline="trial"``, the value is the shift since the window that ends as
     each marker arrives (or the first later one with a value, with a warning).
-    See :ref:`modality-scp`.
+
+    Run it by name, ``modality="scp"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -907,6 +1162,54 @@ class Scp(_BuiltinModality):
     baseline : None | "trial"
         ``None`` feeds back the level, ``"trial"`` its shift since the latest
         marker.
+
+    Notes
+    -----
+    Slow cortical potentials (SCP) are ultra-low-frequency shifts in cortical
+    excitability with time constants of 0.5 – 10 seconds
+    :footcite:p:`birbaumer1990slow`.  The signal is extracted via low-pass
+    filtering and channel averaging:
+
+    1. Apply an optional high-pass filter at ``highpass`` Hz (set to 0 for
+       DC-coupled acquisition), a 4th-order Butterworth.
+    2. Apply a low-pass filter at ``lowpass`` Hz (typically 1 Hz), a
+       4th-order Butterworth. Both run forward and backward over the window
+       (``sosfiltfilt``), so they shift no phase.
+    3. Collapse channels using the selected ``reference`` (``"mean"`` or
+       ``"median"``).
+    4. Return the mean amplitude of the filtered signal across the window.
+
+    .. math::
+
+       \mathrm{SCP} = \operatorname{mean}\!\bigl(\mathrm{LP}_{f_\mathrm{low}}\{x(t)\}\bigr)
+
+    Positive SCP values reflect cortical deactivation (slow positive shift);
+    negative SCP values reflect activation (slow negative shift).
+
+    SCP training rewards a shift from the level at each trial's start
+    :footcite:p:`birbaumer1990slow`. With ``baseline="trial"`` (it needs a marker
+    stream), each value is the shift from the level just before the latest marker:
+    the value of the window that ends as it arrives (or of the session's first
+    window). If that window has no value or is rejected, the next one with a value
+    is the reference, and the run warns. Give each condition its own protocol so that
+    negativity and positivity trials reward opposite directions:
+
+    .. code-block:: python
+
+       nf.record_main(
+           duration=300,
+           modality="scp",
+           modality_params={"scp": {"baseline": "trial"}},
+           protocol={"scp": {
+               "negativity": ThresholdProtocol(threshold=0.0, direction="down"),
+               "positivity": ThresholdProtocol(threshold=0.0, direction="up"),
+           }},
+           signal_smoothing=1.0,
+       )
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "scp"
@@ -947,9 +1250,12 @@ _ENTROPIES = ("AppEn", "SampEn", "Spectral", "SVD")
 
 
 class Entropy(_BuiltinModality):
-    """Entropy of the band-passed signal, averaged over channels.
+    r"""Entropy of the band-passed signal, averaged over channels.
 
-    A flat channel has no entropy and is left out. See :ref:`modality-entropy`.
+    A flat channel has no entropy and is left out.
+
+    Run it by name, ``modality="entropy"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -961,6 +1267,60 @@ class Entropy(_BuiltinModality):
         Approximate, sample, spectral or SVD entropy.
     psd_method : str
         How the spectrum is estimated, with ``method="Spectral"``.
+
+    Notes
+    -----
+    MNE-RT supports four entropy variants that capture different aspects of signal
+    complexity, chosen by ``method``: ``"Spectral"`` (default), ``"AppEn"``,
+    ``"SampEn"`` and ``"SVD"``. The value is the mean over the selected channels,
+    in the method's own units. Each window is first band-passed in ``frange``
+    (a 5th-order zero-phase Butterworth).
+
+    **Spectral entropy** — Shannon entropy of the normalised power spectral
+    density, in bits:
+
+    .. math::
+
+       H_\mathrm{spec} = -\sum_{f} \tilde{S}(f)\,\log_2\!\bigl(\tilde{S}(f)\bigr)
+
+    where :math:`\tilde{S}(f) = S(f) / \sum_{f'} S(f')` is the normalised PSD
+    (treated as a probability distribution over frequencies). Channels whose
+    entropy is undefined, such as flat ones, are left out of the mean.
+
+    **Approximate entropy** (ApEn) — regularity statistic for a time series of
+    length :math:`N` with embedding dimension :math:`m` and tolerance :math:`r`
+    :footcite:p:`pincus1991approximate` (here, as for sample entropy,
+    mne-features' :math:`m = 2`, :math:`r = 0.2\,\sigma_x` and the Chebyshev
+    distance):
+
+    .. math::
+
+       \operatorname{ApEn}(m, r) =
+           \phi^{(m)}(r) - \phi^{(m+1)}(r)
+
+    where :math:`\phi^{(m)}(r) = \frac{1}{N - m + 1} \sum_{i} \log C_i^{(m)}(r)`
+    and :math:`C_i^{(m)}(r)` is the fraction of :math:`m`-length template vectors
+    within Chebyshev distance :math:`r` of the :math:`i`-th template.
+
+    **Sample entropy** (SampEn) — a bias-corrected alternative that excludes
+    self-matches :footcite:p:`richman2000physiological`:
+
+    .. math::
+
+       \operatorname{SampEn}(m, r) =
+           -\log\!\left(\frac{B^{(m+1)}}{A^{(m)}}\right)
+
+    where :math:`A^{(m)}` counts matching :math:`m`-length template pairs and
+    :math:`B^{(m+1)}` counts matching :math:`(m+1)`-length template pairs
+    (self-matches excluded from both).
+
+    **SVD entropy** — Shannon entropy, in bits, of the normalised singular values
+    of the signal's delay-embedding matrix: low when a few patterns explain the
+    signal, as for a rhythm.
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "entropy"
@@ -996,11 +1356,14 @@ class Entropy(_BuiltinModality):
 
 
 class InstantaneousPhase(_BuiltinModality):
-    """The analytic signal's phase at the window's last sample, in radians.
+    r"""The analytic signal's phase at the window's last sample, in radians.
 
     The last sample is where the zero-phase filter and the Hilbert transform
     are least accurate (about 77° off, median, on a clean alpha sine), so this
-    is not a phase to time stimulation by. See :ref:`modality-instantaneous_phase`.
+    is not a phase to time stimulation by.
+
+    Run it by name, ``modality="instantaneous_phase"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1010,6 +1373,39 @@ class InstantaneousPhase(_BuiltinModality):
         The band, ``(low, high)`` in Hz.
     channel_indices : list of int | None
         The rows averaged first; ``None`` averages all channels.
+
+    Notes
+    -----
+    The instantaneous phase and amplitude of the analytic signal in a target
+    frequency band, estimated via the Hilbert transform
+    :footcite:p:`le2001comparison`.
+
+    The selected channels (``channel_indices``, all by default) are first
+    averaged into one time series :math:`x(t)`, which is zero-phase
+    bandpass-filtered
+    (4th-order Butterworth, via ``sosfiltfilt``) to isolate the target band
+    :math:`[f_1, f_2]`, then extended to the analytic signal
+    :math:`z(t) = x(t) + i\,\hat{x}(t)`, where :math:`\hat{x}(t)` is the
+    Hilbert transform of the filtered signal:
+
+    .. math::
+
+       \phi(t) = \angle\, z(t), \qquad A(t) = |z(t)|
+
+    The feature value is the instantaneous phase :math:`\phi \in [-\pi, \pi]`
+    at the *last sample* of the current analysis window. The amplitude
+    :math:`A` is not fed back.
+
+    .. warning::
+       The last sample is where a zero-phase filter and the Hilbert transform are
+       least accurate: on a clean 9-11 Hz sine in a 1 s window, the phase there is
+       off by 77° (median), against 2° in the window's middle. It is therefore not
+       suited to timing stimulation at a target phase, which needs a phase
+       forecast (on the roadmap). Use it as a coarse, per-window phase feature.
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "instantaneous_phase"
@@ -1030,12 +1426,15 @@ class InstantaneousPhase(_BuiltinModality):
 
 
 class Microstates(_BuiltinModality):
-    """A metric of one EEG microstate, from template maps backfitted to each window.
+    r"""A metric of one EEG microstate, from template maps backfitted to each window.
 
-    Backfitting and metrics follow pycrostates; see :mod:`mne_rt.tools.microstates`
-    and :ref:`modality-microstates`. The templates are matched to the windows'
+    Backfitting and metrics follow pycrostates; see :mod:`mne_rt.tools.microstates`.
+    The templates are matched to the windows'
     channels by name; template channels missing from the session are left out,
     with a warning.
+
+    Run it by name, ``modality="microstates"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1058,6 +1457,72 @@ class Microstates(_BuiltinModality):
     reject_edges : bool
         Whether to drop each window's first and last segment, as pycrostates
         does; a 1 s window that is one segment would then be rejected entirely.
+
+    Notes
+    -----
+    EEG microstates are brief, quasi-stable scalp topographies, typically lasting
+    60–120 ms, from which ongoing EEG can be described as a sequence
+    :footcite:p:`pascualmarqui1995segmentation,michel2018eeg`. This modality feeds
+    back one metric of one target state per window, from template maps you provide.
+
+    Each window is band-passed in ``frange`` (with ``frange=None``, only each
+    channel's offset is removed) and average-referenced, and every sample is
+    assigned to the template map :math:`T_k` with the highest *absolute* spatial
+    correlation — polarity is ignored:
+
+    .. math::
+
+       \ell(t) = \arg\max_k \; \bigl|\operatorname{corr}\!\bigl(x(t),\, T_k\bigr)\bigr|
+
+    From the labels, the metric of the target state :math:`k` is one of:
+
+    * ``timecov`` — fraction of the window's labelled time spent in :math:`k`
+    * ``meandurs`` — mean duration of :math:`k`'s segments (s)
+    * ``occurrences`` — number of :math:`k` segments per second
+    * ``gev`` — global explained variance contributed by :math:`k`,
+      :math:`\sum_{t:\,\ell(t)=k} \bigl(\mathrm{GFP}(t)\,\operatorname{corr}(t)\bigr)^2
+      \,/\, \sum_t \mathrm{GFP}(t)^2`
+    * ``mean_corr`` — mean absolute correlation of :math:`k`'s samples with :math:`T_k`
+
+    The backfitting rule and these definitions are those of pycrostates
+    :footcite:p:`ferat2022pycrostates`, and the test suite checks that labels and
+    metrics agree with it window by window, so a value means the same online as
+    offline. pycrostates is not required.
+
+    **Template maps.** Pass them through ``modality_params``, either as an array
+    with ``template_ch_names`` — in either orientation, ``(n_states, n_channels)`` or
+    ``(n_channels, n_states)`` — or as a fitted pycrostates ``ModKMeans``, which
+    carries its own channel and state names::
+
+        nf.record_main(
+            modality="microstates",
+            modality_params={"microstates": {"templates": modk, "target_state": "C"}},
+        )
+
+    Maps are matched to the stream **by channel name**, so the stream's channel
+    order does not matter; template channels missing from the acquired data — for
+    example channels marked bad during the baseline — are left out of the fit with a
+    warning. Band-pass the window as the templates were fitted (``frange``, default
+    2–20 Hz). Several states can be trained at once as instances, e.g.
+    ``microstates@A`` and ``microstates@C`` with different ``target_state`` values.
+    EEG only.
+
+    **Individual maps from the baseline.** Maps can also be fitted on the
+    participant's own baseline with pycrostates, between
+    :meth:`~mne_rt.RTStream.record_baseline` and
+    :meth:`~mne_rt.RTStream.record_main`; :ref:`tut-microstates` shows how.
+
+    **Edges.** pycrostates excludes each recording's first and last segment,
+    which are truncated. ``reject_edges=True`` does the same per window, but over
+    a 1 s window this discards a large share of the samples, and a window that is
+    a single segment is rejected entirely, so it reads as zero coverage at exactly
+    the moment the target state dominates. It is therefore off by default:
+    ``timecov``, ``gev`` and ``mean_corr`` are unaffected by truncation, while
+    ``meandurs`` and ``occurrences`` count truncated edge segments.
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "microstates"
@@ -1194,8 +1659,10 @@ class _SpectralConnectivity(_BuiltinModality):
 class SensorConnectivity(_SpectralConnectivity):
     """Mean spectral connectivity over channel pairs.
 
-    The value carries each pair's own for the connectivity viewer. See
-    :ref:`modality-sensor_connectivity`.
+    The value carries each pair's own for the connectivity viewer.
+
+    Run it by name, ``modality="sensor_connectivity"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1215,6 +1682,13 @@ class SensorConnectivity(_SpectralConnectivity):
         The Morlet wavelets' cycles. A wavelet spans ``n_cycles / freq`` seconds
         and must fit in the window: 5 cycles at 4 Hz need 1.25 s. ``"auto"``
         scales them with the window.
+
+    Notes
+    -----
+    Pairwise functional connectivity between sensor channels, computed by
+    :func:`mne_connectivity.spectral_connectivity_time`, whose page lists the
+    measures ``method`` takes. The value is the connectivity of one channel pair,
+    or the mean over several.
     """
 
     name = "sensor_connectivity"
@@ -1246,10 +1720,12 @@ class SensorConnectivity(_SpectralConnectivity):
 
 
 class ConnectivityRatio(_SpectralConnectivity):
-    """The connectivity of one channel pair over another's.
+    r"""The connectivity of one channel pair over another's.
 
     Useful for a laterality of connectivity, ipsilateral over contralateral.
-    See :ref:`modality-connectivity_ratio`.
+
+    Run it by name, ``modality="connectivity_ratio"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1267,6 +1743,19 @@ class ConnectivityRatio(_SpectralConnectivity):
         How the spectrum is estimated.
     n_cycles : float | "auto"
         The Morlet wavelets' cycles, as :class:`SensorConnectivity` takes them.
+
+    Notes
+    -----
+    Ratio of functional connectivity between two channel pairs:
+
+    .. math::
+
+       R = \frac{\mathrm{conn}(A_1, B_1)}{\mathrm{conn}(A_2, B_2)}
+
+    where each connectivity value is computed using the same spectral measure
+    as :class:`~mne_rt.modalities.SensorConnectivity` (e.g. coherence, PLV, imaginary
+    coherence).  A common use is laterality of interhemispheric connectivity
+    (e.g. :math:`\mathrm{coh}(C3, C4) / \mathrm{coh}(F3, F4)`).
     """
 
     name = "connectivity_ratio"
@@ -1304,9 +1793,12 @@ class ConnectivityRatio(_SpectralConnectivity):
 
 
 class CfcSensor(_BuiltinModality):
-    """Phase-amplitude coupling between two bands, the comodulogram's mean.
+    r"""Phase-amplitude coupling between two bands, the comodulogram's mean.
 
-    Needs pactools. See :ref:`modality-cfc_sensor`.
+    Needs pactools.
+
+    Run it by name, ``modality="cfc_sensor"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1318,6 +1810,36 @@ class CfcSensor(_BuiltinModality):
         The amplitude's band.
     method : str
         The coupling measure, as pactools' ``Comodulogram`` takes it.
+
+    Notes
+    -----
+    Cross-frequency coupling (CFC) quantifies interactions between the phase of a
+    slow oscillation and the amplitude of a faster oscillation.
+    The value is phase-amplitude coupling (PAC) computed by pactools'
+    ``Comodulogram``, with ``method`` (``"tort"`` by default), on a 5 × 5 grid of
+    phase frequencies across ``frange_1`` and amplitude frequencies across
+    ``frange_2``, and averaged over the grid's 25 pairs. Tort's **Modulation
+    Index** (MI) measures the Kullback–Leibler divergence between the observed amplitude
+    distribution :math:`p(\theta)` (mean amplitude as a function of phase bin
+    :math:`\theta`) and a uniform distribution :footcite:p:`tort2010measuring`:
+
+    .. math::
+
+       \mathrm{MI} =
+           \frac{D_\mathrm{KL}\bigl(p(\theta) \,\|\, \mathcal{U}\bigr)}{\log N}
+
+    where :math:`N` is the number of phase bins and :math:`\mathcal{U}` is the
+    uniform distribution.
+    A value of :math:`\mathrm{MI} = 0` indicates no coupling; larger values
+    indicate stronger modulation of high-frequency amplitude by low-frequency
+    phase.
+
+    The other methods pactools offers measure the coupling on scales of their
+    own.
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "cfc_sensor"
@@ -1354,11 +1876,14 @@ class CfcSensor(_BuiltinModality):
 
 
 class SensorGraph(_BuiltinModality):
-    """Mean learned graph weight over channel pairs.
+    r"""Mean learned graph weight over channel pairs.
 
     A graph is learned over all the windows' channels from their band-passed
     time courses; the value carries each pair's weight for the connectivity
-    viewer. See :ref:`modality-sensor_graph`.
+    viewer.
+
+    Run it by name, ``modality="sensor_graph"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1375,6 +1900,47 @@ class SensorGraph(_BuiltinModality):
         The log-degree barrier, > 0.
     beta : float
         The degree-density regularisation, >= 0.
+
+    Notes
+    -----
+    Graph-Laplacian learning from sensor-space signals estimates a sparse
+    functional connectivity graph :math:`\mathcal{G} = (\mathcal{V}, \mathbf{W})`
+    :footcite:p:`kalofolias2016learn` :footcite:p:`shabestari2026shared`.
+
+    Given a signal matrix :math:`\mathbf{X} \in \mathbb{R}^{p \times n}`
+    (:math:`p` sensor channels, :math:`n` samples), MNE-RT learns a weighted
+    adjacency matrix :math:`\mathbf{W}` by solving the **log-degree barrier**
+    problem:
+
+    .. math::
+
+       \min_{\mathbf{W} \geq 0,\,\mathbf{W} = \mathbf{W}^\top,\,\operatorname{diag}\mathbf{W} = 0}
+       \;\|\mathbf{W} \circ \mathbf{Z}\|_{1,1}
+       \;-\; \alpha\, \mathbf{1}^\top \log(\mathbf{W}\mathbf{1})
+       \;+\; \beta\, \|\mathbf{W}\|_F^2
+
+    where :math:`Z_{ij}` is the distance between the signals of nodes :math:`i`
+    and :math:`j` (squared Euclidean by default, ``dist_type``), scaled by the mean
+    distance, so the first term is the smoothness of :math:`\mathbf{X}` on the
+    graph, :math:`2\operatorname{tr}(\mathbf{X}^\top \mathbf{L} \mathbf{X})` with
+    :math:`\mathbf{L} = \operatorname{Diag}(\mathbf{W}\mathbf{1}) - \mathbf{W}`.
+
+    * :math:`\alpha` (``alpha``, > 0) — the log-degree barrier: larger → higher
+      node degrees, a more connected graph; every node keeps at least one edge.
+    * :math:`\beta` (``beta``, ≥ 0) — the penalty on the weights' size: larger →
+      a denser graph with more even weights; 0 → the sparsest one.
+
+    The graph is learned over all channels, scaled so that its strongest edge is 1,
+    and the feature value is the mean weight of the configured pairs. It needs at
+    least three channels: over two, the one edge weighs the same in every window.
+    The problem is solved by :func:`mne_connectivity.learn_graph` from
+    mne-connectivity 0.10, and before it by MNE-RT's own solver, built on
+    `pyunlocbox <https://pyunlocbox.readthedocs.io/en/stable/>`_, which gives the
+    same graph to within solver tolerance.
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "sensor_graph"
@@ -1537,10 +2103,12 @@ class _SourceModality(_BuiltinModality):
 
 
 class SourcePower(_SourceModality):
-    """Band power averaged over source-space ROIs.
+    r"""Band power averaged over source-space ROIs.
 
-    Needs a head model, built from the baseline on first use. See
-    :ref:`modality-source_power`.
+    Needs a head model, built from the baseline on first use.
+
+    Run it by name, ``modality="source_power"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1557,6 +2125,32 @@ class SourcePower(_SourceModality):
         The inverse method.
     mri_resolution : bool
         For a volume atlas, whether the ROIs are taken at the MRI's resolution.
+
+    Notes
+    -----
+    Band power in source space, through an inverse operator (MNE minimum-norm
+    or beamformer) the session builds from the baseline.
+    The inverse operator :math:`\mathbf{M}` projects sensor data
+    :math:`\mathbf{X} \in \mathbb{R}^{p \times n}` to source estimates
+    :math:`\hat{\mathbf{J}} = \mathbf{M}\mathbf{X} \in \mathbb{R}^{q \times n}`,
+    and each ROI's vertices are averaged into one time course :math:`r(t)`
+    (sign-aligned first on a surface source space, as MNE's ``"mean_flip"``).
+    Each time course is tapered by a Hann window :math:`w(t)`, and its power
+    spectrum is averaged over the band's bins and over the :math:`N_\mathrm{roi}`
+    ROIs:
+
+    .. math::
+
+       P_\mathrm{source} = \frac{1}{N_\mathrm{roi}}
+           \sum_{r=1}^{N_\mathrm{roi}}
+           \frac{1}{|\mathcal{F}|} \sum_{f \,\in\, \mathcal{F}}
+           \Bigl|\tfrac{1}{n}\,\mathrm{FFT}\{w\,r\}(f)\Bigr|^2
+
+    where :math:`\mathcal{F}` is the set of FFT bins in :math:`[f_1, f_2]` and
+    :math:`n` the window's samples.
+    The inverse operator is computed from the baseline, so
+    :meth:`~mne_rt.RTStream.record_baseline` (or ``mne-rt baseline``) must run
+    first; :ref:`tut-source-space` shows a session.
     """
 
     name = "source_power"
@@ -1600,8 +2194,10 @@ class SourceConnectivity(_SourceModality):
     """Spectral connectivity between pairs of source-space ROIs.
 
     The value carries each pair's own for the connectivity viewer. Needs a head
-    model, built from the baseline on first use. See
-    :ref:`modality-source_connectivity`.
+    model, built from the baseline on first use.
+
+    Run it by name, ``modality="source_connectivity"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1632,6 +2228,49 @@ class SourceConnectivity(_SourceModality):
         feeds back its magnitude.
     mri_resolution : bool
         For a volume atlas, whether the ROIs are taken at the MRI's resolution.
+
+    Notes
+    -----
+    Functional connectivity computed on source-space time series rather than
+    sensor signals, reducing the influence of field spread and volume conduction.
+    After projecting sensor data to source estimates with the inverse operator,
+    the same measures as :class:`~mne_rt.modalities.SensorConnectivity` are applied.
+
+    Source connectivity is more anatomically interpretable than sensor
+    connectivity and is recommended when an MRI and FreeSurfer reconstruction are
+    available.
+
+    Connectivity is computed between **arbitrary ROI pairs** — within or across
+    hemispheres, cortical or subcortical.  ROIs are named groups of atlas labels
+    (see :func:`~mne_rt.resolve_rois`), so a region spanning several parcels
+    behaves as one:
+
+    .. code-block:: python
+
+       SourceConnectivity(
+           frange=(8, 13),
+           rois=["Broca", "Wernicke", "Hippocampus-lh"],
+           pairs=[
+               ("Broca", "Wernicke"),  # both left hemisphere
+               ("Broca", "Hippocampus-lh"),  # cortical and subcortical
+           ],
+           atlas="aparc+aseg",
+           method="imcoh",
+           inverse_method="LCMV",
+       )
+
+    With exactly two ROIs, ``pairs=None`` connects them.  The reported
+    value is the mean over pairs; ``signed=True`` keeps the sign (which region
+    leads) instead of the magnitude.
+
+    .. note::
+
+       Subcortical ROIs require a **volume** source space —
+       ``RTStream(source_space="volume")`` with the volumetric ``aparc+aseg``
+       atlas.  There, only ``inverse_method="LCMV"`` yields a signed time course;
+       a minimum-norm estimate on a volume source space returns a magnitude, which
+       has no phase, so phase-based metrics (``imcoh``, ``plv``, ``wpli``, …) are
+       refused rather than silently computed on it.
     """
 
     name = "source_connectivity"
@@ -1737,11 +2376,13 @@ class SourceConnectivity(_SourceModality):
 
 
 class SourceGraph(_SourceModality):
-    """One learned graph edge's weight between source-space ROIs.
+    r"""One learned graph edge's weight between source-space ROIs.
 
     A graph is learned over all the ROIs from their band-passed time courses.
-    Needs a head model, built from the baseline on first use. See
-    :ref:`modality-source_graph`.
+    Needs a head model, built from the baseline on first use.
+
+    Run it by name, ``modality="source_graph"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1767,6 +2408,25 @@ class SourceGraph(_SourceModality):
         The degree-density regularisation, >= 0.
     mri_resolution : bool
         For a volume atlas, whether the ROIs are taken at the MRI's resolution.
+
+    Notes
+    -----
+    Graph-Laplacian learning applied to source-space signals.
+    After projecting sensor data to source estimates with the inverse operator,
+    the same optimisation as :class:`~mne_rt.modalities.SensorGraph` is solved on the
+    source time-series matrix :math:`\hat{\mathbf{J}} \in \mathbb{R}^{q \times n}`
+    :footcite:p:`kalofolias2016learn` :footcite:p:`shabestari2026shared`,
+    with :math:`Z_{ij}` the distance between the time courses of ROIs :math:`i`
+    and :math:`j`. The feature value is the learned edge weight :math:`W_{ij}`
+    between the two ROIs named in ``pair``, in a graph learned over all the
+    configured ROIs and scaled so that its strongest edge is 1. It needs at least
+    three ROIs.
+    Anatomical accuracy is improved relative to sensor-space graph learning
+    because volume conduction is partially mitigated by the inverse solution.
+
+    References
+    ----------
+    .. footbibliography::
     """
 
     name = "source_graph"
@@ -1855,7 +2515,10 @@ class Decode(_BuiltinModality):
     """The probability a fitted decoder gives one class, for each window.
 
     The decoder is the stream's, attached with
-    :meth:`~mne_rt.RTStream.set_decoder`. See :ref:`modality-decode`.
+    :meth:`~mne_rt.RTStream.set_decoder`.
+
+    Run it by name, ``modality="decode"``, or as an instance with parameters
+    of its own.
 
     .. versionadded:: 1.4.0
 
@@ -1863,6 +2526,15 @@ class Decode(_BuiltinModality):
     ----------
     class_index : int
         The class fed back, as its index in the decoder's ``classes_``.
+
+    Notes
+    -----
+    Probability of ``decoder.classes_[class_index]`` from a fitted
+    :class:`~mne_rt.RTDecode` classifier, attached via
+    :meth:`~mne_rt.RTStream.set_decoder`. Unlike the other modalities, it is
+    not a function of the window alone: it queries a classifier fitted offline.
+    See :doc:`/decoding` for the full guide (fitting, attaching, validation and
+    caveats).
     """
 
     name = "decode"

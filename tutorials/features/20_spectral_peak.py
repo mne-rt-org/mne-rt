@@ -83,17 +83,17 @@ nf.record_main(
 # %%
 # What each one shows
 # -------------------
-# * :ref:`argmax_freq <modality-argmax_freq>` removes the baseline's 1/f
+# * :class:`argmax_freq <mne_rt.modalities.ArgmaxFreq>` removes the baseline's 1/f
 #   background from the window's spectrum and fits a Gaussian to the peak
 #   left; its centre is the value, so it is not held to the spectrum's
 #   0.5 Hz bins.
-# * :ref:`spectral_centroid <modality-spectral_centroid>` is the band's
+# * :class:`spectral_centroid <mne_rt.modalities.SpectralCentroid>` is the band's
 #   centre of mass. It moves smoothly, but the background noise pulls it
 #   towards the middle of the band.
-# * :ref:`peak_alpha_freq <modality-peak_alpha_freq>` is the peak smoothed
+# * :class:`peak_alpha_freq <mne_rt.modalities.PeakAlphaFreq>` is the peak smoothed
 #   over windows (``smoothing``, 0.85 by default, is the share of the previous
 #   estimate kept). It is steady, and lags behind fast changes.
-# * :ref:`individual_peak_power <modality-individual_peak_power>` is not a
+# * :class:`individual_peak_power <mne_rt.modalities.IndividualPeakPower>` is not a
 #   frequency but a power: within 2 Hz of the peak that a spectral model
 #   (FOOOF) finds in the baseline. That peak is fixed for the session; the
 #   glide stays within 2 Hz of it here, so the power stays about level. If

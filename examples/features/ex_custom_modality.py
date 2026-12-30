@@ -160,5 +160,5 @@ for exponent in (1.0, 2.0):
 #         },
 #     )
 #
-# A built-in modality's parameters and formula are on the :ref:`modalities`
-# page.
+# A built-in modality's parameters and formula are on its class's page, all
+# listed under :ref:`modalities <modalities>`.

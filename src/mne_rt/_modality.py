@@ -28,7 +28,11 @@ _NEEDS = {
 class SessionContext:
     """What a modality is prepared with, before the session.
 
-    :meth:`Modality.prepare` receives one; it is not made by hand.
+    The session makes one for each of its modalities, once, after checking the
+    modality's :attr:`Modality.needs` and before calling
+    :meth:`Modality.prepare` with it; each block of
+    :meth:`~mne_rt.RTStream.run_blocks` makes its own. Its attributes cannot be
+    set, and it is not made by hand.
 
     .. versionadded:: 1.4.0
 
@@ -36,26 +40,60 @@ class SessionContext:
     ----------
     name : str
         The modality's name in this session, its instance label included
-        (``"sensor_power@alpha"``).
+        (``"sensor_power@alpha"``). Two instances of one modality in a session
+        each get their own context, told apart by it; it is also the name the
+        values are plotted, sent and saved under.
     base : str
-        The name without the label (``"sensor_power"``).
+        The name without the label (``"sensor_power"``): the registered modality
+        it runs.
     params : dict
-        Its parameters, defaults merged with the session's ``modality_params``;
-        for an instance given to ``record_main``, its constructor's parameters
-        as the instance holds them, in attributes of the same names.
+        The parameters this run uses. For a name, the class's defaults updated
+        with the session's ``modality_params`` for it; for an instance given to
+        ``record_main``, its constructor's parameters as the instance holds them,
+        in attributes of the same names. It is the session's own record, which
+        its report and viewers read: read it, and keep any value worked out
+        from it on the modality instead of in it.
     sfreq : float
         The sampling rate of the windows, in Hz.
     info : mne.Info
-        The windows' channels, in the order of their rows: the recording's
-        info without its bad channels, cut to ``picks``.
+        The windows' channels, in the order of their rows: the recording's info
+        without its bad channels, cut to ``picks``. Its channel names, types and
+        (with a montage) positions are those of the rows a window holds, so
+        index rows by ``info["ch_names"].index(name)`` and refuse, here, a
+        channel the modality needs that is not there. Read the baseline's
+        matching rows as ``stream.raw_baseline.get_data(picks=info["ch_names"])``.
     n_times : int
-        Samples per analysis window.
+        Samples per analysis window, ``ceil(winsize * sfreq)``; every window has
+        this many columns. Refuse a filter, spectrum or band too long for it in
+        :meth:`Modality.prepare`, before the session, rather than compute it on
+        too few samples.
     picks : list | None
-        The channels analysed, as ``record_main``'s ``picks``.
+        The channels analysed, as ``record_main``'s ``picks``; ``None`` is every
+        good channel. ``info`` is already cut to them.
     stream : RTStream
-        The session itself, for what the context does not carry yet (its
-        baseline as ``stream.raw_baseline``, its source model). Read it in
-        :meth:`Modality.prepare` only: windows are computed on worker threads.
+        The session itself, for what the context does not carry: its baseline,
+        ``stream.raw_baseline`` (:class:`mne.io.Raw`, every good channel, there
+        when ``needs`` has ``"baseline"``), its ``data_type`` (``"eeg"`` or
+        ``"meg"``) and its head model. Read it in :meth:`Modality.prepare`
+        only: windows are computed on worker threads while the stream records.
+
+    See Also
+    --------
+    Modality.prepare
+
+    Examples
+    --------
+    A modality fitted on the baseline, on its own channels::
+
+        needs = ("baseline",)  # else raw_baseline may be None
+
+        def prepare(self, ctx):
+            names = ctx.info["ch_names"]
+            if "Cz" not in names:
+                raise ValueError(f"{ctx.name} needs Cz, which is bad or not picked.")
+            self._row = names.index("Cz")
+            baseline = ctx.stream.raw_baseline.get_data(picks=["Cz"])[0]
+            self._mean, self._std = baseline.mean(), baseline.std()
     """
 
     name: str
@@ -189,7 +227,9 @@ class Modality:
         Returns
         -------
         value : float
-            :meth:`__call__`'s value, or ``nan`` where it raised (logged).
+            :meth:`__call__`'s value, or ``nan`` where it raised (logged). The
+            error of a built-in modality, or of a subclass of one, is raised
+            instead, and ends the session.
         seconds : float
             The time it took, saved as the modality's delay.
         """

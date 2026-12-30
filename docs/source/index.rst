@@ -21,7 +21,7 @@
     </p>
 
     <div class="home-grid">
-      <a class="home-card" href="modalities.html">
+      <a class="home-card" href="auto_tutorials/features/index.html">
         <video class="home-card-media" src="_static/home/protocols.mp4" autoplay muted loop playsinline aria-hidden="true"></video>
         <span class="home-card-body">
           <span class="home-card-title">Neurofeedback</span>
@@ -88,7 +88,6 @@
    visualization
    cli
    denoising
-   modalities
    decoding
    protocols
    latency

@@ -2842,9 +2842,10 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         duration : float
             Total recording length in seconds.
         modality : str | Modality | list of str or Modality, default "sensor_power"
-            NF feature(s) to extract, by name (each one's defaults are on the
-            :ref:`modalities` page).  Multiple modalities are extracted in
-            parallel.  Available modalities:
+            NF feature(s) to extract, by name (each one's parameters, defaults
+            and formula are on its class's page, listed under
+            :ref:`modalities <modalities>`). Multiple modalities are extracted
+            in parallel.  Available modalities:
             ``"sensor_power"``, ``"band_ratio"``, ``"erd_ers"``,
             ``"laterality"``, ``"laterality_erd_ers"``, ``"hjorth"``,
             ``"spectral_centroid"``, ``"argmax_freq"``,
@@ -2864,8 +2865,9 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             feature names, OSC addresses, LSL channels and saved columns.
 
             A :class:`~mne_rt.Modality` instance runs your own feature, under
-            its ``name`` (see :ref:`custom-modalities`); it takes its parameters
-            in its constructor, not from ``modality_params``. A subclass
+            its ``name`` (see :ref:`your own modality <custom-modalities>`); it
+            takes its parameters in its constructor, not from
+            ``modality_params``. A subclass
             registered with :func:`~mne_rt.register_modality` can also be
             given by name.
         picks : str | list of str | None, default None

@@ -624,7 +624,8 @@ Available feature modalities
    * - ``source_graph``
      - Graph-Laplacian learning from source connectivity
 
-For the mathematical background of every modality, see :doc:`modalities`.
+For the mathematical background of every modality, see its class's page,
+listed under :ref:`modalities <modalities>`.
 
 Real-time visualisation
 -----------------------
