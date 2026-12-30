@@ -61,6 +61,10 @@ parameters of your own (see :ref:`modalities` for each one's formula).
    mne_rt.modalities.Entropy
    mne_rt.modalities.InstantaneousPhase
    mne_rt.modalities.Microstates
+   mne_rt.modalities.SensorConnectivity
+   mne_rt.modalities.ConnectivityRatio
+   mne_rt.modalities.CfcSensor
+   mne_rt.modalities.SensorGraph
 
 Source space
 ------------

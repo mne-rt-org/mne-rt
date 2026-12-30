@@ -10,7 +10,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mne_rt.tests._helpers import _make_array_data, _make_baseline_raw, _make_rt_stream
+from mne_rt.tests._helpers import (
+    _make_array_data,
+    _make_baseline_raw,
+    _make_rt_stream,
+    _prepared_modality,
+)
 
 pytestmark = pytest.mark.usefixtures("fast_clock")
 
@@ -419,18 +424,10 @@ def test_connectivity_indices_follow_the_acquired_channels(tmp_path):
         nf.rec_info["bads"] = [names[0]]  # shifts everything after it
         nf.picks = None
         nf.winsize = 1.0
-        nf._sfreq = 250.0
-        nf.params = {
-            "frange": [8, 13],
-            "channels": [[names[3], names[5]]],
-            "method": "coh",
-            "mode": "cwt_morlet",
-            "n_cycles": 5,
-        }
-        prep = nf._sensor_connectivity_prep()
+        conn = _prepared_modality(nf, "sensor_connectivity", {"channels": [[names[3], names[5]]]})
         acquired = nf._acquired_ch_names()
-        assert prep["indices"][0][0] == acquired.index(names[3])
-        assert prep["indices"][1][0] == acquired.index(names[5])
+        assert conn._indices[0][0] == acquired.index(names[3])
+        assert conn._indices[1][0] == acquired.index(names[5])
     finally:
         nf.save()
 

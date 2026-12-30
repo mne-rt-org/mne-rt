@@ -423,39 +423,20 @@ class TestPAFModality:
 
 
 class TestConnectivityRatioModality:
-    def _obj(self):
-        ch_names = ["C3", "C4", "F3", "F4"]
-        obj = _make_dummy_modality_mixin(ch_names=ch_names)
-        obj.params = {
-            "frange": [8, 13],
-            "channels_num": ["C3", "C4"],
-            "channels_den": ["F3", "F4"],
-            "method": "coh",
-            "mode": "cwt_morlet",
-        }
-        return obj
+    def _ratio(self, **params):
+        obj = _make_dummy_modality_mixin(ch_names=["C3", "C4", "F3", "F4"])
+        return _prepared(obj, "connectivity_ratio", params)
 
     def test_compute_returns_float(self):
-        obj = self._obj()
         data = _make_alpha_eeg(n_ch=4, n_samp=int(_SFREQ_ALPHA * 2))
-        prep = obj._connectivity_ratio_prep()
-        val, dt = obj._connectivity_ratio(data, **prep)
+        val, dt = self._ratio().timed(data)
         assert isinstance(val, float)
         assert np.isfinite(val)
         assert val >= 0.0  # ratio of coherences is non-negative
 
     def test_missing_channel_raises(self):
-        ch_names = ["C3", "C4", "F3", "F4"]
-        obj = _make_dummy_modality_mixin(ch_names=ch_names)
-        obj.params = {
-            "frange": [8, 13],
-            "channels_num": ["C3", "Cz"],  # Cz not in ch_names
-            "channels_den": ["F3", "F4"],
-            "method": "coh",
-            "mode": "cwt_morlet",
-        }
-        with pytest.raises(ValueError):
-            obj._connectivity_ratio_prep()
+        with pytest.raises(ValueError, match="not found"):
+            self._ratio(channels_num=["C3", "Cz"])  # Cz not in ch_names
 
 
 # Connectivity: imcoh and n_cycles
@@ -470,15 +451,11 @@ def _connectivity_channels(nf_obj):
 def test_sensor_connectivity_imcoh_runs(nf_obj):
     """imcoh used to raise KeyError from spectral_connectivity_time. And its
     imaginary part must be extracted, not left complex."""
-    from mne_rt.tools import get_params
-
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
-    nf_obj.params["channels"] = _connectivity_channels(nf_obj)
-    nf_obj.params["method"] = "imcoh"
-    prep = nf_obj._sensor_connectivity_prep()
-    assert prep["method"] == "cohy"  # remapped
-    assert prep["take_imag"] is True
-    val, _ = nf_obj._sensor_connectivity(DATA, **prep)
+    params = {"channels": _connectivity_channels(nf_obj), "method": "imcoh"}
+    conn = _prepared(nf_obj, "sensor_connectivity", params)
+    assert conn._method == "cohy"  # remapped
+    assert conn._take_imag is True
+    val, _ = conn.timed(DATA)
     assert isinstance(val, float)
     assert np.isfinite(val)
     assert not isinstance(val, complex)
@@ -504,11 +481,8 @@ def test_sensor_connectivity_imcoh_detects_phase_lag(nf_obj):
     lagged[2:] = 0.3 * rng.standard_normal((N_CHANNELS - 2, n))
 
     names = nf_obj.rec_info["ch_names"]
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
-    nf_obj.params["channels"] = [[names[0], names[1]]]
-    nf_obj.params["method"] = "imcoh"
-    prep = nf_obj._sensor_connectivity_prep()
-    val, _ = nf_obj._sensor_connectivity(lagged, **prep)
+    params = {"channels": [[names[0], names[1]]], "method": "imcoh"}
+    val, _ = _prepared(nf_obj, "sensor_connectivity", params).timed(lagged)
     assert abs(val) > 0.05, f"imcoh collapsed to {val!r} — imaginary part lost?"
 
 
@@ -526,49 +500,32 @@ def test_sensor_connectivity_imcoh_near_zero_for_zero_lag(nf_obj):
     synced[2:] = 0.3 * rng.standard_normal((N_CHANNELS - 2, n))
 
     names = nf_obj.rec_info["ch_names"]
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
-    nf_obj.params["channels"] = [[names[0], names[1]]]
-    nf_obj.params["method"] = "imcoh"
-    prep = nf_obj._sensor_connectivity_prep()
-    val, _ = nf_obj._sensor_connectivity(synced, **prep)
+    params = {"channels": [[names[0], names[1]]], "method": "imcoh"}
+    val, _ = _prepared(nf_obj, "sensor_connectivity", params).timed(synced)
     assert abs(val) < 0.2
 
 
 def test_sensor_connectivity_theta_rejected_at_default_n_cycles(nf_obj):
     """5 cycles at 4 Hz needs 1.25 s; the 1 s window must be refused up front."""
-    from mne_rt.tools import get_params
-
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
-    nf_obj.params["channels"] = _connectivity_channels(nf_obj)
-    nf_obj.params["frange"] = [4, 8]
+    params = {"channels": _connectivity_channels(nf_obj), "frange": [4, 8]}
     with pytest.raises(ValueError, match="winsize"):
-        nf_obj._sensor_connectivity_prep()
+        _prepared(nf_obj, "sensor_connectivity", params)
 
 
 def test_sensor_connectivity_theta_works_with_auto_n_cycles(nf_obj):
-    from mne_rt.tools import get_params
-
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
-    nf_obj.params["channels"] = _connectivity_channels(nf_obj)
-    nf_obj.params["frange"] = [4, 8]
-    nf_obj.params["n_cycles"] = "auto"
-    prep = nf_obj._sensor_connectivity_prep()
-    val, _ = nf_obj._sensor_connectivity(DATA, **prep)
+    params = {"channels": _connectivity_channels(nf_obj), "frange": [4, 8], "n_cycles": "auto"}
+    val, _ = _prepared(nf_obj, "sensor_connectivity", params).timed(DATA)
     assert np.isfinite(val)
 
 
 def test_connectivity_ratio_imcoh_runs():
     """connectivity_ratio shares the same imcoh remapping."""
-    from mne_rt.tools import get_params
-
     data = _make_alpha_eeg()
     obj = _make_dummy_modality_mixin(data=data, ch_names=["C3", "C4", "F3", "F4"])
-    obj.params = get_params(None, "connectivity_ratio", {})
-    obj.params["method"] = "imcoh"
-    prep = obj._connectivity_ratio_prep()
-    assert prep["method"] == "cohy"
-    assert prep["take_imag"] is True
-    val, _ = obj._connectivity_ratio(data, **prep)
+    ratio = _prepared(obj, "connectivity_ratio", {"method": "imcoh"}, data.shape[-1])
+    assert ratio._method == "cohy"
+    assert ratio._take_imag is True
+    val, _ = ratio.timed(data)
     assert isinstance(val, float)
     assert np.isfinite(val)
 
@@ -706,11 +663,9 @@ def test_roi_kernel_cache_holds_its_model_alive():
 def test_cfc_says_what_to_install_when_pactools_cannot_import(monkeypatch):
     import sys
 
-    from mne_rt.modalities import ModalityMixin
-
     monkeypatch.setitem(sys.modules, "pactools", None)
     with pytest.raises(ImportError, match=r"scipy<2"):
-        ModalityMixin._cfc_sensor_prep(object.__new__(ModalityMixin))
+        _prepared(_make_dummy_modality_mixin(), "cfc_sensor")
 
 
 def test_cfc_prints_nothing_per_window(capsys):
@@ -719,11 +674,9 @@ def test_cfc_prints_nothing_per_window(capsys):
         import pactools  # noqa: F401
     except ImportError:
         pytest.skip("pactools cannot be imported")
-    obj = _make_dummy_modality_mixin()
-    obj.params = {"frange_1": [4, 8], "frange_2": [30, 45], "method": "tort"}
-    prep = obj._cfc_sensor_prep()
+    cfc = _prepared(_make_dummy_modality_mixin(), "cfc_sensor", {"frange_1": [4, 8]})
     capsys.readouterr()
-    obj._cfc_sensor(_make_alpha_eeg()[:1], **prep)
+    cfc.timed(_make_alpha_eeg()[:1])
     assert capsys.readouterr().out == ""
 
 
@@ -742,19 +695,15 @@ def test_edge_values_are_the_float_they_were():
 
 
 def test_sensor_connectivity_reports_its_pairs(nf_obj):
-    from mne_rt.tools import get_params
-
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_connectivity", {})
-    nf_obj.params["channels"] = _connectivity_channels(nf_obj)
-    prep = nf_obj._sensor_connectivity_prep()
-    val, delay = nf_obj._sensor_connectivity(DATA, **prep)
+    channels = _connectivity_channels(nf_obj)
+    val, delay = _prepared(nf_obj, "sensor_connectivity", {"channels": channels}).timed(DATA)
     assert isinstance(val, float)
     assert np.isfinite(val)
     assert delay >= 0
-    assert val.labels == [tuple(p) for p in nf_obj.params["channels"]]
+    assert val.labels == [tuple(p) for p in channels]
     assert val.edges.shape == (2,)
     assert float(val) == pytest.approx(val.edges.mean())
-    assert val.space == "sensor" and val.metric == nf_obj.params["method"]
+    assert val.space == "sensor" and val.metric == "coh"
 
 
 def test_sensor_graph_uses_the_configured_pairs_and_their_weights(nf_obj, monkeypatch):
@@ -762,30 +711,22 @@ def test_sensor_graph_uses_the_configured_pairs_and_their_weights(nf_obj, monkey
     [[C3, C4], [F3, F4]]), and graph_matrix[array([i, j])] took two whole rows:
     the value averaged 2 x n_channels weights rather than the configured edges."""
     from mne_rt import modalities
-    from mne_rt.tools import get_params
 
     names = nf_obj.rec_info["ch_names"]
     n = len(names)
     graph = np.arange(n * n, dtype=float).reshape(n, n)
     monkeypatch.setattr(modalities, "learn_graph", lambda *a, **k: graph)
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_graph", {})
-    nf_obj.params["channels"] = [[names[0], names[1]], [names[2], names[3]]]
-    prep = nf_obj._sensor_graph_prep()
-    assert prep["labels"] == [(names[0], names[1]), (names[2], names[3])]
-    val, _ = nf_obj._sensor_graph(DATA, **prep)
+    channels = [[names[0], names[1]], [names[2], names[3]]]
+    val, _ = _prepared(nf_obj, "sensor_graph", {"channels": channels}).timed(DATA)
+    assert val.labels == [(names[0], names[1]), (names[2], names[3])]
     np.testing.assert_array_equal(val.edges, [graph[0, 1], graph[2, 3]])
     assert float(val) == pytest.approx((graph[0, 1] + graph[2, 3]) / 2)
 
 
 def test_connectivity_ratio_reports_both_pairs(nf_obj):
-    from mne_rt.tools import get_params
-
     names = nf_obj.rec_info["ch_names"]
-    nf_obj.params = get_params(nf_obj.config_file, "connectivity_ratio", {})
-    nf_obj.params["channels_num"] = [names[0], names[1]]
-    nf_obj.params["channels_den"] = [names[2], names[3]]
-    prep = nf_obj._connectivity_ratio_prep()
-    val, _ = nf_obj._connectivity_ratio(DATA, **prep)
+    params = {"channels_num": [names[0], names[1]], "channels_den": [names[2], names[3]]}
+    val, _ = _prepared(nf_obj, "connectivity_ratio", params).timed(DATA)
     num, den = val.edges
     assert float(val) == pytest.approx(num / (den + 1e-30))
     assert val.labels == [(names[0], names[1]), (names[2], names[3])]
@@ -804,13 +745,10 @@ def test_edge_values_survive_copy_and_pickle():
 
 
 def test_sensor_graph_explains_the_pair_format(nf_obj):
-    from mne_rt.tools import get_params
-
     names = nf_obj.rec_info["ch_names"]
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_graph", {})
-    nf_obj.params["channels"] = [names[:3], names[3:6]]  # the old two-lists form
+    old_form = {"channels": [names[:3], names[3:6]]}  # two lists, paired by position
     with pytest.raises(ValueError, match=r"\[ch_A, ch_B\] pairs"):
-        nf_obj._sensor_graph_prep()
+        _prepared(nf_obj, "sensor_graph", old_form)
 
 
 def test_graph_learning_solves_graphs_of_more_than_two_nodes():
@@ -916,14 +854,10 @@ def test_mne_rt_s_learner_matches_mne_connectivity_s():
 
 
 def test_graph_modalities_check_alpha_and_beta_before_the_session(nf_obj):
-    from mne_rt.tools import get_params
-
     names = nf_obj.rec_info["ch_names"]
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_graph", {})
-    nf_obj.params["channels"] = [[names[0], names[1]]]
-    nf_obj.params["alpha"] = 0
+    params = {"channels": [[names[0], names[1]]], "alpha": 0}
     with pytest.raises(ValueError, match="alpha must be > 0"):
-        nf_obj._sensor_graph_prep()
+        _prepared(nf_obj, "sensor_graph", params)
 
 
 def test_graph_modalities_need_three_nodes(nf_obj, monkeypatch):
@@ -942,7 +876,5 @@ def test_graph_modalities_need_three_nodes(nf_obj, monkeypatch):
 
     names = nf_obj.rec_info["ch_names"]
     monkeypatch.setattr(type(nf_obj), "_acquired_ch_names", lambda self, **k: names[:2])
-    nf_obj.params = get_params(nf_obj.config_file, "sensor_graph", {})
-    nf_obj.params["channels"] = [[names[0], names[1]]]
     with pytest.raises(ValueError, match="at least three"):
-        nf_obj._sensor_graph_prep()
+        _prepared(nf_obj, "sensor_graph", {"channels": [[names[0], names[1]]]})

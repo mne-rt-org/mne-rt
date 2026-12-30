@@ -295,9 +295,15 @@ def _defaults_of(cls: type) -> dict:
                 f"{cls.__name__}'s parameter {p.name!r} has no default: a modality "
                 "must run with its defaults, and be changed through modality_params."
             )
-        # A tuple default reads as the list users pass in modality_params.
-        out[p.name] = list(p.default) if isinstance(p.default, tuple) else p.default
+        out[p.name] = _as_lists(p.default)
     return out
+
+
+def _as_lists(value):
+    """A tuple default, nested ones too, as the lists users pass in modality_params."""
+    if isinstance(value, (tuple, list)):
+        return [_as_lists(v) for v in value]
+    return value
 
 
 @verbose
