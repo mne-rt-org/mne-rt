@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import csv
+import inspect
 import json
 import logging
 import warnings
@@ -61,29 +62,23 @@ def test_find_bad_channels_leaves_a_flat_channel_out(tmp_path, array_info):
         nf.save()
 
 
-def test_find_bad_channels_finds_nothing_on_clean_channels(tmp_path, array_info):
-    nf = _make_rt_stream(tmp_path, bandpass_freq=(1.0, 40.0))
-    data = _eeg(array_info, 20.0)
-    try:
-        nf.connect_to_array(data, array_info, n_repeat=np.inf)
-        _with_baseline(nf, array_info, data)
-        assert nf.find_bad_channels() == []
-    finally:
-        nf.save()
-
-
-@pytest.mark.parametrize("bandpass_freq", [None, (1.0, 40.0)])
-def test_find_bad_channels_warns_without_a_bandpass(tmp_path, array_info, bandpass_freq):
-    """No band-pass: drifts and line noise stay in the scored windows, and
-    the call says so. With one, it stays quiet."""
+@pytest.mark.parametrize(
+    "bandpass_freq, warns",
+    [(None, True), ((1.0, 40.0), False)],
+)
+def test_clean_channels_warn_about_missing_bandpass_at_the_call_site(tmp_path, array_info, bandpass_freq, warns):
+    """A clean baseline is accepted with either setting; only unfiltered data warns."""
     nf = _make_rt_stream(tmp_path, bandpass_freq=bandpass_freq)
     data = _eeg(array_info, 20.0)
     try:
         nf.connect_to_array(data, array_info, n_repeat=np.inf)
         _with_baseline(nf, array_info, data)
-        if bandpass_freq is None:
-            with pytest.warns(RuntimeWarning, match="without a band-pass"):
+        if warns:
+            expected_line = inspect.currentframe().f_lineno + 2
+            with pytest.warns(RuntimeWarning, match="without a band-pass") as record:
                 assert nf.find_bad_channels() == []
+            assert record[0].filename == __file__
+            assert record[0].lineno == expected_line
         else:
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
