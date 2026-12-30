@@ -20,7 +20,7 @@ from mne import Report
 from mne.io import RawArray
 
 from mne_rt._logging import logger, verbose
-from mne_rt._naming import split_modality
+from mne_rt._naming import SOURCE_MODALITIES, split_modality
 from mne_rt._saving import _judged_mask, _matching_verdicts
 from mne_rt.tools.bids_io import _build_bids_stem, describe_nf_columns, write_nf_beh_tsv
 from mne_rt.viz._labels import _label_for, _unit_for
@@ -438,7 +438,7 @@ class _ReportMixin:
         rows = []
         for mod in modalities:
             base = split_modality(mod)[0]
-            if not base.startswith("source"):
+            if base not in SOURCE_MODALITIES:
                 continue
             entry = params.get(mod, {}) or {}
             rois = entry.get("rois")

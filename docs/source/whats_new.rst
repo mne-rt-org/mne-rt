@@ -13,6 +13,10 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- Write your own neurofeedback feature as a :class:`~mne_rt.Modality` and give it to
+  :meth:`~mne_rt.RTStream.record_main` beside the built-in modalities, or register it with
+  :func:`~mne_rt.register_modality` to select it by name; see the
+  :ref:`example <sphx_glr_auto_examples_features_ex_custom_modality.py>`.
 - :meth:`~mne_rt.RTStream.record_main` takes one protocol per condition (``protocol={"scp": {"negativity": ...,
   "positivity": ...}}``), and ``scp`` with ``baseline="trial"`` gives each window's shift from the trial's start, for
   SCP training; see the :ref:`SCP training example <sphx_glr_auto_examples_neurofeedback_ex_scp_training.py>`.

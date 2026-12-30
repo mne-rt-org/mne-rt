@@ -26,6 +26,20 @@ Decoding
 
    mne_rt.RTDecode
 
+Modalities
+----------
+
+Your own neurofeedback feature, run by :meth:`~mne_rt.RTStream.record_main`
+beside the built-in modalities (see :ref:`custom-modalities`).
+
+.. autosummary::
+   :toctree: generated/
+   :nosignatures:
+
+   mne_rt.Modality
+   mne_rt.SessionContext
+   mne_rt.register_modality
+
 Source space
 ------------
 

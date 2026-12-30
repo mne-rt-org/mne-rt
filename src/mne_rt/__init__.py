@@ -57,6 +57,7 @@ except PackageNotFoundError:
     __version__ = "0.0.0"
 
 from mne_rt._logging import logger, set_log_level  # noqa: F401 — public API
+from mne_rt._modality import Modality, SessionContext, register_modality
 from mne_rt.combiners import (  # noqa: F401 — public API
     FeatureCombiner,
     GeometricMeanCombiner,
@@ -123,6 +124,9 @@ __all__ = [
     "MarkerArrayStream",
     "RTEpochs",
     "RTDecode",
+    "Modality",
+    "SessionContext",
+    "register_modality",
     "BrainPlot",
     "NFPlot",
     "RawPlot",
