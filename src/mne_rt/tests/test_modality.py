@@ -409,7 +409,8 @@ def _context(nf, params):
     ],
 )
 def test_a_stand_in_is_shown_and_refused_as_its_built_in(name, params, data_type, picks, expected):
-    """A method set on the stream in a built-in's place runs none of the class's prepare."""
+    """A method set on the stream in a built-in's place (deprecated) runs none of the
+    class's prepare, but is shown and refused as the class would be."""
     import types
 
     import mne
@@ -420,7 +421,8 @@ def test_a_stand_in_is_shown_and_refused_as_its_built_in(name, params, data_type
     stream = types.SimpleNamespace(data_type=data_type)
     setattr(stream, f"_{name}", lambda data, **kw: (0.0, 0.0))
     params = get_params(None, name, params)
-    modality = make_modality(stream, name, params)
+    with pytest.warns(FutureWarning, match=f"`_{name}` method.*removed in 1.6"):
+        modality = make_modality(stream, name, params)
     info = mne.create_info(["C3", "C4"], 250.0, "eeg")
     ctx = SessionContext(name, name, params, 250.0, info, 250, picks, stream)
     if isinstance(expected, str):

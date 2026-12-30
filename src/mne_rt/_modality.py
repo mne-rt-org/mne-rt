@@ -2,10 +2,9 @@
 
 :class:`Modality` is the contract the session loop runs: :meth:`~Modality.prepare`
 once, before the session, with a :class:`SessionContext`; then one call per
-analysis window, bounded in cost. The built-in modalities still live as
-``_<name>`` / ``_<name>_prep`` methods on :class:`~mne_rt.modalities.ModalityMixin`
-and reach the loop through :class:`_MixinModality`; they move to classes of their
-own group by group, registered here by name.
+analysis window, bounded in cost. The built-in modalities are classes in
+:mod:`mne_rt.modalities`, registered here by name. A ``_<name>`` method on the
+stream still runs through :class:`_MixinModality`, deprecated until 1.6.
 """
 
 from __future__ import annotations
@@ -14,6 +13,7 @@ import inspect
 import time
 from dataclasses import dataclass
 from typing import Any, Optional
+from warnings import warn
 
 from mne_rt._logging import logger, verbose
 
@@ -235,10 +235,11 @@ class Modality:
 
 
 class _MixinModality(Modality):
-    """A built-in modality still written as ``_<name>`` and ``_<name>_prep`` methods.
+    """A modality written as ``_<name>`` and ``_<name>_prep`` methods of the stream.
 
-    Looked up on the stream when the session starts, as before, so a method set on
-    the instance (a test's stand-in, a subclass's own modality) is the one run.
+    Deprecated, removed in 1.6: a method set on the instance in a built-in's place,
+    or a subclass's own modality, still runs, as it did before the modalities were
+    classes.
     """
 
     # A stand-in for a built-in is shown, and refused, as the built-in would be with
@@ -296,7 +297,6 @@ class _MixinModality(Modality):
 
 def _check_name(name, what: str) -> str:
     """``name``'s base, refused when no feature may take it."""
-    from mne_rt._defaults import MODALITY_DEFAULTS
     from mne_rt._naming import RESERVED_COLUMNS, RESERVED_PREFIXES, parse_modality
 
     if not isinstance(name, str) or not name:
@@ -309,12 +309,10 @@ def _check_name(name, what: str) -> str:
             f"{what} is named {name!r}, a name the saved files use for "
             "'snr_db', 'reward_*', 'rewarded_*' or 'threshold_*': give it another."
         )
-    if base in MODALITY_DEFAULTS:
-        raise ValueError(f"{what} is named {name!r}, a modality's name already: give it its own.")
     return base
 
 
-# Modalities written as classes, by name. Built-ins join as they move out of the mixin.
+# The modalities, by name: the built-ins, and those registered with register_modality.
 _REGISTRY: dict[str, type] = {}
 
 
@@ -406,11 +404,7 @@ def registered_defaults() -> dict:
 
 def modality_defaults() -> dict:
     """Every modality's parameters and defaults, by name."""
-    from copy import deepcopy
-
-    from mne_rt._defaults import MODALITY_DEFAULTS
-
-    return {**deepcopy(MODALITY_DEFAULTS), **registered_defaults()}
+    return registered_defaults()
 
 
 def _defined_outside(stream, attr: str) -> bool:
@@ -422,15 +416,40 @@ def _defined_outside(stream, attr: str) -> bool:
     return False
 
 
+def _outside_stacklevel() -> int:
+    """The stacklevel of the first caller outside MNE-RT, for warn() from its caller."""
+    import os
+    import sys
+
+    root = os.path.dirname(os.path.abspath(__file__)) + os.sep
+    tests = os.sep + "tests" + os.sep
+    frame, level = sys._getframe(1), 1
+    while frame is not None:
+        path = os.path.abspath(frame.f_code.co_filename)
+        if not path.startswith(root) or tests in path[len(root) - 1 :]:
+            return level
+        frame, level = frame.f_back, level + 1
+    return level
+
+
 def make_modality(stream, base: str, params: dict) -> Modality:
-    """The modality ``base`` names: a registered class, else the mixin's methods.
+    """The modality ``base`` names: a registered class, else the stream's methods.
 
     A ``_<base>`` method set on the stream instance still runs in its place, as it
-    did in place of the mixin's method.
+    did in place of the mixin's method; both are deprecated.
     """
     cls = _REGISTRY.get(base)
     if cls is None or f"_{base}" in vars(stream):
-        return _MixinModality(stream, base)
+        modality = _MixinModality(stream, base)  # refused if there is no such method
+        warn(
+            f"Modality {base!r} runs the stream's `_{base}` method. Modalities written "
+            "as methods of the stream are deprecated and will be removed in 1.6: "
+            "subclass mne_rt.Modality (or the built-in it replaces) and give an "
+            "instance to modality=, or register it with mne_rt.register_modality.",
+            FutureWarning,
+            stacklevel=_outside_stacklevel(),
+        )
+        return modality
     for attr in (f"_{base}", f"_{base}_prep"):
         if _defined_outside(stream, attr):
             # The class runs neither, and its kwargs no longer exist: refused, not ignored.

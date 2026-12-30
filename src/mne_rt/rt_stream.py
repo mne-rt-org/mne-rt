@@ -17,8 +17,8 @@ Typical workflow
 Classes
 -------
 RTStream
-    Main session controller — inherits all feature-extraction methods from
-    :class:`~mne_rt.modalities.ModalityMixin`.
+    Main session controller; its modalities are the classes in
+    :mod:`mne_rt.modalities`.
 """
 
 from __future__ import annotations
@@ -1259,8 +1259,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
     Orchestrates LSL streaming, optional artifact rejection, parallel
     feature extraction, and real-time visualisation for a complete
-    neurofeedback session.  Inherits all feature-extraction methods from
-    :class:`~mne_rt.modalities.ModalityMixin`.
+    neurofeedback session.  Its modalities are the classes in
+    :mod:`mne_rt.modalities`, by name, or :class:`~mne_rt.Modality` instances.
 
     Parameters
     ----------
@@ -1355,7 +1355,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
     See Also
     --------
-    mne_rt.modalities.ModalityMixin : All supported NF feature methods.
+    mne_rt.Modality : A neurofeedback modality, as the session runs it.
     mne_rt.viz.NFPlot : Scrolling real-time NF signal display.
     mne_rt.viz.RawPlot : Scrolling raw M/EEG channel viewer (bad-channel / bad-segment marking).
     mne_rt.viz.EpochPlot : Scrolling raw viewer with trigger/epoch overlays.

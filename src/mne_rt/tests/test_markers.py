@@ -600,13 +600,17 @@ def test_a_late_trial_reference_is_reported(tmp_path, array_info, fast_clock):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)
     nf.connect_marker_array(codes=[1], onsets=[1000.0], marker_id={"speech": 1})  # none
+    from mne_rt.modalities import Scp
+
     calls = []
 
-    def scp(data, **_):  # no value for the run's first two windows
-        calls.append(1)
-        return (float("nan") if len(calls) <= 2 else float(len(calls))), 0.0
+    class Late(Scp):
+        name = "late_scp"
 
-    nf._scp = scp
+        def __call__(self, window):  # no value for the run's first two windows
+            calls.append(1)
+            return float("nan") if len(calls) <= 2 else float(len(calls))
+
     records = []
     handler = logging.Handler()
     handler.emit = records.append
@@ -615,15 +619,14 @@ def test_a_late_trial_reference_is_reported(tmp_path, array_info, fast_clock):
         nf.record_main(
             duration=4.0,
             winsize=0.5,
-            modality="scp",
-            modality_params={"scp": {"baseline": "trial"}},
+            modality=Late(baseline="trial"),
             signal_smoothing=1.0,
             viewers=[],
         )
     finally:
         logging.getLogger("mne_rt").removeHandler(handler)
         nf._disconnect()
-    values = nf.nf_data["scp"]
+    values = nf.nf_data["late_scp"]
     assert np.isnan(values[:2]).all() and values[2] == 0.0  # the reference: window 3
     late = [r.getMessage() for r in records if "trial reference" in r.getMessage()]
     assert len(late) == 1 and "2 window(s)" in late[0]

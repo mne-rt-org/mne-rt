@@ -35,9 +35,8 @@ Tests run headless: the root `conftest.py` sets `QT_QPA_PLATFORM=offscreen`.
 | `src/mne_rt/_acquisition.py`, `_session.py` | `record_main`'s acquisition thread, and the per-run state it writes |
 | `src/mne_rt/_viewers.py` | the windows `record_main` opens: one `_Kind` each in `_KINDS` (opening, queue, timer, closing) |
 | `src/mne_rt/_saving.py`, `_report.py` | `RTStream.save`, `load_nf_data` and `create_report`, as mixins |
-| `src/mne_rt/_modality.py` | the `Modality` contract the loop runs (`needs`, `prepare`, a window), its registry, and the adapter for the mixin's methods |
-| `src/mne_rt/modalities.py` | `ModalityMixin`: one `_<name>` method per neurofeedback modality |
-| `src/mne_rt/_defaults.py` | each modality's defaults, keyed by the method's name |
+| `src/mne_rt/_modality.py` | the `Modality` contract the loop runs (`needs`, `prepare`, a window), its registry, and the deprecated adapter for `_<name>` methods |
+| `src/mne_rt/modalities.py` | one `Modality` class per neurofeedback modality, its defaults in `__init__`; `ModalityMixin`, what they read from the stream |
 | `src/mne_rt/protocols/` | adaptive feedback protocols (`evaluate`, `reset`) |
 | `src/mne_rt/tools/` | artifact correction (ASR, LMS, GEDAI, ORICA, Maxwell), bad channels, microstates, BIDS I/O, simulation |
 | `src/mne_rt/source.py` | source-space models; `supports_kernel` refuses what cannot be exact |
@@ -55,7 +54,7 @@ split by topic.
 ## Rules that are easy to break
 
 **Real-time code.** Anything that can be precomputed (during the baseline or a
-`_<name>_prep` method) must be: the per-window cost stays bounded. Where a
+modality's `prepare`) must be: the per-window cost stays bounded. Where a
 computation cannot be done exactly in time, refuse it rather than approximate
 it. Nothing on the Qt main thread may block acquisition: viewers refresh from a
 timer and read from a queue (see `NFPlot`, `RawPlot`).

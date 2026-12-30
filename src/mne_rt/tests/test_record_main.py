@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from mne_rt import Modality, viz
+from mne_rt.modalities import BandRatio, SensorPower
 from mne_rt.tests._helpers import (
     _HEADLESS,
     _CountingProtocol,
@@ -59,12 +60,15 @@ def test_record_main_raises_when_acquisition_fails(tmp_path, array_info, monkeyp
             _make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf
         )
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
-        nf._sensor_power = _failing_after(2, RuntimeError("stream died"))
         with pytest.raises(RuntimeError, match="stream died"):
-            nf.record_main(duration=5.0, modality="sensor_power", **_HEADLESS)
+            nf.record_main(
+                duration=5.0,
+                modality=_failing_after(2, RuntimeError("stream died")),
+                **_HEADLESS,
+            )
         # What was recorded before the failure is kept, and saved as for a
         # successful run ...
-        assert len(nf.nf_data["sensor_power"]) == 2
+        assert len(nf.nf_data["failing"]) == 2
         assert list(tmp_path.rglob("*_beh.json"))
         # ... and the traceback is not printed a second time by the thread.
         assert thread_hook == []
@@ -87,22 +91,22 @@ def test_failed_run_is_saved_with_whole_windows_only(tmp_path, array_info):
             _make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf
         )
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
-        nf._band_ratio = _failing_after(3, RuntimeError("second modality died"))
+        failing = _failing_after(3, RuntimeError("second modality died"), BandRatio)
         with pytest.raises(RuntimeError, match="second modality died"):
             nf.record_main(
                 duration=5.0,
-                modality=["sensor_power", "band_ratio"],
+                modality=["sensor_power", failing],
                 protocol={"sensor_power": protocol},
                 **_HEADLESS,
             )
-        assert {m: len(v) for m, v in nf.nf_data.items()} == {"sensor_power": 3, "band_ratio": 3}
+        assert {m: len(v) for m, v in nf.nf_data.items()} == {"sensor_power": 3, "failing": 3}
         assert protocol._n_evaluated == 3 and len(protocol._values_history) == 3
         assert len(nf.window_onsets) == len(nf.window_durations) == 3
         assert nf.n_total_windows == 3
         assert len(nf._raw_chunks) == 3  # the raw FIF ends on the same window
         (saved,) = tmp_path.rglob("*_beh.json")
         meta = json.loads(saved.read_text())["meta"]
-        assert meta["n_windows"] == {"sensor_power": 3, "band_ratio": 3}
+        assert meta["n_windows"] == {"sensor_power": 3, "failing": 3}
     finally:
         nf.save()
 
@@ -118,14 +122,13 @@ def test_a_failing_save_does_not_hide_the_acquisition_error(tmp_path, array_info
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
         died = RuntimeError("stream died")
         died.__context__ = ValueError("root cause")
-        nf._sensor_power = _failing_after(1, died)
 
         def broken_save(*args, **kwargs):
             raise OSError("disk full")
 
         monkeypatch.setattr(nf, "save", broken_save)
         with pytest.raises(RuntimeError, match="stream died") as info:
-            nf.record_main(duration=5.0, modality="sensor_power", **_HEADLESS)
+            nf.record_main(duration=5.0, modality=_failing_after(1, died), **_HEADLESS)
         # Neither error is lost, and the save error does not replace the cause.
         assert repr(info.value.__context__) == "ValueError('root cause')"
         assert any("disk full" in note for note in info.value.__notes__)
@@ -148,11 +151,14 @@ def test_record_main_raises_when_the_acquisition_thread_hangs(tmp_path, array_in
     release = threading.Event()
     calls = {"n": 0}
 
-    def hangs_after_two(data, **_):
-        calls["n"] += 1
-        if calls["n"] > 2:
-            release.wait(30)
-        return 1.0, 0.0
+    class HangsAfterTwo(SensorPower):
+        name = "hangs"
+
+        def __call__(self, window):
+            calls["n"] += 1
+            if calls["n"] > 2:
+                release.wait(30)
+            return 1.0
 
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     try:
@@ -160,17 +166,16 @@ def test_record_main_raises_when_the_acquisition_thread_hangs(tmp_path, array_in
             _make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf
         )
         nf.record_baseline(baseline_duration=1.0, winsize=0.5)
-        nf._sensor_power = hangs_after_two
         t0 = time.monotonic()
         with pytest.raises(RuntimeError, match="did not stop"):
-            nf.record_main(duration=2.0, modality="sensor_power", **_HEADLESS)
+            nf.record_main(duration=2.0, modality=HangsAfterTwo(), **_HEADLESS)
         assert time.monotonic() - t0 < 15
-        assert len(nf.nf_data["sensor_power"]) == 2
+        assert len(nf.nf_data["hangs"]) == 2
         assert len(nf.window_onsets) == len(nf._raw_chunks) == nf.n_total_windows == 2
         # The thread wakes up and finishes its window: nothing saved changes.
         release.set()
         time.sleep(1.0)
-        assert len(nf.nf_data["sensor_power"]) == 2
+        assert len(nf.nf_data["hangs"]) == 2
         assert len(nf.window_onsets) == len(nf._raw_chunks) == 2
     finally:
         release.set()
@@ -1022,7 +1027,15 @@ def test_adaptive_zscore_variance_estimates_input_variance(tmp_path):
     import mne
 
     from mne_rt._stats import zscore
-    from mne_rt.tools.tools import timed
+
+    class Given(SensorPower):
+        name = "given"
+
+        def prepare(self, ctx):  # these 32-sample windows hold no 8-13 Hz bin
+            pass
+
+        def __call__(self, window):
+            return next(values, 0.0)
 
     for x, y in product([1.0, 3.0], repeat=2):
         nf = _make_rt_stream(tmp_path, montage=None)
@@ -1030,12 +1043,11 @@ def test_adaptive_zscore_variance_estimates_input_variance(tmp_path):
             np.zeros((1, 1024)), mne.create_info(["C3"], 256, "eeg"), n_repeat=np.inf, verbose=False
         )
         values = iter([1.0, 2.0, 3.0, x, y])
-        nf._sensor_power = timed(lambda data, **kw: next(values, 0.0))
         with patch("mne_rt.rt_stream.zscore", wraps=zscore) as spy:
             nf.record_main(
                 duration=4.0,
                 winsize=0.125,
-                modality="sensor_power",
+                modality=Given(),
                 normalize={"warmup": 3, "alpha": 0.5},
                 viewers=[],
             )
