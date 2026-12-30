@@ -3486,6 +3486,11 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                 raise ValueError("'picks' must be None for source-space modalities.")
         # Each checked for what it needs and prepared, once, before the session.
         modalities = prepared(self, specs, self.mod_params_dict, picks=picks, instances=instances)
+        for s, modality in zip(specs, modalities):
+            # What prepare() worked out (pairs derived from the ROIs), for the report.
+            resolved = getattr(modality, "_resolved_params", None)
+            if callable(resolved):
+                self.mod_params_dict[s.name].update(resolved())
         # Not the last instance's params, for anything that reads it at window time.
         self.params = None
         # Reported as their shift since the latest marker: the reference is the first

@@ -345,87 +345,6 @@ class ModalityMixin:
             cache[key] = model.roi_kernel(rois, mri_resolution=mri_resolution)
         return cache[key]
 
-    def _roi_names(self, *legacy_keys: str) -> list:
-        """ROI spec from ``rois``, falling back to the deprecated label keys."""
-        rois = self.params.get("rois")
-        if rois:
-            return list(rois) if not isinstance(rois, (str, dict)) else [rois]
-
-        legacy = [self.params[key] for key in legacy_keys if self.params.get(key)]
-        if not legacy:
-            raise ValueError(
-                "No ROIs configured. Set 'rois' for this modality, e.g. "
-                "rois: ['Broca', 'Wernicke']. Use mne_rt.list_rois() to see what "
-                "the chosen atlas provides."
-            )
-        warn(
-            f"{legacy_keys} is deprecated; use 'rois' (and 'pairs' where a modality "
-            "needs specific ROI pairs) instead. Support will be removed in a future "
-            "release.",
-            DeprecationWarning,
-            stacklevel=3,
-        )
-        return legacy
-
-    def _source_atlas(self) -> str:
-        # `atlas: null` is the session's, so a volume source space needs no
-        # atlas in each modality.
-        return self.params.get("atlas") or getattr(self, "source_atlas", None) or "aparc"
-
-    def _circle_nodes(self, rois) -> dict:
-        """The atlas's ROIs and their hemispheres, for the connectivity viewer's circle."""
-        nodes = atlas_nodes(
-            rois,
-            atlas=self._source_atlas(),
-            subject=self.subject_fs_id,
-            subjects_dir=self.subjects_fs_dir,
-        )
-        return {"nodes": nodes, "sides": _roi_sides(rois)}
-
-    def _source_prep_common(self, *, inverse_method: str) -> dict:
-        """Resolve ROIs and build the cached sensor → ROI operator."""
-        atlas = self._source_atlas()
-        model = self._get_source_model(method=inverse_method, atlas=atlas)
-        rois = resolve_rois(
-            self._roi_names("brain_label", "brain_label_1", "brain_label_2"),
-            atlas=atlas,
-            subject=self.subject_fs_id,
-            subjects_dir=self.subjects_fs_dir,
-        )
-        mri_resolution = bool(self.params.get("mri_resolution", True))
-
-        if model.supports_kernel:
-            return {
-                "model": model,
-                "rois": rois,
-                "kernel": self._get_roi_kernel(model, rois, mri_resolution),
-                # The operator's columns: the forward model's channels, without bads
-                # or channels with no digitised position.
-                "ch_picks": model.channel_picks(self._acquired_ch_names()),
-                "label_operator": None,
-            }
-
-        warn(
-            f"{model!r} cannot use the cached-kernel path, so every window will run a "
-            "full source estimate — roughly two orders of magnitude slower, and likely "
-            "too slow to keep up with the acquisition loop. Use method='LCMV', or a "
-            "surface source space with a minimum-norm method.",
-            RuntimeWarning,
-            stacklevel=3,
-        )
-        return {
-            "model": model,
-            "rois": rois,
-            "kernel": None,
-            "ch_picks": None,
-            "label_operator": model.label_operator(rois, mri_resolution=mri_resolution),
-        }
-
-    @staticmethod
-    def _roi_time_courses(model, data, kernel, ch_picks, label_operator) -> np.ndarray:
-        """ROI time courses ``(n_roi, n_times)`` for one analysis window."""
-        return model.apply(data, kernel=kernel, ch_picks=ch_picks, label_operator=label_operator)
-
     def _ensure_head_model(self, reason: str, *, need_inverse: bool = False) -> None:
         """Build the forward/inverse model if nothing has built it yet.
 
@@ -491,231 +410,7 @@ class ModalityMixin:
 
     # Prep methods  (run once before the main loop, return kwargs dict)
 
-    def _source_power_prep(self) -> dict:
-        method = self.params["method"]
-        if method not in _SOURCE_METHODS:
-            raise ValueError(
-                f"Unknown source method: {method!r}. Expected one of {sorted(_SOURCE_METHODS)}."
-            )
-        fft_window, _, freq_band_idxs, _ = compute_fft(
-            sfreq=self._sfreq,
-            winsize=self.winsize,
-            freq_range=self.params["frange"],
-        )
-        return {
-            **self._source_prep_common(inverse_method=method),
-            "fft_window": fft_window,
-            "freq_band_idxs": freq_band_idxs,
-        }
-
-    def _source_connectivity_prep(self) -> dict:
-        inverse_method = self.params.get("inverse_method", "dSPM")
-        if inverse_method not in _SOURCE_METHODS:
-            raise ValueError(
-                f"Unknown inverse_method: {inverse_method!r}. "
-                f"Expected one of {sorted(_SOURCE_METHODS)}."
-            )
-        common = self._source_prep_common(inverse_method=inverse_method)
-        rois = common["rois"]
-        roi_names = [roi.name for roi in rois]
-
-        pairs = self.params.get("pairs")
-        if not pairs:
-            if len(roi_names) != 2:
-                raise ValueError(
-                    f"source_connectivity needs 'pairs' when more than two ROIs are "
-                    f"configured; got {len(roi_names)} ROIs {roi_names} and no pairs. "
-                    'Example: pairs: [["Broca", "Wernicke"]]'
-                )
-            pairs = [roi_names]  # two ROIs, one obvious connection
-
-        seeds, targets = [], []
-        for pair in pairs:
-            if len(pair) != 2:
-                raise ValueError(f"Each entry of 'pairs' must name two ROIs, got {pair!r}.")
-            for name, bucket in zip(pair, (seeds, targets)):
-                if name not in roi_names:
-                    raise ValueError(
-                        f"Pair member {name!r} is not among the configured ROIs {roi_names}."
-                    )
-                bucket.append(roi_names.index(name))
-        indices = (np.array(seeds), np.array(targets))
-
-        if not model_supports_phase(common["model"]):
-            method_name = self.params["method"]
-            if method_name in _PHASE_SENSITIVE_METRICS:
-                raise ValueError(
-                    f"Connectivity metric {method_name!r} depends on phase, but "
-                    f"{common['model']!r} produces a magnitude (a free-orientation "
-                    "estimate combines three orientations by norm). Use "
-                    "inverse_method='LCMV', or a surface source space."
-                )
-
-        fmin, fmax = self.params["frange"]
-        freqs = np.linspace(fmin, fmax, int(self.params.get("n_freqs", 6)))
-        method, take_imag = resolve_connectivity_method(self.params["method"])
-        n_cycles = resolve_n_cycles(freqs, self.params.get("n_cycles", 5), self.winsize)
-        return {
-            **common,
-            "indices": indices,
-            "freqs": freqs,
-            "fmin": fmin,
-            "fmax": fmax,
-            "mode": self.params["mode"],
-            "method": method,
-            "take_imag": take_imag,
-            "n_cycles": n_cycles,
-            "signed": bool(self.params.get("signed", False)),
-            "labels": [(roi_names[a], roi_names[b]) for a, b in zip(seeds, targets)],
-            "metric": self.params["method"],
-            **self._circle_nodes(rois),
-        }
-
-    def _source_graph_prep(self) -> dict:
-        inverse_method = self.params.get("inverse_method", "dSPM")
-        if inverse_method not in _SOURCE_METHODS:
-            raise ValueError(
-                f"Unknown inverse_method: {inverse_method!r}. "
-                f"Expected one of {sorted(_SOURCE_METHODS)}."
-            )
-        common = self._source_prep_common(inverse_method=inverse_method)
-        roi_names = [roi.name for roi in common["rois"]]
-        if len(roi_names) < 3:
-            # Over two nodes a learned graph is one edge, whose weight does not
-            # depend on the data: the distances are scaled by their own size.
-            raise ValueError(
-                f"source_graph learns a graph over ROIs and needs at least three; got "
-                f"{roi_names}. With two, its one edge would weigh the same in every window."
-            )
-
-        pair = self.params.get("pair")
-        if pair is None:
-            pairs = self.params.get("pairs")
-            pair = pairs[0] if pairs else roi_names[:2]
-        missing = [name for name in pair if name not in roi_names]
-        if missing:
-            raise ValueError(f"Edge member(s) {missing} are not among the ROIs {roi_names}.")
-        edge = (roi_names.index(pair[0]), roi_names.index(pair[1]))
-
-        sos = butter_bandpass(
-            self.params["frange"][0],
-            self.params["frange"][1],
-            self._sfreq,
-            order=5,
-        )
-        return {
-            **common,
-            "edge": edge,
-            "sos": sos,
-            "dist_type": self.params["dist_type"],
-            **_graph_params(self.params, "source_graph"),
-            "labels": [tuple(pair)],
-            **self._circle_nodes(common["rois"]),
-        }
-
     # Feature-extraction methods  (decorated with @timed)
-
-    @timed
-    def _source_power(
-        self,
-        data: np.ndarray,
-        model,
-        rois: list,
-        kernel,
-        ch_picks,
-        label_operator,
-        fft_window: np.ndarray,
-        freq_band_idxs: np.ndarray,
-    ) -> float:
-        """Band power averaged over the configured source-space ROIs."""
-        tcs = self._roi_time_courses(model, data, kernel, ch_picks, label_operator)
-        tcs = tcs * fft_window
-        fft_val = np.abs(np.fft.rfft(tcs, axis=1) / tcs.shape[-1])
-        return float(np.mean(np.square(fft_val[:, freq_band_idxs])))
-
-    @timed
-    def _source_connectivity(
-        self,
-        data: np.ndarray,
-        model,
-        rois: list,
-        kernel,
-        ch_picks,
-        label_operator,
-        indices: tuple,
-        freqs: np.ndarray,
-        fmin: float,
-        fmax: float,
-        mode: str,
-        method: str,
-        take_imag: bool,
-        n_cycles: np.ndarray,
-        signed: bool,
-        labels: list = (),
-        metric: str = "",
-        nodes: Optional[list] = None,
-        sides: Optional[dict] = None,
-    ) -> float:
-        """Connectivity between the configured source-space ROI pairs."""
-        tcs = self._roi_time_courses(model, data, kernel, ch_picks, label_operator)
-        con = spectral_connectivity_time(
-            data=tcs[np.newaxis],
-            freqs=freqs,
-            indices=indices,
-            average=False,
-            sfreq=self._sfreq,
-            fmin=fmin,
-            fmax=fmax,
-            faverage=True,
-            mode=mode,
-            method=method,
-            n_cycles=n_cycles,
-        )
-        values = _connectivity_values(con, take_imag)
-        if not signed:
-            # imcoh and friends are signed: the sign encodes which region leads.
-            # For a reward signal the magnitude is usually what is wanted.
-            values = np.abs(values)
-        return EdgeValues(
-            values.mean(),
-            values,
-            labels,
-            metric,
-            space="source",
-            signed=signed,
-            nodes=nodes,
-            sides=sides,
-        )
-
-    @timed
-    def _source_graph(
-        self,
-        data: np.ndarray,
-        model,
-        rois: list,
-        kernel,
-        ch_picks,
-        label_operator,
-        edge: tuple,
-        sos: np.ndarray,
-        dist_type: str,
-        alpha: float,
-        beta: float,
-        labels: list = (),
-        nodes: Optional[list] = None,
-        sides: Optional[dict] = None,
-    ) -> float:
-        """Learned graph edge weight between two source-space ROIs."""
-        tcs = self._roi_time_courses(model, data, kernel, ch_picks, label_operator)
-        tcs_filt = sosfiltfilt(sos, tcs)
-        graph_matrix = learn_graph(
-            tcs_filt,
-            dist_type=dist_type,
-            alpha=alpha,
-            beta=beta,
-        )
-        value = float(graph_matrix[edge[0], edge[1]])
-        return EdgeValues(value, [value], labels, "graph", space="source", nodes=nodes, sides=sides)
 
     # Decoding
 
@@ -1811,6 +1506,422 @@ class SensorGraph(_BuiltinModality):
         return EdgeValues(edges.mean(), edges, self.channels, "graph", space="sensor")
 
 
+# Source space
+
+_LEGACY_ROI_KEYS = ("brain_label", "brain_label_1", "brain_label_2")
+
+
+class _SourceModality(_BuiltinModality):
+    """What the source modalities share: the ROIs and the sensor to ROI operator.
+
+    The head model and the operator are built by the stream and cached there, so
+    several source modalities, or one in several bands, share them.
+    """
+
+    _legacy_keys = _LEGACY_ROI_KEYS
+
+    def _take_legacy(self, legacy: dict) -> None:
+        """Keep the deprecated label keys an old config file may still give, with no rois."""
+        unknown = sorted(set(legacy) - set(self._legacy_keys))
+        if unknown:
+            raise TypeError(f"{type(self).__name__} got unexpected parameter(s) {unknown}.")
+        self._legacy = {k: v for k, v in legacy.items() if k in _LEGACY_ROI_KEYS}
+        if any(self._legacy.values()) and self.rois:
+            # Only an old config file gives them, and then rois=None: here the
+            # labels would be ignored for rois nobody chose, the defaults included.
+            raise TypeError(
+                f"{type(self).__name__}: {sorted(self._legacy)} are deprecated and "
+                "ignored when 'rois' is set; give the ROIs as 'rois' instead."
+            )
+
+    def _resolved_params(self) -> dict:
+        """The parameters prepare() worked out, for the report: the pairs, if derived."""
+        return {}
+
+    def _roi_names(self) -> list:
+        """The ROIs from ``rois``, falling back to the deprecated label keys."""
+        rois = self.rois
+        if rois:
+            return list(rois) if not isinstance(rois, (str, dict)) else [rois]
+        legacy = [self._legacy[k] for k in _LEGACY_ROI_KEYS if self._legacy.get(k)]
+        if not legacy:
+            raise ValueError(
+                "No ROIs configured. Set 'rois' for this modality, e.g. "
+                "rois: ['Broca', 'Wernicke']. Use mne_rt.list_rois() to see what "
+                "the chosen atlas provides."
+            )
+        warn(
+            f"{_LEGACY_ROI_KEYS} is deprecated; use 'rois' (and 'pairs' where a modality "
+            "needs specific ROI pairs) instead. Support will be removed in a future "
+            "release.",
+            DeprecationWarning,
+            stacklevel=4,
+        )
+        return legacy
+
+    def _prepare_source(self, ctx, inverse_method: str, param: str) -> None:
+        if inverse_method not in _SOURCE_METHODS:
+            raise ValueError(
+                f"Unknown {param}: {inverse_method!r}. Expected one of {sorted(_SOURCE_METHODS)}."
+            )
+        stream = ctx.stream
+        # `atlas: None` is the session's, so a volume source space needs no
+        # atlas in each modality.
+        atlas = self.atlas or getattr(stream, "source_atlas", None) or "aparc"
+        self._atlas = atlas
+        model = stream._get_source_model(method=inverse_method, atlas=atlas)
+        rois = resolve_rois(
+            self._roi_names(),
+            atlas=atlas,
+            subject=stream.subject_fs_id,
+            subjects_dir=stream.subjects_fs_dir,
+        )
+        self._model, self._rois = model, rois
+        if model.supports_kernel:
+            self._kernel = stream._get_roi_kernel(model, rois, bool(self.mri_resolution))
+            # The operator's columns: the forward model's channels, without bads
+            # or channels with no digitised position.
+            self._ch_picks = model.channel_picks(list(ctx.info["ch_names"]))
+            self._label_operator = None
+            return
+        warn(
+            f"{model!r} cannot use the cached-kernel path, so every window will run a "
+            "full source estimate — roughly two orders of magnitude slower, and likely "
+            "too slow to keep up with the acquisition loop. Use method='LCMV', or a "
+            "surface source space with a minimum-norm method.",
+            RuntimeWarning,
+            stacklevel=4,
+        )
+        self._kernel = self._ch_picks = None
+        self._label_operator = model.label_operator(rois, mri_resolution=bool(self.mri_resolution))
+
+    def _circle_nodes(self, ctx) -> dict:
+        """The atlas's ROIs and their hemispheres, for the connectivity viewer's circle."""
+        nodes = atlas_nodes(
+            self._rois,
+            atlas=self._atlas,
+            subject=ctx.stream.subject_fs_id,
+            subjects_dir=ctx.stream.subjects_fs_dir,
+        )
+        return {"nodes": nodes, "sides": _roi_sides(self._rois)}
+
+    def _time_courses(self, window) -> np.ndarray:
+        """ROI time courses ``(n_roi, n_times)`` for one window."""
+        return self._model.apply(
+            window,
+            kernel=self._kernel,
+            ch_picks=self._ch_picks,
+            label_operator=self._label_operator,
+        )
+
+
+class SourcePower(_SourceModality):
+    """Band power averaged over source-space ROIs.
+
+    Needs a head model, built from the baseline on first use. See
+    :ref:`modality-source_power`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    rois : list of str | list of dict
+        The ROIs, by alias (``"Broca"``), atlas label, or a dict of labels; see
+        :func:`mne_rt.list_rois`.
+    atlas : str | None
+        The atlas the ROIs are read from. ``None`` uses the session's.
+    method : {"dSPM", "MNE", "sLORETA", "eLORETA", "LCMV"}
+        The inverse method.
+    mri_resolution : bool
+        For a volume atlas, whether the ROIs are taken at the MRI's resolution.
+    """
+
+    name = "source_power"
+
+    def __init__(
+        self,
+        frange=(8, 13),
+        rois=("pericalcarine-lh",),
+        atlas=None,
+        method="dSPM",
+        mri_resolution=True,
+        **legacy,
+    ):
+        self.frange = tuple(frange)
+        self.rois = rois
+        self.atlas = atlas
+        self.method = method
+        self.mri_resolution = mri_resolution
+        self._take_legacy(legacy)
+
+    def prepare(self, ctx):
+        self._prepare_source(ctx, self.method, "source method")
+        freqs = np.fft.rfftfreq(ctx.n_times, d=1 / ctx.sfreq)
+        self._band = np.flatnonzero((self.frange[0] <= freqs) & (freqs <= self.frange[1]))
+        if len(self.frange) != 2 or not self.frange[0] < self.frange[1] or not len(self._band):
+            raise ValueError(
+                f"{ctx.name}: frange={list(self.frange)} holds no frequency bin of "
+                f"{ctx.n_times / ctx.sfreq:g} s windows, which are "
+                f"{ctx.sfreq / ctx.n_times:g} Hz apart up to {ctx.sfreq / 2:g} Hz."
+            )
+        self._taper = np.hanning(ctx.n_times)
+
+    def __call__(self, window):
+        tcs = self._time_courses(window) * self._taper
+        fft_val = np.abs(np.fft.rfft(tcs, axis=1) / tcs.shape[-1])
+        return float(np.mean(np.square(fft_val[:, self._band])))
+
+
+class SourceConnectivity(_SourceModality):
+    """Spectral connectivity between pairs of source-space ROIs.
+
+    The value carries each pair's own for the connectivity viewer. Needs a head
+    model, built from the baseline on first use. See
+    :ref:`modality-source_connectivity`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    rois : list of str | list of dict
+        The ROIs, as :class:`SourcePower` takes them.
+    pairs : list of (str, str) | None
+        The ROI pairs, by name. ``None`` connects the two ROIs, when there are two.
+        An old config file's entry without ``pairs`` gives ``None``.
+    atlas : str | None
+        The atlas the ROIs are read from. ``None`` uses the session's.
+    method : str
+        The connectivity measure, as :class:`SensorConnectivity` takes it. A
+        phase measure is refused on an estimate that has no phase.
+    inverse_method : {"dSPM", "MNE", "sLORETA", "eLORETA", "LCMV"}
+        The inverse method; ``"LCMV"`` for a volume source space.
+    mode : {"cwt_morlet", "multitaper"}
+        How the spectrum is estimated.
+    n_cycles : float | "auto"
+        The Morlet wavelets' cycles, as :class:`SensorConnectivity` takes them.
+    n_freqs : int
+        The wavelets' frequencies across ``frange``.
+    signed : bool
+        Keep the sign of a signed measure, which says which ROI leads. ``False``
+        feeds back its magnitude.
+    mri_resolution : bool
+        For a volume atlas, whether the ROIs are taken at the MRI's resolution.
+    """
+
+    name = "source_connectivity"
+
+    def __init__(
+        self,
+        frange=(8, 13),
+        rois=("transversetemporal-lh", "transversetemporal-rh"),
+        pairs=(("transversetemporal-lh", "transversetemporal-rh"),),
+        atlas=None,
+        method="coh",
+        inverse_method="dSPM",
+        mode="cwt_morlet",
+        n_cycles=5,
+        n_freqs=6,
+        signed=False,
+        mri_resolution=True,
+        **legacy,
+    ):
+        self.frange = tuple(frange)
+        self.rois = rois
+        self.pairs = None if pairs is None else [tuple(p) for p in pairs]
+        self.atlas = atlas
+        self.method = method
+        self.inverse_method = inverse_method
+        self.mode = mode
+        self.n_cycles = n_cycles
+        self.n_freqs = n_freqs
+        self.signed = signed
+        self.mri_resolution = mri_resolution
+        self._take_legacy(legacy)
+
+    def prepare(self, ctx):
+        self._prepare_source(ctx, self.inverse_method, "inverse_method")
+        roi_names = [roi.name for roi in self._rois]
+        pairs = self.pairs
+        if not pairs:
+            if len(roi_names) != 2:
+                raise ValueError(
+                    f"source_connectivity needs 'pairs' when more than two ROIs are "
+                    f"configured; got {len(roi_names)} ROIs {roi_names} and no pairs. "
+                    'Example: pairs: [["Broca", "Wernicke"]]'
+                )
+            pairs = [roi_names]  # two ROIs, one obvious connection
+        seeds, targets = [], []
+        for pair in pairs:
+            if len(pair) != 2:
+                raise ValueError(f"Each entry of 'pairs' must name two ROIs, got {pair!r}.")
+            for name, bucket in zip(pair, (seeds, targets)):
+                if name not in roi_names:
+                    raise ValueError(
+                        f"Pair member {name!r} is not among the configured ROIs {roi_names}."
+                    )
+                bucket.append(roi_names.index(name))
+        self._indices = (np.array(seeds), np.array(targets))
+        if not model_supports_phase(self._model) and self.method in _PHASE_SENSITIVE_METRICS:
+            raise ValueError(
+                f"Connectivity metric {self.method!r} depends on phase, but "
+                f"{self._model!r} produces a magnitude (a free-orientation "
+                "estimate combines three orientations by norm). Use "
+                "inverse_method='LCMV', or a surface source space."
+            )
+        self._freqs = np.linspace(self.frange[0], self.frange[1], int(self.n_freqs))
+        self._method, self._take_imag = resolve_connectivity_method(self.method)
+        self._n_cycles = resolve_n_cycles(self._freqs, self.n_cycles, ctx.n_times / ctx.sfreq)
+        self._sfreq = ctx.sfreq
+        self._labels = [(roi_names[a], roi_names[b]) for a, b in zip(seeds, targets)]
+        self._circle = self._circle_nodes(ctx)
+
+    def _resolved_params(self):
+        return {"pairs": [list(p) for p in self._labels]}
+
+    def __call__(self, window):
+        con = spectral_connectivity_time(
+            data=self._time_courses(window)[np.newaxis],
+            freqs=self._freqs,
+            indices=self._indices,
+            average=False,
+            sfreq=self._sfreq,
+            fmin=self.frange[0],
+            fmax=self.frange[1],
+            faverage=True,
+            mode=self.mode,
+            method=self._method,
+            n_cycles=self._n_cycles,
+        )
+        values = _connectivity_values(con, self._take_imag)
+        if not self.signed:
+            # imcoh and friends are signed: the sign encodes which region leads.
+            # For a reward signal the magnitude is usually what is wanted.
+            values = np.abs(values)
+        return EdgeValues(
+            values.mean(),
+            values,
+            self._labels,
+            self.method,
+            space="source",
+            signed=bool(self.signed),
+            **self._circle,
+        )
+
+
+class SourceGraph(_SourceModality):
+    """One learned graph edge's weight between source-space ROIs.
+
+    A graph is learned over all the ROIs from their band-passed time courses.
+    Needs a head model, built from the baseline on first use. See
+    :ref:`modality-source_graph`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band-pass applied first, ``(low, high)`` in Hz.
+    rois : list of str | list of dict
+        The ROIs, as :class:`SourcePower` takes them; at least three.
+    pair : (str, str) | None
+        The edge fed back, by ROI name. ``None`` takes the first pair of an old
+        config file's ``pairs``, else the first two ROIs; such an entry without
+        ``pair`` gives ``None``.
+    atlas : str | None
+        The atlas the ROIs are read from. ``None`` uses the session's.
+    inverse_method : {"dSPM", "MNE", "sLORETA", "eLORETA", "LCMV"}
+        The inverse method.
+    dist_type : str
+        The distance between time courses, as :class:`SensorGraph` takes it.
+    alpha : float
+        The log-degree barrier, > 0.
+    beta : float
+        The degree-density regularisation, >= 0.
+    mri_resolution : bool
+        For a volume atlas, whether the ROIs are taken at the MRI's resolution.
+    """
+
+    name = "source_graph"
+    _legacy_keys = (*_LEGACY_ROI_KEYS, "pairs")
+
+    def __init__(
+        self,
+        frange=(8, 13),
+        rois=(
+            "transversetemporal-lh",
+            "transversetemporal-rh",
+            "superiortemporal-lh",
+            "superiortemporal-rh",
+        ),
+        pair=("transversetemporal-lh", "transversetemporal-rh"),
+        atlas=None,
+        inverse_method="dSPM",
+        dist_type="sqeuclidean",
+        alpha=1,
+        beta=1,
+        mri_resolution=True,
+        **legacy,
+    ):
+        self.frange = tuple(frange)
+        self.rois = rois
+        self.pair = None if pair is None else tuple(pair)
+        self.atlas = atlas
+        self.inverse_method = inverse_method
+        self.dist_type = dist_type
+        self.alpha = alpha
+        self.beta = beta
+        self.mri_resolution = mri_resolution
+        # An old config's `pairs`: its first pair is the edge, when `pair` is not given.
+        self._legacy_pairs = legacy.pop("pairs", None)
+        if self._legacy_pairs and self.pair is not None:
+            # Only an old config file gives them, and then pair=None: here they
+            # would be ignored for the pair set, the default included.
+            raise TypeError(
+                "SourceGraph: 'pairs' is an old config file's key, ignored when 'pair' "
+                "is set; give the edge as 'pair' instead."
+            )
+        self._take_legacy(legacy)
+
+    def prepare(self, ctx):
+        self._prepare_source(ctx, self.inverse_method, "inverse_method")
+        roi_names = [roi.name for roi in self._rois]
+        if len(roi_names) < 3:
+            # Over two nodes a learned graph is one edge, whose weight does not
+            # depend on the data: the distances are scaled by their own size.
+            raise ValueError(
+                f"source_graph learns a graph over ROIs and needs at least three; got "
+                f"{roi_names}. With two, its one edge would weigh the same in every window."
+            )
+        pair = self.pair
+        if pair is None:
+            pair = self._legacy_pairs[0] if self._legacy_pairs else roi_names[:2]
+        missing = [name for name in pair if name not in roi_names]
+        if missing:
+            raise ValueError(f"Edge member(s) {missing} are not among the ROIs {roi_names}.")
+        self._edge = (roi_names.index(pair[0]), roi_names.index(pair[1]))
+        self._sos = _bandpass(ctx, self.frange)
+        self._weights = _graph_params({"alpha": self.alpha, "beta": self.beta}, ctx.name)
+        self._labels = [tuple(pair)]
+        self._circle = self._circle_nodes(ctx)
+
+    def _resolved_params(self):
+        # Not an old config's pairs: the report would list them, not the edge used.
+        return {"pair": list(self._labels[0]), "pairs": None}
+
+    def __call__(self, window):
+        graph = learn_graph(
+            sosfiltfilt(self._sos, self._time_courses(window)),
+            dist_type=self.dist_type,
+            **self._weights,
+        )
+        value = float(graph[self._edge[0], self._edge[1]])
+        return EdgeValues(value, [value], self._labels, "graph", space="source", **self._circle)
+
+
 for _cls in (
     SensorPower,
     BandRatio,
@@ -1830,6 +1941,9 @@ for _cls in (
     ConnectivityRatio,
     CfcSensor,
     SensorGraph,
+    SourcePower,
+    SourceConnectivity,
+    SourceGraph,
 ):
     register_modality(_cls)
 del _cls

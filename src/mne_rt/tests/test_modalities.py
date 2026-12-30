@@ -865,14 +865,14 @@ def test_graph_modalities_need_three_nodes(nf_obj, monkeypatch):
     on the data (source_graph's default config had two ROIs: 1.0 every window)."""
     import types
 
-    from mne_rt.tools import get_params
+    from mne_rt import modalities
 
-    nf_obj.params = get_params(nf_obj.config_file, "source_graph", {})
     rois = [types.SimpleNamespace(name=n) for n in ("a-lh", "a-rh")]
-    monkeypatch.setattr(type(nf_obj), "_source_prep_common", lambda self, **k: {"rois": rois})
-    nf_obj.params["pair"] = ["a-lh", "a-rh"]
+    monkeypatch.setattr(
+        modalities._SourceModality, "_prepare_source", lambda self, *a: setattr(self, "_rois", rois)
+    )
     with pytest.raises(ValueError, match="at least three"):
-        nf_obj._source_graph_prep()
+        _prepared(nf_obj, "source_graph", {"rois": ["a-lh", "a-rh"], "pair": ["a-lh", "a-rh"]})
 
     names = nf_obj.rec_info["ch_names"]
     monkeypatch.setattr(type(nf_obj), "_acquired_ch_names", lambda self, **k: names[:2])

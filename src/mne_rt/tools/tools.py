@@ -214,6 +214,18 @@ def _get_params(config_file, modality, modality_params, instance=None):
                 f"{config_file} has no `NF_modality` section of modality entries; "
                 "pass the parameters to change as `modality_params` instead."
             )
+        # What an entry leaves out was unset, and derived from what it gives: its
+        # ROIs from the deprecated label keys, its pairs from its ROIs. Never the
+        # defaults, which would run on regions nobody chose.
+        unset = {
+            "source_power": ("rois",),
+            "source_connectivity": ("rois", "pairs"),
+            "source_graph": ("rois", "pair"),
+        }
+        for name, entry in entries.items():
+            if isinstance(entry, dict):
+                for key in unset.get(name, ()):
+                    entry.setdefault(key, None)
         config.update(entries)
 
     known = set(config)
@@ -259,6 +271,23 @@ def _get_params(config_file, modality, modality_params, instance=None):
                 _merge(params, modality_params.get(instance) or {}, instance)
         else:
             _merge(params, modality_params, instance)
+    legacy = [k for k in ("brain_label", "brain_label_1", "brain_label_2") if k in params]
+    if legacy and params.get("rois"):
+        # An old config file's labels, which rois have always replaced.
+        warn(
+            f"{instance}: {legacy} are deprecated and ignored, as 'rois' is set.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        params = {k: v for k, v in params.items() if k not in legacy}
+    if base == "source_graph" and "pairs" in params and params.get("pair"):
+        # An old config file's pairs, which pair has always replaced.
+        warn(
+            f"{instance}: 'pairs' is deprecated and ignored, as 'pair' is set.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        params = {k: v for k, v in params.items() if k != "pairs"}
     return params
 
 

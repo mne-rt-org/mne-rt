@@ -652,6 +652,8 @@ same graph to within solver tolerance.
 Source Power
 ~~~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.SourcePower`
+
 **Config key:** ``source_power``
 
 Band power in source space, requiring a pre-computed inverse operator
@@ -679,6 +681,8 @@ first; :ref:`tut-source-space` shows a session.
 
 Source Connectivity
 ~~~~~~~~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.SourceConnectivity`
 
 **Config key:** ``source_connectivity``
 
@@ -727,6 +731,8 @@ leads) instead of the magnitude.
 
 Source Graph
 ~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.SourceGraph`
 
 **Config key:** ``source_graph``
 

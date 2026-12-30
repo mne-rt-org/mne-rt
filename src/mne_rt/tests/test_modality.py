@@ -271,6 +271,19 @@ def test_a_built_in_instance_s_band_is_the_session_s(tmp_path, array_info):
     }
 
 
+def test_what_a_modality_worked_out_is_in_the_session_s_params(tmp_path, array_info):
+    """The source connectivity modalities derive their pairs; the report reads them here."""
+
+    class Paired(_Variance):
+        name = "paired_variance"
+
+        def _resolved_params(self):
+            return {"pairs": [["a", "b"]]}
+
+    nf = _session(tmp_path, array_info, modality=Paired())
+    assert nf.mod_params_dict["paired_variance"] == {"gain": 1.0, "pairs": [["a", "b"]]}
+
+
 def test_a_subclass_replacing_a_moved_modality_is_refused(tmp_path, array_info, monkeypatch):
     """Its method would be called without the kwargs it was written for."""
     from mne_rt import RTStream

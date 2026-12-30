@@ -13,10 +13,9 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
-- The band-power, time-domain and sensor connectivity modalities are classes, such as
-  :class:`~mne_rt.modalities.SensorPower`, that ``modality=`` also takes. A band too narrow for the window's spectrum,
-  an unknown ``entropy`` method or ``scp`` reference are refused before the session, instead of at its first window
-  or, for ``scp``, not at all.
+- All modalities but ``decode`` are classes, such as :class:`~mne_rt.modalities.SensorPower`, that ``modality=``
+  also takes. A band too narrow for the window's spectrum, an unknown ``entropy`` method or ``scp`` reference are
+  refused before the session, instead of at its first window or, for ``scp``, not at all.
 - Write your own neurofeedback feature as a :class:`~mne_rt.Modality` and give it to
   :meth:`~mne_rt.RTStream.record_main` beside the built-in modalities, or register it with
   :func:`~mne_rt.register_modality` to select it by name; see the
