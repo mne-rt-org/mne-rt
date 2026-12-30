@@ -58,8 +58,10 @@ for k, name in enumerate(ch_names):
 # %%
 # The session
 # -----------
-# Connectivity needs longer windows than band power, here 2 s. The pairs are
-# those of :doc:`/modalities`: C3 with C4, and F3 with F4. ``cfc_sensor``
+# Connectivity needs longer windows than band power, here 2 s.
+# ``sensor_connectivity`` is limited to C3 with C4 here; ``connectivity_ratio``
+# divides C3-C4 by F3-F4, and ``sensor_graph`` learns its graph over those four
+# channels, as by default. ``cfc_sensor``
 # looks at the phase of 8 to 13 Hz and the amplitude of 30 to 45 Hz.
 
 nf = RTStream(
@@ -87,17 +89,17 @@ nf.record_main(
 # %%
 # What each one shows
 # -------------------
-# * :ref:`sensor_connectivity <modality-sensor_connectivity>` is a
+# * :class:`sensor_connectivity <mne_rt.modalities.SensorConnectivity>` is a
 #   connectivity measure from MNE-Connectivity between the pairs in
 #   ``channels``, averaged over pairs: here the coherence of C3 and C4, high
 #   while they share their rhythm. ``method`` selects another measure;
 #   ``imcoh``, ``plv`` and ``wpli`` are less affected by volume conduction.
-# * :ref:`connectivity_ratio <modality-connectivity_ratio>` divides the
+# * :class:`connectivity_ratio <mne_rt.modalities.ConnectivityRatio>` divides the
 #   coupling of one pair by another's: C3-C4 over F3-F4.
-# * :ref:`cfc_sensor <modality-cfc_sensor>` is the modulation index of
+# * :class:`cfc_sensor <mne_rt.modalities.CfcSensor>` is the modulation index of
 #   phase-amplitude coupling: how much the 40 Hz amplitude depends on the
 #   alpha phase.
-# * :ref:`sensor_graph <modality-sensor_graph>` learns a sparse graph over
+# * :class:`sensor_graph <mne_rt.modalities.SensorGraph>` learns a sparse graph over
 #   all channels from how similar their signals are, and reports the mean
 #   weight of the configured pairs (C3-C4 and F3-F4).
 #

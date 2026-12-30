@@ -66,19 +66,19 @@ nf.record_main(
 # %%
 # What each one shows
 # -------------------
-# * :ref:`hjorth <modality-hjorth>` filters the window to the band (8 to
+# * :class:`hjorth <mne_rt.modalities.Hjorth>` filters the window to the band (8 to
 #   13 Hz) and compares the variance of the signal and of its derivatives.
 #   By default its value is Hjorth's complexity, which is lowest for a pure
 #   sine, so it is lower while the rhythm is regular; ``measure="mobility"``
 #   gives the dominant frequency in Hz instead.
-# * :ref:`entropy <modality-entropy>` is, by default, the spectral entropy in
+# * :class:`entropy <mne_rt.modalities.Entropy>` is, by default, the spectral entropy in
 #   the band: low when the power sits in a few frequencies, as for a rhythm,
 #   high when it spreads, as for noise. ``method`` selects approximate,
 #   sample or SVD entropy instead.
-# * :ref:`scp <modality-scp>` low-passes the window at 1 Hz and averages it
+# * :class:`scp <mne_rt.modalities.Scp>` low-passes the window at 1 Hz and averages it
 #   over channels and time, in volts: it follows the slow shift, negative
 #   while the potential is on.
-# * :ref:`instantaneous_phase <modality-instantaneous_phase>` is the phase of
+# * :class:`instantaneous_phase <mne_rt.modalities.InstantaneousPhase>` is the phase of
 #   the band's rhythm at the end of the window, in radians. It changes from
 #   window to window as the windows fall at different points of the cycle.
 

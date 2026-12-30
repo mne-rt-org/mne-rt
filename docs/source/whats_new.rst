@@ -16,6 +16,8 @@ Enhancements
 - All modalities are classes, such as :class:`~mne_rt.modalities.SensorPower`, that ``modality=`` also takes. A
   band too narrow for the window's spectrum, an unknown ``entropy`` method or ``scp`` reference are refused before
   the session, instead of at its first window or, for ``scp``, not at all.
+- Each modality's formula, parameters and references are on its class's page, which replaces the Real-time Feature
+  Modalities page.
 - Write your own neurofeedback feature as a :class:`~mne_rt.Modality` and give it to
   :meth:`~mne_rt.RTStream.record_main` beside the built-in modalities, or register it with
   :func:`~mne_rt.register_modality` to select it by name; see the
@@ -270,8 +272,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
-- Each modality's defaults live in Python and are listed on the :ref:`modalities`
-  page; ``config_file=`` (:class:`~mne_rt.RTStream`, :func:`~mne_rt.tools.get_params`)
+- Each modality's defaults live in Python and are shown on its class's page
+  (:ref:`modalities`); ``config_file=`` (:class:`~mne_rt.RTStream`, :func:`~mne_rt.tools.get_params`)
   is deprecated until 1.6 in favour of ``modality_params``, and the bundled
   ``config_methods.yml`` is gone.
 - The built-in modalities are :class:`~mne_rt.Modality` classes in :mod:`mne_rt.modalities`. A ``_<name>`` method
@@ -410,7 +412,7 @@ New features
   is assigned to the template map it correlates with best, ignoring polarity,
   as pycrostates backfits. The templates come as an array or a fitted
   pycrostates ``ModKMeans``, and ``microstates@A``/``microstates@C`` feed back
-  two states at once. See :ref:`modality-microstates`.
+  two states at once. See :class:`~mne_rt.modalities.Microstates`.
 
 - **Graph learning from MNE-Connectivity.** ``sensor_graph`` and
   ``source_graph`` learn their graph with

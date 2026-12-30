@@ -13,7 +13,7 @@ This page is the reference for decoding; the tutorials show it at work, from
 :ref:`fitting and validating a decoder <tut-decoding-fit>` to :ref:`running it
 in a session <tut-decoding-live>`.
 
-Unlike the config-driven NF modalities in :doc:`modalities`, a decoder is a
+Unlike the other NF :ref:`modalities <modalities>`, a decoder is a
 Python object you fit **offline** on labelled calibration epochs, then attach
 to a live session with :meth:`~mne_rt.RTStream.set_decoder`:
 
@@ -180,8 +180,8 @@ calibration stage:
 See also
 ----------
 
-* :doc:`modalities` — the full set of config-driven NF feature modalities,
-  including :ref:`modality-decode`.
+* :ref:`modalities` — every NF feature modality, including
+  :class:`~mne_rt.modalities.Decode`.
 * :doc:`cli` — ``mne-rt demo-decode`` runs this whole workflow end-to-end
   from the command line.
 * :class:`~mne_rt.combiners.LearnedCombiner` — for blending an already

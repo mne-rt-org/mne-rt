@@ -48,7 +48,7 @@ for k, name in enumerate(ch_names):
 # baseline, so the session starts with one, over all three states. The
 # other three need none.
 #
-# Each modality takes its parameters from :doc:`/modalities` unless
+# Each modality takes its class's default parameters unless
 # ``modality_params`` overrides them: here ``band_ratio`` divides alpha by
 # theta (its default) and the others use the alpha band, 8 to 13 Hz.
 
@@ -75,16 +75,16 @@ nf.record_main(
 # %%
 # What each one shows
 # -------------------
-# * :ref:`sensor_power <modality-sensor_power>` is the mean power in the band
-#   over the channels, in V²/Hz: high in both alpha states, low at rest.
-# * :ref:`band_ratio <modality-band_ratio>` divides one band's power by
+# * :class:`sensor_power <mne_rt.modalities.SensorPower>` is the mean power in the band
+#   over the channels, in V²: high in both alpha states, low at rest.
+# * :class:`band_ratio <mne_rt.modalities.BandRatio>` divides one band's power by
 #   another's. As theta stays the same, it follows alpha.
-# * :ref:`erd_ers <modality-erd_ers>` is the change from the baseline in
+# * :class:`erd_ers <mne_rt.modalities.ErdErs>` is the change from the baseline in
 #   percent: negative is a desynchronisation (ERD), positive a
 #   synchronisation (ERS).
-# * :ref:`laterality <modality-laterality>` is log(right / left): negative
+# * :class:`laterality <mne_rt.modalities.Laterality>` is log(right / left): negative
 #   when alpha is on the left, positive on the right, near zero at rest.
-# * :ref:`laterality_erd_ers <modality-laterality_erd_ers>` is the same
+# * :class:`laterality_erd_ers <mne_rt.modalities.LateralityErdErs>` is the same
 #   comparison in ERD/ERS: right minus left, in percentage points.
 #
 # The traces change over a few windows rather than at once: a window spans a

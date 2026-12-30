@@ -121,7 +121,7 @@ ax.spines[["top", "right"]].set_visible(False)
 # time), ``meandurs`` (mean duration, s), ``occurrences`` (per second),
 # ``gev`` (explained variance) or ``mean_corr`` (mean correlation with its
 # map). Their definitions match pycrostates', window by window; see
-# :ref:`modality-microstates`.
+# :class:`~mne_rt.modalities.Microstates`.
 #
 # Real maps come from a clustering of resting EEG, for instance with
 # pycrostates. A fitted ``ModKMeans`` can be passed as the templates

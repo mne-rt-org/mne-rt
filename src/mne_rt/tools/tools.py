@@ -128,8 +128,8 @@ def get_params(config_file, modality, modality_params, instance=None):
     Parameters
     ----------
     config_file : None | str | path-like
-            ``None`` starts from MNE-RT's defaults, shown on the
-            :ref:`modalities` page. A YAML file's ``NF_modality`` entries
+            ``None`` starts from MNE-RT's defaults, shown on each modality's
+            class page (:ref:`modalities <modalities>`). A YAML file's ``NF_modality`` entries
             replace the defaults of the modalities it lists.
 
             .. deprecated:: 1.4

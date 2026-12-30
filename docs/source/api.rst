@@ -26,22 +26,20 @@ Decoding
 
    mne_rt.RTDecode
 
+.. _modalities:
+
 Modalities
 ----------
 
-Your own neurofeedback feature, run by :meth:`~mne_rt.RTStream.record_main`
-beside the built-in modalities (see :ref:`custom-modalities`).
-
-.. autosummary::
-   :toctree: generated/
-   :nosignatures:
-
-   mne_rt.Modality
-   mne_rt.SessionContext
-   mne_rt.register_modality
-
-The built-in modalities, as classes: give one to ``modality=`` to run it with
-parameters of your own (see :ref:`modalities` for each one's formula).
+A modality turns each analysis window into one value to feed back. Select a
+built-in one by its name, with ``modality=`` in
+:meth:`~mne_rt.RTStream.record_main` or ``--modality`` in the
+:doc:`command line <cli>`, and change its defaults with ``modality_params``,
+e.g. ``modality_params={"sensor_power": {"frange": [4, 8]}}``; or give an
+instance, ``modality=mne_rt.modalities.SensorPower(frange=(4, 8))``. Each class's page has the
+formula, the parameters with their defaults, and the references. The
+:ref:`real-time features tutorials <sphx_glr_auto_tutorials_features>` show
+them running.
 
 .. autosummary::
    :toctree: generated/
@@ -69,6 +67,28 @@ parameters of your own (see :ref:`modalities` for each one's formula).
    mne_rt.modalities.SourceConnectivity
    mne_rt.modalities.SourceGraph
    mne_rt.modalities.Decode
+
+.. _custom-modalities:
+
+A feature that is not among these is a :class:`~mne_rt.Modality` subclass: a
+``name``, its parameters in ``__init__`` (each with a default), a
+:meth:`~mne_rt.Modality.prepare` run once before the session with a
+:class:`~mne_rt.SessionContext`, and a call that turns one window,
+``(n_channels, n_times)``, into one value. Give an instance to ``modality=``,
+alone or beside built-in names; its values are smoothed, z-scored, judged,
+sent, shown and saved under its name. Register the class with
+:func:`~mne_rt.register_modality` to select it by name, with
+``modality_params`` and instance labels. The
+:ref:`sphx_glr_auto_examples_features_ex_custom_modality.py` example writes
+one.
+
+.. autosummary::
+   :toctree: generated/
+   :nosignatures:
+
+   mne_rt.Modality
+   mne_rt.SessionContext
+   mne_rt.register_modality
 
 Source space
 ------------

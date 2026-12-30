@@ -125,8 +125,8 @@ nf.record_baseline(baseline_duration=5, verbose=False)
 #      - ``decode``
 #      - A fitted classifier's output (BCI)
 #
-# Each modality's parameters and their defaults are listed in
-# :doc:`/modalities`.
+# Each modality's parameters and their defaults are on its class's page, all
+# listed under :ref:`modalities <modalities>`.
 #
 # Combining modalities
 # --------------------

@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import re
 import sys
@@ -122,10 +123,15 @@ autodoc_default_options = {
     "show-inheritance": True,
 }
 autodoc_member_order = "bysource"
-# Classes assembled from mixins: their inherited public methods are their own API.
+# Classes assembled from mixins: their inherited public methods are their own API,
+# and the built-in modalities' (Modality's fork, timed) theirs.
 # Not on by default, or the viewers would list every QWidget method. Not in
 # autodoc_default_options either: a default there overrides the directive's.
-autosummary_context = {"with_inherited": ["RTStream"]}
+from mne_rt._modality import _REGISTRY as _BUILT_IN_MODALITIES  # noqa: E402
+
+autosummary_context = {
+    "with_inherited": ["RTStream", *(c.__name__ for c in _BUILT_IN_MODALITIES.values())]
+}
 
 # numpydoc
 numpydoc_show_class_members = False
@@ -188,6 +194,7 @@ intersphinx_mapping = {
     "scipy":   ("https://docs.scipy.org/doc/scipy/", None),
     "mne":     ("https://mne.tools/stable/", None),
     "mne_lsl": ("https://mne.tools/mne-lsl/stable/", None),
+    "mne_connectivity": ("https://mne.tools/mne-connectivity/stable/", None),
 }
 
 # Bibliography
@@ -234,6 +241,7 @@ sphinx_gallery_conf = {
 # Pages that moved, old path -> new path. Each old page sends visitors on.
 _moved_pages = {
     'tutorial.html': 'auto_tutorials/intro/10_overview.html',
+    'modalities.html': 'api.html',
     'auto_examples/getting_started/ex_first_session.html': 'auto_tutorials/intro/20_first_session.html',
 }
 for _category, _names in {
@@ -246,6 +254,42 @@ for _category, _names in {
         _moved_pages[f'auto_examples/{_name}.html'] = f'auto_examples/{_category}/{_name}.html'
 
 
+def _modality_registry():
+    from mne_rt._modality import _REGISTRY
+
+    return _REGISTRY
+
+
+# The old modalities page's section titles' ids (its contents and ¶ links), by modality.
+_old_modality_titles = {
+    'sensor-power': 'sensor_power', 'band-ratio': 'band_ratio', 'erd-ers': 'erd_ers',
+    'laterality': 'laterality', 'laterality-erd-ers': 'laterality_erd_ers',
+    'instantaneous-phase': 'instantaneous_phase', 'eeg-microstates': 'microstates',
+    'slow-cortical-potentials': 'scp', 'peak-alpha-frequency': 'peak_alpha_freq',
+    'hjorth-parameters': 'hjorth', 'spectral-centroid': 'spectral_centroid',
+    'entropy': 'entropy', 'argmax-frequency': 'argmax_freq',
+    'individual-peak-power': 'individual_peak_power',
+    'cross-frequency-coupling-sensor': 'cfc_sensor', 'sensor-connectivity': 'sensor_connectivity',
+    'connectivity-ratio': 'connectivity_ratio', 'sensor-graph': 'sensor_graph',
+    'source-power': 'source_power', 'source-connectivity': 'source_connectivity',
+    'source-graph': 'source_graph', 'decode': 'decode',
+}
+
+
+def _old_modality_anchors():
+    page = {n: f'generated/mne_rt.modalities.{c.__name__}.html' for n, c in _modality_registry().items()}
+    # Each section had a label's id (Sphinx wrote it with hyphens; the label had
+    # underscores) and its title's.
+    moved = {f'#modality-{k}': page[n] for n in page for k in {n, n.replace('_', '-')}}
+    moved.update({f'#{title}': page[n] for title, n in _old_modality_titles.items()})
+    moved['#your-own-modality'] = moved['#custom-modalities'] = 'api.html#custom-modalities'
+    return moved
+
+
+# The old modalities page's sections, now each modality's class page.
+_moved_anchors = {'modalities.html': _old_modality_anchors()}
+
+
 def _redirect_moved_pages(app, exception):
     # dirhtml and singlehtml lay their pages out differently.
     if exception is not None or app.builder.name != 'html':
@@ -254,13 +298,20 @@ def _redirect_moved_pages(app, exception):
         path = os.path.join(app.outdir, old)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         target = os.path.relpath(new, os.path.dirname(old) or '.')
+        anchors = {
+            h: os.path.relpath(page, os.path.dirname(old) or '.')
+            for h, page in _moved_anchors.get(old, {}).items()
+        }
         with open(path, 'w') as fh:
             fh.write(
                 '<!DOCTYPE html><html><head><meta charset="utf-8">'
                 f'<meta http-equiv="refresh" content="0; url={target}">'
                 f'<link rel="canonical" href="{target}">'
-                # The script keeps a #section of the old link; the refresh is the fallback.
-                f'<script>location.replace("{target}" + location.search + location.hash)</script></head>'
+                # The script keeps a #section of the old link, or follows the section to
+                # the page it moved to; the refresh is the fallback.
+                f'<script>var moved = {json.dumps(anchors)};'
+                f'location.replace(moved[location.hash] || "{target}" + location.search + location.hash)'
+                '</script></head>'
                 f'<body><a href="{target}">Moved here.</a></body></html>\n'
             )
 
@@ -312,34 +363,6 @@ def _short_card_hints(app, docname, source):
 
 
 
-# Each modality's defaults, from the code, under its "Config key" line:
-# the page cannot fall out of step with the code.
-_config_key_re = re.compile(r'^\*\*Config key:\*\* ``(\w+)``\n', re.M)
-
-
-def _default_literal(value):
-    return repr(value).replace("'", '"')
-
-
-def _modality_defaults(app, docname, source):
-    if docname != 'modalities':
-        return
-    from mne_rt._modality import modality_defaults
-
-    defaults = modality_defaults()
-
-    def table(match):
-        rows = ''.join(
-            f'   * - ``{key}``\n     - ``{_default_literal(value)}``\n'
-            for key, value in defaults[match.group(1)].items()
-        )
-        return (
-            f'{match.group(0)}\n.. list-table::\n   :header-rows: 1\n'
-            f'   :class: modality-defaults\n\n   * - Parameter\n     - Default\n{rows}\n'
-        )
-
-    source[0] = _config_key_re.sub(table, source[0])
-
 # Qt's event handlers, overridden by the viewers: Qt calls them, users don't.
 # A hook, not exclude-members: autosummary's Methods tables call it too.
 _QT_HANDLERS = {
@@ -368,5 +391,4 @@ def setup(app):
     app.connect('autodoc-process-bases', _public_bases)
     app.connect('autodoc-skip-member', _skip_qt_handlers)
     app.connect('source-read', _short_card_hints)
-    app.connect('source-read', _modality_defaults)
     app.connect('build-finished', _redirect_moved_pages)
