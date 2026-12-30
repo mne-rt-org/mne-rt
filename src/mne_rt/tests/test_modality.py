@@ -204,7 +204,13 @@ class _Odd(Modality):
         return 0.0
 
 
-def test_a_failing_window_is_nan_and_the_session_goes_on(tmp_path, array_info, caplog):
+def test_a_failing_window_is_nan_and_the_session_goes_on(tmp_path, array_info, caplog, monkeypatch):
+    import logging
+
+    # The package logger does not propagate; pytest < 9 does not listen on it.
+    package = logging.getLogger("mne_rt")
+    if caplog.handler not in package.handlers:
+        monkeypatch.setattr(package, "handlers", [*package.handlers, caplog.handler])
     mine = _Odd()
     nf = _session(tmp_path, array_info, modality=["sensor_power", mine])
     values = np.asarray(nf.nf_data["test_odd"])
