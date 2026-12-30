@@ -13,6 +13,12 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :class:`~mne_rt.protocols.YokedShamProtocol` (in :mod:`mne_rt.protocols.sham`) replays another
+  session's saved ``(crossed, magnitude)`` feedback sequence window by window for yoked sham control
+  groups, with :meth:`~mne_rt.protocols.YokedShamProtocol.from_session` reading
+  ``rewarded_<modality>``, ``reward_<modality>``, and optional ``threshold_<modality>`` from a
+  session JSON.
+
 - :meth:`~mne_rt.RTStream.record_main` takes one protocol per condition (``protocol={"scp": {"negativity": ...,
   "positivity": ...}}``), and ``scp`` with ``baseline="trial"`` gives each window's shift from the trial's start, for
   SCP training; see the :ref:`SCP training example <sphx_glr_auto_examples_neurofeedback_ex_scp_training.py>`.

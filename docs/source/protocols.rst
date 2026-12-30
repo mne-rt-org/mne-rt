@@ -3,7 +3,7 @@
 NF Protocols
 ============
 
-The reference for MNE-RT's ten protocols: how each decides whether a window
+The reference for MNE-RT's eleven protocols: how each decides whether a window
 earns a reward, its formula and its parameters. The :ref:`feedback protocols
 tutorials <sphx_glr_auto_tutorials_protocols>` run them on the same feature
 trace and help choose among them.
@@ -84,6 +84,10 @@ Choosing a Protocol
      - RCTs, sham control conditions
      - Wraps any protocol; shuffles feedback on fraction of windows
      - Depends on inner
+   * - :class:`~mne_rt.protocols.YokedShamProtocol`
+     - RCTs, yoked sham control groups
+     - Replays another session's saved feedback window by window
+     - No (prior file)
    * - :class:`~mne_rt.protocols.UpDownStaircaseProtocol`
      - Threshold estimation, psychophysics
      - Converges threshold to target success rate via n-up/n-down rule
@@ -317,6 +321,37 @@ or use ``rng_seed`` for exact reproducibility.
 
     # After session:
     sham_indices = [i for i, s in enumerate(proto.sham_log) if s]
+
+----
+
+Yoked Sham Protocol
+-------------------
+
+.. admonition:: Design
+
+   Ignores the live signal and replays another session's saved ``(crossed, magnitude)`` feedback sequence window by window.
+
+For yoked sham control groups, :class:`~mne_rt.protocols.YokedShamProtocol`
+delivers the exact reward decisions recorded in a matched real session.
+:meth:`~mne_rt.protocols.YokedShamProtocol.from_session` reads
+``rewarded_<modality>``, ``reward_<modality>``, and optional
+``threshold_<modality>`` from a saved BIDS behavioural JSON.
+
+If the live session runs longer than the recorded sequence, ``loop=True``
+(default) wraps back to the first window; ``loop=False`` logs a warning once
+and returns ``(False, 0.0)`` without raising, so a running session is never
+interrupted. ``current_threshold`` reports the next window's recorded
+threshold and ``judged_threshold`` reports the last window's.
+
+.. code-block:: python
+
+    from mne_rt.protocols import YokedShamProtocol
+
+    proto = YokedShamProtocol.from_session(
+        "sub-01/ses-01/beh/sub-01_ses-01_task-nf_beh.json",
+        modality="sensor_power",
+    )
+    crossed, magnitude = proto.evaluate(alpha_power)
 
 ----
 
