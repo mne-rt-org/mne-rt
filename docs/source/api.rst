@@ -53,6 +53,14 @@ parameters of your own (see :ref:`modalities` for each one's formula).
    mne_rt.modalities.Laterality
    mne_rt.modalities.LateralityErdErs
    mne_rt.modalities.IndividualPeakPower
+   mne_rt.modalities.Hjorth
+   mne_rt.modalities.SpectralCentroid
+   mne_rt.modalities.ArgmaxFreq
+   mne_rt.modalities.PeakAlphaFreq
+   mne_rt.modalities.Scp
+   mne_rt.modalities.Entropy
+   mne_rt.modalities.InstantaneousPhase
+   mne_rt.modalities.Microstates
 
 Source space
 ------------

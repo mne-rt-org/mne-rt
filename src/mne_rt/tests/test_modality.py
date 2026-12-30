@@ -284,6 +284,17 @@ def test_a_subclass_replacing_a_moved_modality_is_refused(tmp_path, array_info, 
         _session(tmp_path, array_info, modality="sensor_power")
 
 
+def test_a_renamed_scp_still_measures_its_trials(tmp_path, array_info):
+    """Its trial baseline needs a marker stream, as scp's does, not the level fed back."""
+    from mne_rt.modalities import Scp
+
+    class MyScp(Scp):
+        name = "my_scp"
+
+    with pytest.raises(RuntimeError, match="needs a marker stream"):
+        _session(tmp_path, array_info, modality=MyScp(baseline="trial"))
+
+
 def test_a_band_too_narrow_stops_the_session_before_it_starts(tmp_path, array_info):
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)

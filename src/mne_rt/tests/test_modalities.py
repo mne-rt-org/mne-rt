@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import mne_rt
+from mne_rt.tests._helpers import _prepared_modality as _prepared
 
 # Synthetic EEG-like data: 64 channels, 500 Hz, 1 second
 RNG = np.random.default_rng(42)
@@ -98,29 +99,6 @@ def nf_obj(tmp_path):
     return _Fake()
 
 
-def _prepared(obj, mod_name, params=None, n_times=None):
-    """``mod_name`` checked and prepared on ``obj`` as record_main does it."""
-    from mne_rt._modality import SessionContext, check_needs, make_modality
-    from mne_rt.tools import get_params
-
-    params = get_params(None, mod_name, params or {})
-    modality = make_modality(obj, mod_name, params)
-    sfreq = obj.rec_info["sfreq"]
-    ctx = SessionContext(
-        name=mod_name,
-        base=mod_name,
-        params=params,
-        sfreq=sfreq,
-        info=obj.rec_info,
-        n_times=n_times or int(round(obj.winsize * sfreq)),
-        picks=getattr(obj, "picks", None),
-        stream=obj,
-    )
-    check_needs(modality, ctx)
-    modality.prepare(ctx)
-    return modality
-
-
 def _call_modality(nf_obj, mod_name, data):
     return _prepared(nf_obj, mod_name, n_times=data.shape[-1]).timed(data)
 
@@ -151,18 +129,15 @@ def test_each_modality_gives_one_value_from_its_config(nf_obj, modality, low, hi
 def test_entropy_is_the_entropy_and_higher_for_noise(method):
     """Regression: entropy returned its value minus 2, so approximate and
     sample entropy, which lie below 1, read negative."""
-    from mne_rt.tools import get_params
-
     obj = _make_dummy_modality_mixin()
-    obj.params = get_params(None, "entropy", {"method": method})
     n_ch, rng = len(obj.rec_info["ch_names"]), np.random.default_rng(0)
     t = np.arange(int(obj._sfreq)) / obj._sfreq
     rhythm = 1e-5 * np.tile(np.sin(2 * np.pi * 10 * t), (n_ch, 1))
     rhythm += 1e-7 * rng.standard_normal(rhythm.shape)
     noise = 1e-5 * rng.standard_normal(rhythm.shape)
-    prep = obj._entropy_prep()
-    regular, _ = obj._entropy(rhythm, **prep)
-    irregular, _ = obj._entropy(noise, **prep)
+    entropy = _prepared(obj, "entropy", {"method": method}, n_times=rhythm.shape[-1])
+    regular, _ = entropy.timed(rhythm)
+    irregular, _ = entropy.timed(noise)
     assert np.isfinite([regular, irregular]).all()
     assert 0 < regular < irregular
 
@@ -182,27 +157,22 @@ def test_hjorth_reports_mobility_in_hz_or_complexity():
     t = np.arange(int(4 * obj._sfreq)) / obj._sfreq
     data = np.tile(np.sin(2 * np.pi * 10 * t), (len(obj.rec_info["ch_names"]), 1))
     for measure, expected in [("mobility", 10.0), ("complexity", 1.0)]:
-        obj.params = {"frange": [8, 13], "measure": measure}
-        val, _ = obj._hjorth(data, **obj._hjorth_prep())
+        val, _ = _prepared(obj, "hjorth", {"measure": measure}, data.shape[-1]).timed(data)
         assert val == pytest.approx(expected, rel=0.02)
-    obj.params = {"frange": [8, 13], "measure": "activity"}
     with pytest.raises(ValueError, match="mobility"):
-        obj._hjorth_prep()
+        _prepared(obj, "hjorth", {"measure": "activity"})
 
 
 def test_instantaneous_phase_tracks_a_known_oscillation(nf_obj):
     """Phase of a pure sine is reproducible and shifts with the sine's own."""
-    from mne_rt.tools import get_params
-
-    nf_obj.params = get_params(nf_obj.config_file, "instantaneous_phase", {})
-    precomp = nf_obj._instantaneous_phase_prep()
+    phase = _prepared(nf_obj, "instantaneous_phase", n_times=N_TIMES)
     t = np.arange(N_TIMES) / SFREQ
     base = np.tile(np.sin(2 * np.pi * 10.0 * t), (N_CHANNELS, 1))
     shifted = np.tile(np.sin(2 * np.pi * 10.0 * t + np.pi / 2), (N_CHANNELS, 1))
 
-    val_a, _ = nf_obj._instantaneous_phase(base, **precomp)
-    val_b, _ = nf_obj._instantaneous_phase(base.copy(), **precomp)
-    val_c, _ = nf_obj._instantaneous_phase(shifted, **precomp)
+    val_a, _ = phase.timed(base)
+    val_b, _ = phase.timed(base.copy())
+    val_c, _ = phase.timed(shifted)
 
     assert val_a == pytest.approx(val_b)  # deterministic
     assert val_a != pytest.approx(val_c)  # sensitive to the input phase
@@ -225,26 +195,23 @@ def test_argmax_freq_finds_the_peak(freq):
     window read 0 Hz."""
     import mne
 
-    from mne_rt.tools import get_params
-
     sfreq, rng = 256.0, np.random.default_rng(0)
     obj = _make_dummy_modality_mixin(sfreq=sfreq)
-    obj.params = get_params(None, "argmax_freq", {"frange": [7, 13]})
     baseline = _pink_eeg(4, int(20 * sfreq), sfreq, 10.0, rng)
     obj.raw_baseline = mne.io.RawArray(baseline, obj.rec_info, verbose=False)
-    precomp = obj._argmax_freq_prep()
+    argmax = _prepared(obj, "argmax_freq", {"frange": [7, 13]})
 
     window = _pink_eeg(4, int(obj.winsize * sfreq), sfreq, freq, rng)
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # a failed fit warns and returns 0 Hz
-        val, _ = obj._argmax_freq(window, **precomp)
+        val, _ = argmax.timed(window)
     assert val == pytest.approx(freq, abs=0.15)
 
     # Below the baseline's background, with no rhythm: no peak, and no value
     # outside the band (the unbounded fit could return a dip's or any centre).
     quiet = 0.3 * _pink_eeg(4, int(obj.winsize * sfreq), sfreq, freq, rng, amplitude=0)
     with pytest.warns(RuntimeWarning, match="no peak"):
-        val, _ = obj._argmax_freq(quiet, **precomp)
+        val, _ = argmax.timed(quiet)
     assert val == 0.0
 
 
@@ -269,13 +236,13 @@ def test_individual_peak_power_takes_the_strongest_peak(seed):
     [
         ("argmax_freq", [0, 13], "strictly between"),
         ("argmax_freq", [10, 10.5], "at least 3"),
-        ("argmax_freq", [8, 13], "Baseline recording"),
+        ("argmax_freq", [8, 13], "baseline recording"),
         ("individual_peak_power", [8, 13], "baseline"),
     ],
 )
 def test_peak_modalities_refuse_what_they_cannot_compute(modality, frange, match):
     obj = _make_dummy_modality_mixin()
-    if match != "Baseline recording" and match != "baseline":
+    if match not in ("baseline recording", "baseline"):
         import mne
 
         rng = np.random.default_rng(0)
@@ -385,38 +352,33 @@ class TestDecodeModality:
 
 
 class TestSCPModality:
-    def _obj(self, highpass=0.0, lowpass=1.0, reference="mean"):
-        obj = _make_dummy_modality_mixin()
-        obj.params = {"highpass": highpass, "lowpass": lowpass, "reference": reference}
-        return obj
+    def _scp(self, **params):
+        return _prepared(_make_dummy_modality_mixin(), "scp", params)
 
     @pytest.mark.parametrize("highpass", [0.0, 0.1])
     def test_a_highpass_is_built_only_when_asked_for(self, highpass):
-        prep = self._obj(highpass=highpass)._scp_prep()
-        assert prep["sos_lp"] is not None
-        assert (prep["sos_hp"] is None) == (highpass == 0.0)
+        scp = self._scp(highpass=highpass)
+        assert scp._sos_lp is not None
+        assert (scp._sos_hp is None) == (highpass == 0.0)
 
     @pytest.mark.parametrize("reference", ["mean", "median"])
     def test_compute_returns_float(self, reference):
-        obj = self._obj(reference=reference)
-        val, _ = obj._scp(_make_alpha_eeg(), **obj._scp_prep())
+        val, _ = self._scp(reference=reference).timed(_make_alpha_eeg())
         assert isinstance(val, float) and np.isfinite(val)
+
+    @pytest.mark.parametrize("params", [{"reference": "mode"}, {"baseline": "block"}])
+    def test_what_it_cannot_compute_is_refused_before_the_session(self, params):
+        with pytest.raises(ValueError, match="scp's"):
+            self._scp(**params)
 
     def test_scp_suppresses_alpha(self):
         """SCP (LP at 1 Hz) should have near-zero mean for a 10 Hz signal."""
-        obj = self._obj(highpass=0.0, lowpass=1.0)
-        data = _make_alpha_eeg(freq=10.0)  # pure alpha
-        prep = obj._scp_prep()
-        val, _ = obj._scp(data, **prep)
-        # Low-pass filtered 10 Hz sine → near zero mean
+        val, _ = self._scp(highpass=0.0, lowpass=1.0).timed(_make_alpha_eeg(freq=10.0))
         assert abs(val) < 1.0
 
     def test_scp_captures_dc_shift(self):
         """SCP should detect a DC offset in the signal."""
-        obj = self._obj()
-        data = _make_alpha_eeg() + 5.0  # add large DC offset
-        prep = obj._scp_prep()
-        val, _ = obj._scp(data, **prep)
+        val, _ = self._scp().timed(_make_alpha_eeg() + 5.0)
         assert abs(val) > 1.0
 
 
@@ -424,44 +386,36 @@ class TestSCPModality:
 
 
 class TestPAFModality:
-    def _obj(self, frange=(7.0, 13.0), method="welch", smoothing=0.85):
+    def _paf(self, winsize=None, **params):
         obj = _make_dummy_modality_mixin()
-        obj.params = {"frange": frange, "method": method, "smoothing": smoothing}
-        return obj
+        if winsize is not None:
+            obj.winsize = winsize
+        return _prepared(obj, "peak_alpha_freq", params)
 
     def test_the_estimate_starts_and_stays_in_the_band(self):
-        obj = self._obj(frange=(8.0, 12.0))
-        prep = obj._peak_alpha_freq_prep()
-        assert 8.0 <= prep["_paf_state"][0] <= 12.0
-        val, _ = obj._peak_alpha_freq(_make_alpha_eeg(freq=10.0), **prep)
+        paf = self._paf(frange=[8.0, 12.0])
+        assert 8.0 <= paf._paf <= 12.0
+        val, _ = paf.timed(_make_alpha_eeg(freq=10.0))
         assert isinstance(val, float) and 8.0 <= val <= 12.0
-        assert prep["_paf_state"][0] == val  # the state it keeps
+        assert paf._paf == val  # the state it keeps
 
     def test_resolution_follows_the_window(self):
         """Regression: Welch segments were capped at 256 samples, 1 Hz at
         256 Hz, whatever the window; a 4 s window now resolves 0.25 Hz."""
-        obj = self._obj(frange=(8.0, 13.0), smoothing=0.0)
-        obj.winsize = 4.0
-        t = np.arange(int(4 * obj._sfreq)) / obj._sfreq
-        data = np.tile(np.sin(2 * np.pi * 10.25 * t), (len(obj.rec_info["ch_names"]), 1))
-        val, _ = obj._peak_alpha_freq(data, **obj._peak_alpha_freq_prep())
+        paf = self._paf(winsize=4.0, frange=[8.0, 13.0], smoothing=0.0)
+        t = np.arange(int(4 * _SFREQ_ALPHA)) / _SFREQ_ALPHA
+        data = np.tile(np.sin(2 * np.pi * 10.25 * t), (_N_CHANNELS_ALPHA, 1))
+        val, _ = paf.timed(data)
         assert val == pytest.approx(10.25, abs=0.01)
 
     def test_paf_ema_smoothing(self):
         """High smoothing should make PAF change slowly between windows."""
-        obj_smooth = self._obj(smoothing=0.99)
-        obj_instant = self._obj(smoothing=0.0)
+        smooth, instant = self._paf(smoothing=0.99), self._paf(smoothing=0.0)
         data = _make_alpha_eeg(freq=10.0)
-        prep_s = obj_smooth._peak_alpha_freq_prep()
-        prep_i = obj_instant._peak_alpha_freq_prep()
-        # Set a very different initial state
-        prep_s["_paf_state"][0] = 8.0
-        prep_i["_paf_state"][0] = 8.0
-        # Apply two windows
+        smooth._paf = instant._paf = 8.0  # a very different starting estimate
         for _ in range(2):
-            val_s, _ = obj_smooth._peak_alpha_freq(data, **prep_s)
-            val_i, _ = obj_instant._peak_alpha_freq(data, **prep_i)
-        # Smoothed should change less from initial
+            val_s, _ = smooth.timed(data)
+            val_i, _ = instant.timed(data)
         assert abs(val_s - 8.0) < abs(val_i - 8.0)
 
 

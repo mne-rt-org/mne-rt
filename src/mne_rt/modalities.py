@@ -491,68 +491,6 @@ class ModalityMixin:
 
     # Prep methods  (run once before the main loop, return kwargs dict)
 
-    def _entropy_prep(self) -> dict:
-        sos = butter_bandpass(
-            self.params["frange"][0],
-            self.params["frange"][1],
-            self._sfreq,
-            order=5,
-        )
-        return {
-            "sos": sos,
-            "method": self.params["method"],
-            "psd_method": self.params["psd_method"],
-        }
-
-    def _argmax_freq_prep(self) -> dict:
-        if getattr(self, "raw_baseline", None) is None:
-            raise RuntimeError("Baseline recording must be completed before using 'argmax_freq'.")
-        f1, f2 = self.params["frange"]
-        # 0 Hz and Nyquist are not doubled in a one-sided spectrum, and 1/f is
-        # infinite at 0 Hz.
-        if not 0 < f1 < f2 < self._sfreq / 2:
-            raise ValueError(
-                f"argmax_freq: frange must lie strictly between 0 and {self._sfreq / 2:g} Hz "
-                f"(half the sampling rate), got {self.params['frange']}."
-            )
-        n_samples = int(self.winsize * self._sfreq)
-        fft_window = np.hanning(n_samples)
-        freqs = np.fft.rfftfreq(n_samples, d=1.0 / self._sfreq)
-        mask = (freqs >= f1) & (freqs <= f2)
-        freqs_band = freqs[mask]
-        if freqs_band.size < 3:  # a Gaussian has three parameters
-            raise ValueError(
-                f"argmax_freq: frange {self.params['frange']} holds {freqs_band.size} "
-                f"frequency bins at winsize={self.winsize:g} s; it needs at least 3. "
-                "Widen the band or lengthen the window."
-            )
-        # The background must cover the band it is subtracted from.
-        ap_params, _ = estimate_aperiodic_component(
-            raw_baseline=self.raw_baseline,
-            picks=self.picks,
-            method=self.params["method"],
-            freq_range=(min(1.0, f1), max(20.0, f2 + 5.0)),
-        )
-        ap_model = (10 ** ap_params[0]) / (freqs_band ** ap_params[1])
-        # The background is fitted on the baseline's spectrum, in V²/Hz; this puts
-        # each window's spectrum in the same units (one-sided, Hann-windowed).
-        psd_scale = 2.0 / (self._sfreq * np.sum(fft_window**2))
-        # A peak (not a dip) centred inside the band, no wider than the band.
-        bounds = ([0.0, f1, 1e-3], [np.inf, f2, f2 - f1])
-
-        def _gaussian(x: np.ndarray, a: float, mu: float, sigma: float) -> np.ndarray:
-            return a * np.exp(-((x - mu) ** 2) / (2 * sigma**2))
-
-        return {
-            "fft_window": fft_window,
-            "psd_scale": psd_scale,
-            "ap_model": ap_model,
-            "gaussian": _gaussian,
-            "mask": mask,
-            "freqs_band": freqs_band,
-            "bounds": bounds,
-        }
-
     def _source_power_prep(self) -> dict:
         method = self.params["method"]
         if method not in _SOURCE_METHODS:
@@ -766,73 +704,6 @@ class ModalityMixin:
     # Feature-extraction methods  (decorated with @timed)
 
     @timed
-    def _entropy(
-        self,
-        data: np.ndarray,
-        sos: np.ndarray,
-        method: str,
-        psd_method: Optional[str] = None,
-    ) -> float:
-        """Entropy of band-filtered M/EEG signals."""
-        data_filt = sosfiltfilt(sos, data)
-        if method == "AppEn":
-            ents = compute_app_entropy(data_filt)
-        elif method == "SampEn":
-            ents = compute_samp_entropy(data_filt)
-        elif method == "Spectral":
-            with np.errstate(invalid="ignore", divide="ignore"):  # flat channels: left out below
-                ents = compute_spect_entropy(
-                    sfreq=self._sfreq, data=data_filt, psd_method=psd_method
-                )
-        elif method == "SVD":
-            ents = compute_svd_entropy(data_filt)
-        else:
-            raise ValueError(
-                f"Unknown entropy method: {method!r}. "
-                "Expected one of 'AppEn', 'SampEn', 'Spectral', 'SVD'."
-            )
-        # A flat channel has no spectrum to normalise, so no entropy: leave it out.
-        ents = np.asarray(ents, dtype=float)
-        finite = np.isfinite(ents)
-        return float(ents[finite].mean()) if finite.any() else float("nan")
-
-    @timed
-    def _argmax_freq(
-        self,
-        data: np.ndarray,
-        fft_window: np.ndarray,
-        psd_scale: float,
-        ap_model: np.ndarray,
-        gaussian,
-        mask: np.ndarray,
-        freqs_band: np.ndarray,
-        bounds: tuple,
-    ) -> float:
-        """Individual peak frequency via aperiodic subtraction + Gaussian fit."""
-        psd = np.square(np.abs(np.fft.rfft(data * fft_window, axis=1))) * psd_scale
-        periodic_power = np.mean(psd[:, mask], axis=0) - ap_model
-
-        peak = periodic_power.max()
-        if np.isfinite(peak) and peak > 0:
-            sigma0 = min(1.0, bounds[1][2] / 2)
-            p0 = [1.0, freqs_band[np.argmax(periodic_power)], sigma0]
-            try:
-                # In units of the peak: at ~1e-11 V²/Hz the solver's tolerances
-                # stop it at its starting point.
-                popt, _ = curve_fit(
-                    gaussian, freqs_band, periodic_power / peak, p0=p0, bounds=bounds
-                )
-                return float(popt[1])
-            except (RuntimeError, ValueError):
-                pass
-        warn(
-            "argmax_freq: no peak above the 1/f background; returning 0 Hz.",
-            RuntimeWarning,
-            stacklevel=2,
-        )
-        return 0.0
-
-    @timed
     def _source_power(
         self,
         data: np.ndarray,
@@ -989,334 +860,6 @@ class ModalityMixin:
         """Cross-frequency coupling (modulation index) at sensor level."""
         comod.fit(data)
         return float(comod.comod_.mean())
-
-    # ERD/ERS
-
-    # Hjorth parameters
-
-    def _hjorth_prep(self) -> dict:
-        sos = butter_bandpass(
-            self.params["frange"][0],
-            self.params["frange"][1],
-            self._sfreq,
-            order=5,
-        )
-        measure = self.params.get("measure", "complexity")
-        if measure not in ("mobility", "complexity"):
-            raise ValueError(
-                f"hjorth's measure must be 'mobility' or 'complexity', not {measure!r}."
-            )
-        return {"sos": sos, "sfreq": float(self._sfreq), "measure": measure}
-
-    @timed
-    def _hjorth(self, data: np.ndarray, sos: np.ndarray, sfreq: float, measure: str) -> float:
-        """Hjorth mobility (in Hz) or complexity, averaged over channels.
-
-        Mobility follows the dominant frequency; complexity is 1 for a pure
-        sine and grows as the signal gets irregular. No FFT required.
-        """
-        x = sosfiltfilt(sos, data)
-        dx = np.diff(x, axis=1)
-        ddx = np.diff(dx, axis=1)
-
-        var_x = np.var(x, axis=1) + 1e-300
-        var_dx = np.var(dx, axis=1) + 1e-300
-        var_ddx = np.var(ddx, axis=1) + 1e-300
-
-        mobility = np.sqrt(var_dx / var_x)  # rad/sample
-        if measure == "mobility":
-            return float(mobility.mean() * sfreq / (2 * np.pi))
-        complexity = np.sqrt(var_ddx / var_dx) / mobility
-        return float(complexity.mean())
-
-    # Spectral centroid
-
-    def _spectral_centroid_prep(self) -> dict:
-        return {
-            "sfreq": self._sfreq,
-            "frange": self.params["frange"],
-        }
-
-    @timed
-    def _spectral_centroid(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        frange: tuple,
-    ) -> float:
-        """Frequency-weighted centre-of-mass of the PSD within a band (Hz).
-
-        High centroid → activity shifted towards the upper edge of the band
-        (useful for tracking alpha-peak drift or SMR centre-frequency).
-        """
-        n_samples = data.shape[1]
-        freqs = np.fft.rfftfreq(n_samples, d=1.0 / sfreq)
-        mask = (freqs >= frange[0]) & (freqs <= frange[1])
-        freqs_band = freqs[mask]
-
-        psd = np.abs(np.fft.rfft(data, axis=1)) ** 2
-        psd_band = psd[:, mask]
-
-        total = psd_band.sum(axis=1, keepdims=True) + 1e-300
-        centroid_per_ch = (psd_band * freqs_band[np.newaxis, :]).sum(axis=1) / total.squeeze()
-        return float(centroid_per_ch.mean())
-
-    # Instantaneous phase
-
-    def _instantaneous_phase_prep(self) -> dict:
-        return {
-            "sfreq": self._sfreq,
-            "frange": self.params["frange"],
-            "channel_indices": self.params.get("channel_indices"),
-        }
-
-    @timed
-    def _instantaneous_phase(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        frange: tuple,
-        channel_indices,
-    ) -> float:
-        """Instantaneous phase of the analytic signal at the window's last sample.
-
-        Returned in radians in ``[-pi, pi]``. The last sample is where the
-        zero-phase filter and the Hilbert transform are least accurate (about
-        77° off, median, on a clean alpha sine), so this is not a phase to time
-        stimulation by. The amplitude envelope that
-        :func:`~mne_rt.tools.compute_instantaneous_phase` also returns is
-        discarded here, since a modality yields one value per window; gate on
-        ``sensor_power`` in the same band if you need an amplitude criterion.
-        """
-        phase, _amplitude = compute_instantaneous_phase(
-            data, sfreq, frange, channel_indices=channel_indices
-        )
-        return float(phase)
-
-    # Microstates
-
-    def _microstates_prep(self) -> dict:
-        """Align the template maps with the acquired channels, once per session."""
-        if self.data_type != "eeg":
-            raise ValueError(
-                "microstates backfits average-referenced scalp maps and is defined "
-                f"for EEG only; this session has data_type={self.data_type!r}."
-            )
-        p = self.params
-        centers, tmpl_ch, names = microstate_tools.resolve_templates(
-            p["templates"], p["template_ch_names"], p["state_names"]
-        )
-        # Match by name: the acquired array excludes bad channels and follows
-        # the stream's order, which need not be the templates' order.
-        acquired = self._acquired_ch_names()
-        shared = [ch for ch in tmpl_ch if ch in acquired]
-        missing = [ch for ch in tmpl_ch if ch not in acquired]
-        if len(shared) < 3:
-            raise ValueError(
-                f"microstates: only {len(shared)} of the {len(tmpl_ch)} template "
-                "channels are in the acquired data; at least 3 are needed. Check "
-                "that template_ch_names use the stream's channel names."
-            )
-        if missing:
-            warn(
-                f"microstates: {len(missing)} template channel(s) are not in the "
-                f"acquired data (e.g. marked bad) and are left out of the fit: "
-                f"{', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}",
-                UserWarning,
-                stacklevel=2,
-            )
-
-        target = p["target_state"]
-        if isinstance(target, str):
-            if target not in names:
-                raise ValueError(
-                    f"microstates: target_state {target!r} is not one of the states {names}."
-                )
-            target = names.index(target)
-        elif not 0 <= int(target) < len(names):
-            raise ValueError(
-                f"microstates: target_state {target} is out of range for {len(names)} states."
-            )
-        if p["metric"] not in microstate_tools.METRICS:
-            raise ValueError(
-                f"microstates: metric must be one of {microstate_tools.METRICS}, got {p['metric']!r}."
-            )
-        frange = p["frange"]
-        sos = butter_bandpass(frange[0], frange[1], self._sfreq, order=5) if frange else None
-        return {
-            "picks": [acquired.index(ch) for ch in shared],
-            "templates_z": microstate_tools.zscore_templates(
-                centers[:, [tmpl_ch.index(ch) for ch in shared]]
-            ),
-            "target": int(target),
-            "metric": p["metric"],
-            "sos": sos,
-            "reject_edges": bool(p["reject_edges"]),
-            "sfreq": self._sfreq,
-        }
-
-    @timed
-    def _microstates(
-        self,
-        data: np.ndarray,
-        picks: list,
-        templates_z: np.ndarray,
-        target: int,
-        metric: str,
-        sos,
-        reject_edges: bool,
-        sfreq: float,
-    ) -> float:
-        """Metric of the target microstate in this window.
-
-        Backfitting and metrics follow pycrostates; see
-        :mod:`mne_rt.tools.microstates`.
-        """
-        x = data[picks]
-        # Without a band-pass, at least remove each channel's offset: a constant
-        # per-channel offset is itself a scalp map and would bias every fit.
-        x = sosfiltfilt(sos, x, axis=1) if sos is not None else x - x.mean(axis=1, keepdims=True)
-        labels, corr, gfp = microstate_tools.backfit(x, templates_z)
-        if reject_edges:
-            labels = microstate_tools.reject_edge_segments(labels)
-        return microstate_tools.microstate_parameters(labels, corr, gfp, sfreq, target)[metric]
-
-    # ERD/ERS laterality index
-
-    # Slow Cortical Potentials (SCP)
-
-    def _scp_prep(self) -> dict:
-        """Prep: build SOS low-pass (and optional high-pass) Butterworth filters."""
-        sfreq = self.rec_info["sfreq"]
-        lowpass = self.params["lowpass"]
-        highpass = self.params.get("highpass", 0.0)
-        reference = self.params.get("reference", "mean")
-        baseline = self.params.get("baseline")
-        if baseline not in (None, "trial"):
-            raise ValueError(f"scp's baseline must be None or 'trial', got {baseline!r}.")
-
-        nyq = sfreq / 2.0
-        sos_lp = butter(4, lowpass / nyq, btype="low", output="sos")
-
-        sos_hp = None
-        if highpass > 0.0:
-            sos_hp = butter(4, highpass / nyq, btype="high", output="sos")
-
-        return {
-            "sos_lp": sos_lp,
-            "sos_hp": sos_hp,
-            "reference": reference,
-        }
-
-    @timed
-    def _scp(
-        self,
-        data: np.ndarray,
-        sos_lp: np.ndarray,
-        sos_hp,
-        reference: str,
-    ) -> float:
-        """Slow Cortical Potential: mean amplitude of the DC-coupled slow signal.
-
-        Applies a low-pass (and optional high-pass) zero-phase Butterworth
-        filter to extract the slow envelope, then collapses channels via
-        mean or median and returns the temporal mean of the resulting signal.
-
-        Positive SCP → cortical deactivation; negative SCP → activation.
-        With ``baseline="trial"``, :meth:`record_main` reports the shift from
-        the value of the window that ends as each marker arrives instead (or
-        of the first later one with a value, with a warning).
-        """
-        sig = data.copy()
-
-        if sos_hp is not None:  # slow drifts, from an amplifier that is not DC-coupled
-            sig = sosfiltfilt(sos_hp, sig)
-        sig = sosfiltfilt(sos_lp, sig)
-        if reference == "median":
-            channel_summary = np.median(sig, axis=0)
-        else:
-            channel_summary = np.mean(sig, axis=0)
-
-        return float(channel_summary.mean())
-
-    # Peak Alpha Frequency (PAF) tracker
-
-    def _peak_alpha_freq_prep(self) -> dict:
-        """Prep: initialise EMA state for the real-time PAF tracker."""
-        sfreq = self.rec_info["sfreq"]
-        frange = self.params["frange"]
-        method = self.params.get("method", "welch")
-        smoothing = self.params.get("smoothing", 0.85)
-        # Welch segments as long as a window: resolution sfreq / window samples,
-        # the same for the baseline's estimate as for each window's.
-        nperseg = max(int(round(self.winsize * sfreq)), 8)
-
-        if hasattr(self, "raw_baseline") and self.raw_baseline is not None:
-            baseline_data = self._baseline_data()
-            mean_sig = baseline_data.mean(axis=0)
-            if method == "welch":
-                freqs_bl, psd_bl = welch(
-                    mean_sig, fs=sfreq, nperseg=min(nperseg, mean_sig.shape[-1])
-                )
-            else:
-                n = mean_sig.shape[-1]
-                fft_vals = np.abs(np.fft.rfft(mean_sig)) ** 2
-                freqs_bl = np.fft.rfftfreq(n, d=1.0 / sfreq)
-                psd_bl = fft_vals
-            mask_bl = (freqs_bl >= frange[0]) & (freqs_bl <= frange[1])
-            if mask_bl.any():
-                initial_paf = float(freqs_bl[mask_bl][np.argmax(psd_bl[mask_bl])])
-            else:
-                initial_paf = float((frange[0] + frange[1]) / 2.0)
-        else:
-            initial_paf = float((frange[0] + frange[1]) / 2.0)
-
-        return {
-            "sfreq": float(sfreq),
-            "frange": list(frange),
-            "method": method,
-            "smoothing": float(smoothing),
-            "nperseg": nperseg,
-            "_paf_state": [initial_paf],  # mutable reference cell for EMA state
-        }
-
-    @timed
-    def _peak_alpha_freq(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        frange: list,
-        method: str,
-        smoothing: float,
-        nperseg: int,
-        _paf_state: list,
-    ) -> float:
-        """Real-time peak alpha frequency (PAF) with exponential smoothing.
-
-        Computes the PSD of the current window (averaged across channels),
-        finds the dominant peak within *frange*, and updates an exponential
-        moving average (EMA) to suppress frame-to-frame jitter.
-
-        Returns the EMA-smoothed PAF in Hz.
-        """
-        mean_sig = data.mean(axis=0)
-        if method == "welch":
-            freqs, psd = welch(mean_sig, fs=sfreq, nperseg=min(nperseg, mean_sig.shape[-1]))
-        else:
-            n = mean_sig.shape[-1]
-            psd = np.abs(np.fft.rfft(mean_sig)) ** 2
-            freqs = np.fft.rfftfreq(n, d=1.0 / sfreq)
-
-        mask = (freqs >= frange[0]) & (freqs <= frange[1])
-        if mask.any():
-            peak_freq = float(freqs[mask][np.argmax(psd[mask])])
-        else:
-            peak_freq = float(_paf_state[0])  # no bin in the band: keep the estimate
-        # In place: the state outlives this call.
-        new_paf = (1.0 - smoothing) * peak_freq + smoothing * _paf_state[0]
-        _paf_state[0] = new_paf
-
-        return float(new_paf)
 
     # Connectivity Ratio
 
@@ -1739,6 +1282,510 @@ class IndividualPeakPower(_BuiltinModality):
         return _band_power(window, self._sfreq, self._band, "welch")
 
 
-for _cls in (SensorPower, BandRatio, ErdErs, Laterality, LateralityErdErs, IndividualPeakPower):
+# Time domain and spectral shape
+
+
+def _bandpass(ctx, frange):
+    """The order-5 Butterworth band-pass the time-domain modalities filter with."""
+    return butter_bandpass(frange[0], frange[1], ctx.sfreq, order=5)
+
+
+def _baseline_rows(ctx):
+    """The baseline's data, cut to the windows' rows."""
+    return ctx.stream.raw_baseline.get_data(picks=ctx.info["ch_names"])
+
+
+class Hjorth(_BuiltinModality):
+    """Hjorth mobility or complexity, averaged over channels.
+
+    Mobility, in Hz, follows the dominant frequency; complexity is 1 for a
+    pure sine and grows as the signal gets irregular. See :ref:`modality-hjorth`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band-pass applied first, ``(low, high)`` in Hz.
+    measure : {"complexity", "mobility"}
+        Which parameter to feed back.
+    """
+
+    name = "hjorth"
+
+    def __init__(self, frange=(8, 13), measure="complexity"):
+        self.frange = tuple(frange)
+        self.measure = measure
+
+    def prepare(self, ctx):
+        if self.measure not in ("mobility", "complexity"):
+            raise ValueError(
+                f"hjorth's measure must be 'mobility' or 'complexity', not {self.measure!r}."
+            )
+        self._sos = _bandpass(ctx, self.frange)
+        self._sfreq = float(ctx.sfreq)
+
+    def __call__(self, window):
+        x = sosfiltfilt(self._sos, window)
+        dx = np.diff(x, axis=1)
+        ddx = np.diff(dx, axis=1)
+        var_x = np.var(x, axis=1) + 1e-300
+        var_dx = np.var(dx, axis=1) + 1e-300
+        var_ddx = np.var(ddx, axis=1) + 1e-300
+        mobility = np.sqrt(var_dx / var_x)  # rad/sample
+        if self.measure == "mobility":
+            return float(mobility.mean() * self._sfreq / (2 * np.pi))
+        complexity = np.sqrt(var_ddx / var_dx) / mobility
+        return float(complexity.mean())
+
+
+class SpectralCentroid(_BuiltinModality):
+    """The spectrum's centre of mass within a band, in Hz, averaged over channels.
+
+    It rises as activity shifts towards the band's upper edge. See
+    :ref:`modality-spectral_centroid`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    """
+
+    name = "spectral_centroid"
+
+    def __init__(self, frange=(8, 13)):
+        self.frange = tuple(frange)
+
+    def prepare(self, ctx):
+        freqs = np.fft.rfftfreq(ctx.n_times, d=1.0 / ctx.sfreq)
+        self._mask = (freqs >= self.frange[0]) & (freqs <= self.frange[1])
+        if not self._mask.any():
+            raise ValueError(
+                f"{ctx.name}: frange={list(self.frange)} holds no frequency bin of "
+                f"{ctx.n_times / ctx.sfreq:g} s windows (resolution "
+                f"{ctx.sfreq / ctx.n_times:.3g} Hz): widen it or use longer windows."
+            )
+        self._freqs = freqs[self._mask]
+
+    def __call__(self, window):
+        psd_band = (np.abs(np.fft.rfft(window, axis=1)) ** 2)[:, self._mask]
+        total = psd_band.sum(axis=1, keepdims=True) + 1e-300
+        return float(((psd_band * self._freqs[np.newaxis, :]).sum(axis=1) / total.squeeze()).mean())
+
+
+def _gaussian(x, a, mu, sigma):
+    return a * np.exp(-((x - mu) ** 2) / (2 * sigma**2))
+
+
+class ArgmaxFreq(_BuiltinModality):
+    """The peak frequency above the 1/f background, from a Gaussian fit.
+
+    The background is fitted on the baseline once, before the session; each
+    window's band, less that background, is fitted with a Gaussian whose centre
+    is the value. A window with no peak above the background gives 0 Hz, with a
+    warning. See :ref:`modality-argmax_freq`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        Where the peak is sought, ``(low, high)`` in Hz.
+    method : {"welch", "multitaper"}
+        How the baseline's background is fitted.
+    """
+
+    name = "argmax_freq"
+    needs = ("baseline",)
+
+    def __init__(self, frange=(8, 13), method="welch"):
+        self.frange = tuple(frange)
+        self.method = method
+
+    def prepare(self, ctx):
+        f1, f2 = self.frange
+        # 0 Hz and Nyquist are not doubled in a one-sided spectrum, and 1/f is
+        # infinite at 0 Hz.
+        if not 0 < f1 < f2 < ctx.sfreq / 2:
+            raise ValueError(
+                f"argmax_freq: frange must lie strictly between 0 and {ctx.sfreq / 2:g} Hz "
+                f"(half the sampling rate), got {list(self.frange)}."
+            )
+        self._taper = np.hanning(ctx.n_times)
+        freqs = np.fft.rfftfreq(ctx.n_times, d=1.0 / ctx.sfreq)
+        self._mask = (freqs >= f1) & (freqs <= f2)
+        self._freqs = freqs[self._mask]
+        if self._freqs.size < 3:  # a Gaussian has three parameters
+            raise ValueError(
+                f"argmax_freq: frange {list(self.frange)} holds {self._freqs.size} "
+                f"frequency bins at winsize={ctx.n_times / ctx.sfreq:g} s; it needs at "
+                "least 3. Widen the band or lengthen the window."
+            )
+        # The background must cover the band it is subtracted from.
+        ap_params, _ = estimate_aperiodic_component(
+            raw_baseline=ctx.stream.raw_baseline,
+            picks=ctx.picks,
+            method=self.method,
+            freq_range=(min(1.0, f1), max(20.0, f2 + 5.0)),
+        )
+        self._background = (10 ** ap_params[0]) / (self._freqs ** ap_params[1])
+        # The background is fitted on the baseline's spectrum, in V²/Hz; this puts
+        # each window's spectrum in the same units (one-sided, Hann-windowed).
+        self._psd_scale = 2.0 / (ctx.sfreq * np.sum(self._taper**2))
+        # A peak (not a dip) centred inside the band, no wider than the band.
+        self._bounds = ([0.0, f1, 1e-3], [np.inf, f2, f2 - f1])
+
+    def __call__(self, window):
+        psd = np.square(np.abs(np.fft.rfft(window * self._taper, axis=1))) * self._psd_scale
+        periodic = np.mean(psd[:, self._mask], axis=0) - self._background
+        peak = periodic.max()
+        if np.isfinite(peak) and peak > 0:
+            sigma0 = min(1.0, self._bounds[1][2] / 2)
+            p0 = [1.0, self._freqs[np.argmax(periodic)], sigma0]
+            try:
+                # In units of the peak: at ~1e-11 V²/Hz the solver's tolerances
+                # stop it at its starting point.
+                popt, _ = curve_fit(
+                    _gaussian, self._freqs, periodic / peak, p0=p0, bounds=self._bounds
+                )
+                return float(popt[1])
+            except (RuntimeError, ValueError):
+                pass
+        warn(
+            "argmax_freq: no peak above the 1/f background; returning 0 Hz.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return 0.0
+
+
+class PeakAlphaFreq(_BuiltinModality):
+    """The strongest frequency in a band, smoothed from window to window.
+
+    Each window's spectrum, averaged over channels, gives a peak; the value is
+    an exponential moving average of the peaks, started from the baseline's
+    peak when there is a baseline. See :ref:`modality-peak_alpha_freq`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        Where the peak is sought, ``(low, high)`` in Hz.
+    method : {"welch", "fft"}
+        How each window's spectrum is estimated.
+    smoothing : float
+        The moving average's weight on the previous value: 0 follows each
+        window's peak, 0.99 moves very slowly.
+    """
+
+    name = "peak_alpha_freq"
+
+    def __init__(self, frange=(7, 13), method="welch", smoothing=0.85):
+        self.frange = tuple(frange)
+        self.method = method
+        self.smoothing = smoothing
+
+    def _peak(self, signal, fallback):
+        if self.method == "welch":
+            freqs, psd = welch(signal, fs=self._sfreq, nperseg=min(self._nperseg, signal.shape[-1]))
+        else:
+            psd = np.abs(np.fft.rfft(signal)) ** 2
+            freqs = np.fft.rfftfreq(signal.shape[-1], d=1.0 / self._sfreq)
+        mask = (freqs >= self.frange[0]) & (freqs <= self.frange[1])
+        return float(freqs[mask][np.argmax(psd[mask])]) if mask.any() else float(fallback)
+
+    def prepare(self, ctx):
+        self._sfreq = float(ctx.sfreq)
+        # Welch segments as long as a window: resolution sfreq / window samples,
+        # the same for the baseline's estimate as for each window's.
+        self._nperseg = max(ctx.n_times, 8)
+        middle = (self.frange[0] + self.frange[1]) / 2.0
+        if getattr(ctx.stream, "raw_baseline", None) is not None:
+            self._paf = self._peak(_baseline_rows(ctx).mean(axis=0), middle)
+        else:
+            self._paf = float(middle)
+
+    def __call__(self, window):
+        peak = self._peak(window.mean(axis=0), self._paf)  # no bin: keep the estimate
+        self._paf = (1.0 - self.smoothing) * peak + self.smoothing * self._paf
+        return float(self._paf)
+
+
+class Scp(_BuiltinModality):
+    """Slow cortical potential: the mean of the low-passed signal.
+
+    Positive is cortical deactivation, negative activation. With
+    ``baseline="trial"``, the value is the shift since the window that ends as
+    each marker arrives (or the first later one with a value, with a warning).
+    See :ref:`modality-scp`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    highpass : float
+        A high-pass cut-off in Hz, for an amplifier that is not DC-coupled;
+        0 leaves the signal DC-coupled.
+    lowpass : float
+        The low-pass cut-off in Hz.
+    reference : {"mean", "median"}
+        How the channels are collapsed.
+    baseline : None | "trial"
+        ``None`` feeds back the level, ``"trial"`` its shift since the latest
+        marker.
+    """
+
+    name = "scp"
+
+    def __init__(self, highpass=0.0, lowpass=1.0, reference="mean", baseline=None):
+        self.highpass = highpass
+        self.lowpass = lowpass
+        self.reference = reference
+        self.baseline = baseline
+
+    def prepare(self, ctx):
+        if self.baseline not in (None, "trial"):
+            raise ValueError(f"scp's baseline must be None or 'trial', got {self.baseline!r}.")
+        if self.reference not in ("mean", "median"):
+            raise ValueError(f"scp's reference must be 'mean' or 'median', got {self.reference!r}.")
+        nyq = ctx.sfreq / 2.0
+        self._sos_lp = butter(4, self.lowpass / nyq, btype="low", output="sos")
+        self._sos_hp = None
+        if self.highpass > 0.0:
+            self._sos_hp = butter(4, self.highpass / nyq, btype="high", output="sos")
+
+    def __call__(self, window):
+        sig = window
+        if self._sos_hp is not None:  # slow drifts, from an amplifier that is not DC-coupled
+            sig = sosfiltfilt(self._sos_hp, sig)
+        sig = sosfiltfilt(self._sos_lp, sig)
+        summary = np.median(sig, axis=0) if self.reference == "median" else np.mean(sig, axis=0)
+        return float(summary.mean())
+
+
+_ENTROPIES = ("AppEn", "SampEn", "Spectral", "SVD")
+
+
+class Entropy(_BuiltinModality):
+    """Entropy of the band-passed signal, averaged over channels.
+
+    A flat channel has no entropy and is left out. See :ref:`modality-entropy`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band-pass applied first, ``(low, high)`` in Hz.
+    method : {"AppEn", "SampEn", "Spectral", "SVD"}
+        Approximate, sample, spectral or SVD entropy.
+    psd_method : str
+        How the spectrum is estimated, with ``method="Spectral"``.
+    """
+
+    name = "entropy"
+
+    def __init__(self, frange=(8, 13), method="Spectral", psd_method="welch"):
+        self.frange = tuple(frange)
+        self.method = method
+        self.psd_method = psd_method
+
+    def prepare(self, ctx):
+        if self.method not in _ENTROPIES:
+            raise ValueError(
+                f"Unknown entropy method: {self.method!r}. Expected one of {list(_ENTROPIES)}."
+            )
+        self._sos = _bandpass(ctx, self.frange)
+        self._sfreq = ctx.sfreq
+
+    def __call__(self, window):
+        x = sosfiltfilt(self._sos, window)
+        if self.method == "AppEn":
+            ents = compute_app_entropy(x)
+        elif self.method == "SampEn":
+            ents = compute_samp_entropy(x)
+        elif self.method == "Spectral":
+            with np.errstate(invalid="ignore", divide="ignore"):  # flat channels: left out below
+                ents = compute_spect_entropy(sfreq=self._sfreq, data=x, psd_method=self.psd_method)
+        else:
+            ents = compute_svd_entropy(x)
+        ents = np.asarray(ents, dtype=float)
+        finite = np.isfinite(ents)
+        return float(ents[finite].mean()) if finite.any() else float("nan")
+
+
+class InstantaneousPhase(_BuiltinModality):
+    """The analytic signal's phase at the window's last sample, in radians.
+
+    The last sample is where the zero-phase filter and the Hilbert transform
+    are least accurate (about 77° off, median, on a clean alpha sine), so this
+    is not a phase to time stimulation by. See :ref:`modality-instantaneous_phase`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    channel_indices : list of int | None
+        The rows averaged first; ``None`` averages all channels.
+    """
+
+    name = "instantaneous_phase"
+
+    def __init__(self, frange=(8, 13), channel_indices=None):
+        self.frange = tuple(frange)
+        self.channel_indices = channel_indices
+
+    def prepare(self, ctx):
+        self._sfreq = ctx.sfreq
+
+    def __call__(self, window):
+        phase, _amplitude = compute_instantaneous_phase(
+            window, self._sfreq, self.frange, channel_indices=self.channel_indices
+        )
+        return float(phase)
+
+
+class Microstates(_BuiltinModality):
+    """A metric of one EEG microstate, from template maps backfitted to each window.
+
+    Backfitting and metrics follow pycrostates; see :mod:`mne_rt.tools.microstates`
+    and :ref:`modality-microstates`. The templates are matched to the windows'
+    channels by name; template channels missing from the session are left out,
+    with a warning.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    templates : array | pycrostates.cluster.ModKMeans | None
+        The maps, ``(n_states, n_channels)`` or ``(n_channels, n_states)``, or a
+        fitted ``ModKMeans``.
+    template_ch_names : list of str | None
+        The maps' channels; not needed for a ``ModKMeans``.
+    state_names : list of str | None
+        The states' names; taken from a ``ModKMeans`` if given.
+    target_state : int | str
+        The state fed back, by index or name.
+    metric : {"timecov", "meandurs", "occurrences", "gev", "mean_corr"}
+        What is fed back about it.
+    frange : tuple of float | None
+        The band the templates were fitted on; ``None`` only removes each
+        channel's offset.
+    reject_edges : bool
+        Whether to drop each window's first and last segment, as pycrostates
+        does; a 1 s window that is one segment would then be rejected entirely.
+    """
+
+    name = "microstates"
+
+    def __init__(
+        self,
+        templates=None,
+        template_ch_names=None,
+        state_names=None,
+        target_state=0,
+        metric="timecov",
+        frange=(2, 20),
+        reject_edges=False,
+    ):
+        self.templates = templates
+        self.template_ch_names = template_ch_names
+        self.state_names = state_names
+        self.target_state = target_state
+        self.metric = metric
+        self.frange = None if frange is None else tuple(frange)
+        self.reject_edges = reject_edges
+
+    def prepare(self, ctx):
+        data_type = getattr(ctx.stream, "data_type", "eeg")
+        if data_type != "eeg":
+            raise ValueError(
+                "microstates backfits average-referenced scalp maps and is defined "
+                f"for EEG only; this session has data_type={data_type!r}."
+            )
+        centers, tmpl_ch, names = microstate_tools.resolve_templates(
+            self.templates, self.template_ch_names, self.state_names
+        )
+        # Match by name: the windows exclude bad channels and follow the
+        # stream's order, which need not be the templates' order.
+        acquired = list(ctx.info["ch_names"])
+        shared = [ch for ch in tmpl_ch if ch in acquired]
+        missing = [ch for ch in tmpl_ch if ch not in acquired]
+        if len(shared) < 3:
+            raise ValueError(
+                f"microstates: only {len(shared)} of the {len(tmpl_ch)} template "
+                "channels are in the acquired data; at least 3 are needed. Check "
+                "that template_ch_names use the stream's channel names."
+            )
+        if missing:
+            warn(
+                f"microstates: {len(missing)} template channel(s) are not in the "
+                f"acquired data (e.g. marked bad) and are left out of the fit: "
+                f"{', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}",
+                UserWarning,
+                stacklevel=2,
+            )
+        target = self.target_state
+        if isinstance(target, str):
+            if target not in names:
+                raise ValueError(
+                    f"microstates: target_state {target!r} is not one of the states {names}."
+                )
+            target = names.index(target)
+        elif not 0 <= int(target) < len(names):
+            raise ValueError(
+                f"microstates: target_state {target} is out of range for {len(names)} states."
+            )
+        if self.metric not in microstate_tools.METRICS:
+            raise ValueError(
+                f"microstates: metric must be one of {microstate_tools.METRICS}, "
+                f"got {self.metric!r}."
+            )
+        self._picks = [acquired.index(ch) for ch in shared]
+        self._templates_z = microstate_tools.zscore_templates(
+            centers[:, [tmpl_ch.index(ch) for ch in shared]]
+        )
+        self._target = int(target)
+        self._sos = _bandpass(ctx, self.frange) if self.frange else None
+        self._sfreq = ctx.sfreq
+
+    def __call__(self, window):
+        x = window[self._picks]
+        # Without a band-pass, at least remove each channel's offset: a constant
+        # per-channel offset is itself a scalp map and would bias every fit.
+        if self._sos is not None:
+            x = sosfiltfilt(self._sos, x, axis=1)
+        else:
+            x = x - x.mean(axis=1, keepdims=True)
+        labels, corr, gfp = microstate_tools.backfit(x, self._templates_z)
+        if self.reject_edges:
+            labels = microstate_tools.reject_edge_segments(labels)
+        params = microstate_tools.microstate_parameters(
+            labels, corr, gfp, self._sfreq, self._target
+        )
+        return params[self.metric]
+
+
+for _cls in (
+    SensorPower,
+    BandRatio,
+    ErdErs,
+    Laterality,
+    LateralityErdErs,
+    IndividualPeakPower,
+    Hjorth,
+    SpectralCentroid,
+    ArgmaxFreq,
+    PeakAlphaFreq,
+    Scp,
+    Entropy,
+    InstantaneousPhase,
+    Microstates,
+):
     register_modality(_cls)
 del _cls

@@ -18,6 +18,38 @@ def _make_rt_stream(tmp_path, **kwargs):
     return RTStream(**defaults)
 
 
+def _prepared_modality(stream, name, params=None, n_times=None, *, instance=None):
+    """``name`` checked and prepared on ``stream`` as record_main does it.
+
+    ``params`` are ``modality_params``, nested or flat; ``instance`` names the
+    instance whose parameters to take from them (``"microstates@A"``).
+    """
+    import mne
+
+    from mne_rt._modality import SessionContext, check_needs, make_modality
+    from mne_rt.tools import get_params
+
+    params = get_params(None, name, params or {}, instance=instance)
+    modality = make_modality(stream, name, params)
+    info, sfreq = stream.rec_info, stream.rec_info["sfreq"]
+    rows = stream._acquired_ch_names()  # the windows' rows: bads left out
+    if rows != list(info["ch_names"]):
+        info = mne.pick_info(info, [info["ch_names"].index(ch) for ch in rows])
+    ctx = SessionContext(
+        name=instance or name,
+        base=name,
+        params=params,
+        sfreq=sfreq,
+        info=info,
+        n_times=n_times or int(round(stream.winsize * sfreq)),
+        picks=getattr(stream, "picks", None),
+        stream=stream,
+    )
+    check_needs(modality, ctx)
+    modality.prepare(ctx)
+    return modality
+
+
 def _make_baseline_raw(n_channels=8, sfreq=256.0, duration=2.0):
     import mne
 

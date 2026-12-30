@@ -141,6 +141,8 @@ neurofeedback and BCI applications.
 Instantaneous Phase
 ~~~~~~~~~~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.InstantaneousPhase`
+
 **Config key:** ``instantaneous_phase``
 
 The instantaneous phase and amplitude of the analytic signal in a target
@@ -176,6 +178,8 @@ when amplitude is high).
 
 EEG Microstates
 ~~~~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.Microstates`
 
 **Config key:** ``microstates``
 
@@ -244,6 +248,8 @@ the moment the target state dominates. It is therefore off by default:
 Slow Cortical Potentials
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.Scp`
+
 **Config key:** ``scp``
 
 Slow cortical potentials (SCP) are ultra-low-frequency shifts in cortical
@@ -294,6 +300,8 @@ negativity and positivity trials reward opposite directions:
 Peak Alpha Frequency
 ~~~~~~~~~~~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.PeakAlphaFreq`
+
 **Config key:** ``peak_alpha_freq``
 
 Real-time tracker of the individual peak alpha frequency (PAF), smoothed
@@ -331,6 +339,8 @@ the tracker persists correctly over the full session.
 
 Hjorth Parameters
 ~~~~~~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.Hjorth`
 
 **Config key:** ``hjorth``
 
@@ -370,6 +380,8 @@ is ``"complexity"`` (default) or ``"mobility"``, given in Hz
 Spectral Centroid
 ~~~~~~~~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.SpectralCentroid`
+
 **Config key:** ``spectral_centroid``
 
 The spectral centroid estimates the *centre of mass* of the power spectrum
@@ -404,6 +416,8 @@ activity consolidates near the lower edge.
 
 Entropy
 ~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.Entropy`
 
 **Config key:** ``entropy``
 
@@ -457,6 +471,8 @@ signal, as for a rhythm.
 
 Argmax Frequency
 ~~~~~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.ArgmaxFreq`
 
 **Config key:** ``argmax_freq``
 
