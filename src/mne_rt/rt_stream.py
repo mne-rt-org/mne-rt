@@ -62,6 +62,7 @@ from scipy.signal import sosfilt, sosfilt_zi
 from mne_rt import _record_options
 from mne_rt._acquisition import _AcquisitionLoop
 from mne_rt._logging import logger, set_log_level, verbose
+from mne_rt._modality import prepared
 from mne_rt._montage import builtin_montage
 from mne_rt._naming import MODALITY_SEP, osc_address_name, parse_modality, split_modality
 from mne_rt._report import _ReportMixin
@@ -3458,20 +3459,13 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             s.name: _get_params(self.config_file, s.base, self.modality_params, instance=s.name)
             for s in specs
         }
-        precomps: list[dict] = []
-        nf_fns: list = []
         for s in specs:
-            self.params = self.mod_params_dict[s.name]
-            fn = getattr(self, f"_{s.base}", None)
-            if not callable(fn):
-                raise NotImplementedError(f"Modality '{s.base}' is not implemented.")
             # Test the base, not the full name: "sensor_power@source" is a sensor
             # modality whose label happens to read "source".
             if "source" in s.base and picks is not None:
                 raise ValueError("'picks' must be None for source-space modalities.")
-            prep = getattr(self, f"_{s.base}_prep", None)
-            precomps.append(prep() if callable(prep) else {})
-            nf_fns.append(fn)
+        # Each checked for what it needs and prepared, once, before the session.
+        modalities = prepared(self, specs, self.mod_params_dict, picks=picks)
         # Not the last instance's params, for anything that reads it at window time.
         self.params = None
         # Reported as their shift since the latest marker: the reference is the first
@@ -4167,10 +4161,9 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             lsl_senders=lsl_senders,
             mods=mods,
             monitors=monitors,
-            nf_fns=nf_fns,
+            modalities=modalities,
             nf_queue=nf_queue,
             osc_senders=osc_senders,
-            precomps=precomps,
             psd_queue=psd_queue,
             raw_queue=raw_queue,
             signal_smoothing=signal_smoothing,
@@ -4382,7 +4375,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         abandoned = acq_thread.is_alive()
         if not abandoned:  # else the thread may still be using the features
             self._baseline_ref, self._baseline_ref_note = self._baseline_reference(
-                mods, nf_fns, precomps, signal_smoothing, normalized=zscore_normalize
+                mods, modalities, signal_smoothing, normalized=zscore_normalize
             )
             if self._baseline_ref:
                 # Shifts from each trial's start, which an absolute level does not describe.
@@ -5135,7 +5128,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             return []
         return [float(f) for f in np.atleast_1d(self.notch_freq)]
 
-    def _baseline_reference(self, mods, fns, precomps, smoothing, *, normalized):
+    def _baseline_reference(self, mods, modalities, smoothing, *, normalized):
         """Each feature over the baseline's windows, computed as the session
         computes it, smoothing included: the reference a run is compared with.
         Called after the session, so its feature calls change nothing it used.
@@ -5163,14 +5156,14 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             return None, "the baseline is shorter than one window"
         ref: dict = {}
         budget = _BASELINE_REF_SECONDS / max(1, len(mods))
-        for m, fn, pre in zip(mods, fns, precomps):
+        for m, modality in zip(mods, modalities):
             deadline = time.perf_counter() + budget
-            # A feature's state cells (lists) are copied: the session starts from its own.
-            pre = {k: list(v) if isinstance(v, list) else v for k, v in pre.items()}
+            # Its own copy of the feature's state: the session's stays as it ended.
+            modality = modality.fork()
             values, ema = [], None
             try:
                 for s in starts:
-                    v = float(fn(data[:, s : s + n], **pre)[0])
+                    v = float(modality(data[:, s : s + n]))
                     ema = (
                         v
                         if ema is None or not np.isfinite(ema)

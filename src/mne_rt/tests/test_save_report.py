@@ -997,6 +997,16 @@ def test_the_baseline_reference_is_computed_after_the_session(tmp_path, fast_clo
     assert "Cz is not in the baseline" in meta["baseline_reference_note"]
 
 
+def _as_modality(nf, fn, **kwargs):
+    """``fn`` as the session runs a built-in modality, prepared with ``kwargs``."""
+    from mne_rt._modality import _MixinModality
+
+    nf._feature = fn
+    modality = _MixinModality(nf, "feature")
+    modality._kwargs = kwargs
+    return modality
+
+
 def test_a_slow_feature_gets_a_bounded_reference(tmp_path, monkeypatch):
     from mne_rt import rt_stream
 
@@ -1014,7 +1024,7 @@ def test_a_slow_feature_gets_a_bounded_reference(tmp_path, monkeypatch):
         clock[0] += 0.02
         return float(np.var(data)), 0.0
 
-    ref, _ = nf._baseline_reference(["f"], [slow], [{}], 1.0, normalized=False)
+    ref, _ = nf._baseline_reference(["f"], [_as_modality(nf, slow)], 1.0, normalized=False)
     assert ref["f"]["n_windows"] == 3  # past 0.05 s after the third, of the 60 it could use
 
 
@@ -1031,7 +1041,8 @@ def test_the_baseline_reference_leaves_a_features_state_alone(tmp_path):
         _state[0] += 1.0
         return float(np.var(data)), 0.0
 
-    ref, why = nf._baseline_reference(["f"], [feature], [{"_state": cell}], 1.0, normalized=False)
+    modality = _as_modality(nf, feature, _state=cell)
+    ref, why = nf._baseline_reference(["f"], [modality], 1.0, normalized=False)
     assert cell == [10.0]
     # Windows of 1 s every 0.5 s, as the session's.
     data = nf.raw_baseline.get_data()
