@@ -123,6 +123,130 @@ def test_what_a_modality_needs_is_checked_before_the_session(tmp_path, array_inf
         _session(tmp_path, array_info, modality="test_variance")
 
 
+def test_an_instance_runs_beside_the_built_ins(tmp_path, array_info):
+    """Judged, saved and listed under its own name, as a built-in is."""
+    import json
+
+    from mne_rt import ThresholdProtocol
+
+    mine = _Variance(gain=1e12)
+    mine.name = "my_variance@left"
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info, duration=20.0), array_info, n_repeat=np.inf)
+    try:
+        nf.record_main(
+            duration=3.0,
+            winsize=1.0,
+            viewers=[],
+            modality=["sensor_power", mine],
+            protocol={"my_variance@left": ThresholdProtocol(threshold=0.0)},
+        )
+    finally:
+        nf._disconnect()
+    assert not hasattr(mine, "seen")  # the session ran its own copy
+    values = nf.nf_data["my_variance@left"]
+    assert len(values) == len(nf.nf_data["sensor_power"]) > 2 and min(values) > 0
+    saved = json.loads(nf.save()["nf_data"].read_text())
+    assert saved["meta"]["modalities"] == ["sensor_power", "my_variance@left"]
+    assert saved["data"]["my_variance@left"] == pytest.approx(values)
+    assert len(saved["data"]["rewarded_my_variance@left"]) == len(values)
+
+
+class _Named(_Variance):
+    def __init__(self, name, needs=()):
+        self.name, self.needs = name, needs
+
+
+@pytest.mark.parametrize(
+    ("given", "kwargs", "error", "match"),
+    [
+        (object(), {}, TypeError, "names and Modality instances"),
+        (_Named(""), {}, ValueError, "has no name"),
+        (_Named("two words"), {}, ValueError, "plain name"),
+        (_Named("sensor_power@mine"), {}, ValueError, "a modality's name already"),
+        (_Named("rewarded_sensor_power"), {}, ValueError, "the saved files use"),
+        (_Named("snr_db"), {}, ValueError, "the saved files use"),
+        (_Named("mine", needs=("forward",)), {}, ValueError, "needs has"),
+        (
+            _Named("mine@a"),
+            {"modality_params": {"mine@a": {"gain": 2.0}}},
+            ValueError,
+            "pass its parameters to its constructor",
+        ),
+    ],
+)
+def test_an_instance_that_cannot_run_is_refused_before_the_session(
+    tmp_path, array_info, given, kwargs, error, match
+):
+    with pytest.raises(error, match=match):
+        _session(tmp_path, array_info, modality=["sensor_power", given], **kwargs)
+
+
+class _Odd(Modality):
+    """Falsy, raises on every other window, and tries to write to its window."""
+
+    name = "test_odd"
+
+    def __len__(self):
+        return 0
+
+    def prepare(self, ctx):
+        self.calls = 0
+
+    def __call__(self, window):
+        self.calls += 1
+        if self.calls % 2 == 0:
+            raise np.linalg.LinAlgError("SVD did not converge")
+        try:
+            window[0, 0] = 1.0
+        except ValueError:
+            return 1.0
+        return 0.0
+
+
+def test_a_failing_window_is_nan_and_the_session_goes_on(tmp_path, array_info, caplog):
+    mine = _Odd()
+    nf = _session(tmp_path, array_info, modality=["sensor_power", mine])
+    values = np.asarray(nf.nf_data["test_odd"])
+    assert len(values) == len(nf.nf_data["sensor_power"]) > 3
+    assert values[0] == 1.0 and np.isnan(values[1])  # the window is read-only
+    assert sum("failed on a window" in r.getMessage() for r in caplog.records) == 1
+    assert not hasattr(mine, "calls")  # its own state stays its own, run after run
+    again = _session(tmp_path, array_info, modality=mine)
+    assert again.nf_data["test_odd"][0] == 1.0  # started afresh
+
+
+def test_only_the_built_in_source_modalities_refuse_picks(tmp_path, array_info, registered):
+    """A name that merely contains "source" is not a source-space modality."""
+    _REGISTRY["resource_index"] = _REGISTRY.pop(_Variance.name)
+    nf = _session(tmp_path, array_info, modality="resource_index", picks=["C3", "C4"])
+    assert len(nf.nf_data["resource_index"]) > 2
+
+
+def test_register_modality_is_a_class_decorator(monkeypatch):
+    from mne_rt import register_modality as public
+    from mne_rt._modality import registered_defaults
+
+    monkeypatch.setattr("mne_rt._modality._REGISTRY", {})
+
+    @public
+    class Gained(_Variance):
+        name = "test_gained"
+
+    assert registered_defaults() == {"test_gained": {"gain": 1.0}}
+    with pytest.raises(ValueError, match="exists already"):
+
+        @public
+        class Other(_Variance):
+            name = "test_gained"
+
+    with pytest.raises(ValueError, match="plain name"):
+
+        @public
+        class Labelled(_Variance):
+            name = "test_gained@x"
+
+
 class _NoDefault(Modality):
     name = "test_no_default"
 
@@ -148,7 +272,7 @@ class _UnknownNeed(Modality):
     [
         (dict, TypeError, "must subclass Modality"),
         (_NoDefault, TypeError, "has no default"),
-        (_Clash, ValueError, "exists already"),
+        (_Clash, ValueError, "a modality.s name already"),
         (_BadName, ValueError, "plain name"),
         (_UnknownNeed, ValueError, "needs has"),
     ],

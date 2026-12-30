@@ -62,9 +62,17 @@ from scipy.signal import sosfilt, sosfilt_zi
 from mne_rt import _record_options
 from mne_rt._acquisition import _AcquisitionLoop
 from mne_rt._logging import logger, set_log_level, verbose
-from mne_rt._modality import prepared
+from mne_rt._modality import Modality, _check_instances, prepared
 from mne_rt._montage import builtin_montage
-from mne_rt._naming import MODALITY_SEP, osc_address_name, parse_modality, split_modality
+from mne_rt._naming import (
+    MODALITY_SEP,
+    RESERVED_COLUMNS,
+    RESERVED_PREFIXES,
+    SOURCE_MODALITIES,
+    osc_address_name,
+    parse_modality,
+    split_modality,
+)
 from mne_rt._report import _ReportMixin
 from mne_rt._saving import _BASELINE_ID, _SaveMixin
 from mne_rt._session import _Session
@@ -2804,7 +2812,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
     def record_main(
         self,
         duration: float,
-        modality: Union[str, list[str]] = "sensor_power",
+        modality: Union[str, Modality, list[Union[str, Modality]]] = "sensor_power",
         picks: Optional[Union[str, list[str]]] = None,
         winsize: float = 1.0,
         *,
@@ -2846,7 +2854,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         ----------
         duration : float
             Total recording length in seconds.
-        modality : str | list of str, default "sensor_power"
+        modality : str | Modality | list of str or Modality, default "sensor_power"
             NF feature(s) to extract, by name (each one's defaults are on the
             :ref:`modalities` page).  Multiple modalities are extracted in
             parallel.  Available modalities:
@@ -2867,6 +2875,12 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             ``modality_params``).  The label distinguishes the instances
             everywhere they appear: plot traces, protocol keys, combiner
             feature names, OSC addresses, LSL channels and saved columns.
+
+            A :class:`~mne_rt.Modality` instance runs your own feature, under
+            its ``name`` (see :ref:`custom-modalities`); it takes its parameters
+            in its constructor, not from ``modality_params``. A subclass
+            registered with :func:`~mne_rt.register_modality` can also be
+            given by name.
         picks : str | list of str | None, default None
             Channel selection passed to the LSL stream.  ``None`` uses all
             available channels.  Must be ``None`` for source-space modalities.
@@ -3339,7 +3353,11 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         # A name may carry an instance label ("source_connectivity@theta"): the base
         # picks the config and method, the full name keys the instance's state.
-        specs = [parse_modality(m) for m in ([modality] if isinstance(modality, str) else modality)]
+        given = [modality] if isinstance(modality, (str, Modality)) else list(modality)
+        _check_instances(given, modality_params)
+        # Instances run as given, under their own names; the names select the rest.
+        instances = {m.name: m for m in given if isinstance(m, Modality)}
+        specs = [parse_modality(m.name if isinstance(m, Modality) else m) for m in given]
         mods = [s.name for s in specs]
         _dupes = sorted({m for m in mods if mods.count(m) > 1})
         if _dupes:
@@ -3456,16 +3474,17 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         self.executor = ThreadPoolExecutor(max_workers=len(mods))
         self.mod_params_dict = {
-            s.name: _get_params(self.config_file, s.base, self.modality_params, instance=s.name)
+            s.name: {}
+            if s.name in instances
+            else _get_params(self.config_file, s.base, self.modality_params, instance=s.name)
             for s in specs
         }
         for s in specs:
-            # Test the base, not the full name: "sensor_power@source" is a sensor
-            # modality whose label happens to read "source".
-            if "source" in s.base and picks is not None:
+            # The base, not the full name: "sensor_power@source" is a sensor modality.
+            if s.base in SOURCE_MODALITIES and picks is not None:
                 raise ValueError("'picks' must be None for source-space modalities.")
         # Each checked for what it needs and prepared, once, before the session.
-        modalities = prepared(self, specs, self.mod_params_dict, picks=picks)
+        modalities = prepared(self, specs, self.mod_params_dict, picks=picks, instances=instances)
         # Not the last instance's params, for anything that reads it at window time.
         self.params = None
         # Reported as their shift since the latest marker: the reference is the first
@@ -3534,10 +3553,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                 )
             # The combined trace shares namespaces with the modalities, the
             # per-modality scales and labels, and the columns save() writes.
-            _reserved = set(mods) | {"snr_db"} | set(scales_dict)
-            if combined_name in _reserved or combined_name.startswith(
-                ("reward_", "rewarded_", "threshold_")
-            ):
+            _reserved = set(mods) | RESERVED_COLUMNS | set(scales_dict)
+            if combined_name in _reserved or combined_name.startswith(RESERVED_PREFIXES):
                 raise ValueError(
                     f"`combined_name` {combined_name!r} is already in use — it collides with "
                     "an active modality, a built-in modality name (whose display scale and "
@@ -4645,7 +4662,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
     def replay(
         self,
         fname: str,
-        modality: Union[str, list[str]] = "sensor_power",
+        modality: Union[str, Modality, list[Union[str, Modality]]] = "sensor_power",
         duration: Optional[float] = None,
         winsize: float = 1.0,
         verbose: Union[bool, str, None] = None,
@@ -4670,8 +4687,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         fname : str
             Path to any MNE-readable recording
             (``.fif``, ``.vhdr``, ``.edf``, ``.bdf``, ``.set``, …).
-        modality : str | list of str, default "sensor_power"
-            NF modality(ies) to extract.
+        modality : str | Modality | list of str or Modality, default "sensor_power"
+            NF modality(ies) to extract, as :meth:`record_main` takes them.
         duration : float | None, default None
             Duration of replay in seconds.  ``None`` infers the full recording
             length from the file.
@@ -5163,7 +5180,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             values, ema = [], None
             try:
                 for s in starts:
-                    v = float(modality(data[:, s : s + n]))
+                    v = float(modality.timed(data[:, s : s + n])[0])
                     ema = (
                         v
                         if ema is None or not np.isfinite(ema)

@@ -27,6 +27,13 @@ from dataclasses import dataclass
 MODALITY_SEP = "@"
 """Separator between a base modality and its instance label."""
 
+SOURCE_MODALITIES = frozenset({"source_power", "source_connectivity", "source_graph"})
+"""The built-in modalities computed in source space."""
+
+RESERVED_COLUMNS = frozenset({"snr_db"})
+RESERVED_PREFIXES = ("reward_", "rewarded_", "threshold_")
+"""Names save() writes beside the modalities' own columns, which no feature may take."""
+
 OSC_SEP_REPLACEMENT = "_"
 """What :func:`osc_address_name` maps :data:`MODALITY_SEP` to.
 

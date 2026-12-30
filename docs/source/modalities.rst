@@ -9,6 +9,8 @@ its parameters, with their defaults. The :ref:`real-time features tutorials
 config key, with ``modality=`` in :meth:`~mne_rt.RTStream.record_main` or
 ``--modality`` in the :doc:`command line <cli>`, and change a default with
 ``modality_params``, e.g. ``modality_params={"sensor_power": {"frange": [4, 8]}}``.
+To run a feature that is not among them, write your own (see
+:ref:`custom-modalities`).
 
 .. contents::
    :local:
@@ -721,6 +723,23 @@ Probability of ``decoder.classes_[class_index]`` from a fitted
 one is not a pure function of a scalar config value — it queries a stateful,
 externally-fitted CSP/Scaler + classifier pipeline. See :doc:`decoding` for
 the full guide (fitting offline, attaching, validation, and caveats).
+
+----
+
+.. _custom-modalities:
+
+Your own modality
+~~~~~~~~~~~~~~~~~
+
+A feature that is not among these is a :class:`~mne_rt.Modality` subclass: a
+``name``, its parameters in ``__init__`` (each with a default), a
+:meth:`~mne_rt.Modality.prepare` run once before the session, and a call that
+turns one window, ``(n_channels, n_times)``, into one value. Give an instance
+to ``modality=``, alone or beside built-in names; its values are smoothed,
+z-scored, judged, sent, shown and saved under its name. Register the class with
+:func:`~mne_rt.register_modality` to select it by name, with
+``modality_params`` and instance labels, as above. The
+:ref:`sphx_glr_auto_examples_features_ex_custom_modality.py` example writes one.
 
 ----
 
