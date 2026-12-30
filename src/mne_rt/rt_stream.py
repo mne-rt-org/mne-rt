@@ -62,7 +62,7 @@ from scipy.signal import sosfilt, sosfilt_zi
 from mne_rt import _record_options
 from mne_rt._acquisition import _AcquisitionLoop
 from mne_rt._logging import logger, set_log_level, verbose
-from mne_rt._modality import Modality, _check_instances, prepared
+from mne_rt._modality import Modality, _check_instances, _params_of, prepared
 from mne_rt._montage import builtin_montage
 from mne_rt._naming import (
     MODALITY_SEP,
@@ -3474,7 +3474,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         self.executor = ThreadPoolExecutor(max_workers=len(mods))
         self.mod_params_dict = {
-            s.name: {}
+            # An instance's own, for the band its SNR and viewers show.
+            s.name: _params_of(instances[s.name])
             if s.name in instances
             else _get_params(self.config_file, s.base, self.modality_params, instance=s.name)
             for s in specs

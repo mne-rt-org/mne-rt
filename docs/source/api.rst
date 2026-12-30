@@ -40,6 +40,20 @@ beside the built-in modalities (see :ref:`custom-modalities`).
    mne_rt.SessionContext
    mne_rt.register_modality
 
+The built-in modalities, as classes: give one to ``modality=`` to run it with
+parameters of your own (see :ref:`modalities` for each one's formula).
+
+.. autosummary::
+   :toctree: generated/
+   :nosignatures:
+
+   mne_rt.modalities.SensorPower
+   mne_rt.modalities.BandRatio
+   mne_rt.modalities.ErdErs
+   mne_rt.modalities.Laterality
+   mne_rt.modalities.LateralityErdErs
+   mne_rt.modalities.IndividualPeakPower
+
 Source space
 ------------
 

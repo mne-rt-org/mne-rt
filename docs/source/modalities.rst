@@ -23,6 +23,8 @@ To run a feature that is not among them, write your own (see
 Sensor Power
 ~~~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.SensorPower`
+
 **Config key:** ``sensor_power``
 
 Mean spectral power across selected channels within a target frequency band.
@@ -46,6 +48,8 @@ where :math:`\mathcal{F}` is the set of discrete frequency bins in the band.
 Band Ratio
 ~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.BandRatio`
+
 **Config key:** ``band_ratio``
 
 Ratio of mean band power in two frequency bands.
@@ -66,6 +70,8 @@ engagement.
 
 ERD / ERS
 ~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.ErdErs`
 
 **Config key:** ``erd_ers``
 
@@ -89,6 +95,8 @@ indicate synchronisation (power increase).
 Laterality
 ~~~~~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.Laterality`
+
 **Config key:** ``laterality``
 
 Inter-hemispheric log power asymmetry between right and left electrode sets.
@@ -109,6 +117,8 @@ The logarithmic transformation renders the index symmetric around zero.
 
 Laterality ERD/ERS
 ~~~~~~~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.LateralityErdErs`
 
 **Config key:** ``laterality_erd_ers``
 
@@ -479,6 +489,8 @@ individual alpha frequency (IAF) during rest or task conditions.
 
 Individual Peak Power
 ~~~~~~~~~~~~~~~~~~~~~
+
+**Class:** :class:`~mne_rt.modalities.IndividualPeakPower`
 
 **Config key:** ``individual_peak_power``
 

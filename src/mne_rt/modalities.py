@@ -29,6 +29,7 @@ New modalities added:
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import Optional
 from warnings import warn
@@ -49,6 +50,7 @@ from scipy.optimize import curve_fit
 from scipy.signal import butter, sosfiltfilt, welch
 
 from mne_rt._logging import logger
+from mne_rt._modality import Modality, register_modality
 from mne_rt.source import SourceModel, _roi_sides, atlas_nodes, resolve_rois
 from mne_rt.tools import (
     butter_bandpass,
@@ -231,9 +233,9 @@ class ModalityMixin:
     Notes
     -----
     All methods are private (single-underscore prefix) and are called
-    internally by :meth:`~mne_rt.RTStream.record_main`.  To extend MNE-RT with a
-    custom modality, sub-class :class:`~mne_rt.RTStream` and add a matching
-    ``_<name>_prep`` / ``_<name>`` pair following the same pattern.
+    internally by :meth:`~mne_rt.RTStream.record_main`. The modalities move from
+    here to classes of their own, such as :class:`SensorPower`; a modality of
+    your own is a :class:`~mne_rt.Modality` subclass.
 
     Examples
     --------
@@ -488,49 +490,6 @@ class ModalityMixin:
         return inv
 
     # Prep methods  (run once before the main loop, return kwargs dict)
-
-    def _sensor_power_prep(self) -> dict:
-        return {
-            "sfreq": self.rec_info["sfreq"],
-            "frange": self.params["frange"],
-            "method": self.params["method"],
-            "relative": self.params["relative"],
-        }
-
-    def _band_ratio_prep(self) -> dict:
-        return {
-            "sfreq": self.rec_info["sfreq"],
-            "frange_1": self.params["frange_1"],
-            "frange_2": self.params["frange_2"],
-            "method": self.params["method"],
-        }
-
-    def _individual_peak_power_prep(self) -> dict:
-        if getattr(self, "raw_baseline", None) is None:
-            raise RuntimeError(
-                "individual_peak_power requires a completed baseline recording. "
-                "Call record_baseline() first."
-            )
-        _, peak_params_ = estimate_aperiodic_component(
-            raw_baseline=self.raw_baseline,
-            picks=self.picks,
-            method=self.params["method"],
-        )
-        # Rows are (centre frequency, power above the aperiodic fit, bandwidth).
-        lo, hi = self.params["frange"]
-        candidates = [p for p in np.atleast_2d(peak_params_) if lo < p[0] < hi]
-        if candidates:
-            # The strongest: a noisy baseline often shows a rhythm as several peaks.
-            cf = float(max(candidates, key=lambda p: p[1])[0])
-        else:
-            cf = (lo + hi) / 2.0
-            warn(
-                "individual_peak_power: no spectral peak in the band in the baseline; "
-                f"centre frequency defaulted to mid-range ({cf:.1f} Hz).",
-                UserWarning,
-                stacklevel=2,
-            )
-        return {"sfreq": self._sfreq, "freq_var": 2.0, "cf": cf}
 
     def _entropy_prep(self) -> dict:
         sos = butter_bandpass(
@@ -807,51 +766,6 @@ class ModalityMixin:
     # Feature-extraction methods  (decorated with @timed)
 
     @timed
-    def _sensor_power(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        frange: tuple,
-        method: str = "welch",
-        relative: bool = False,
-    ) -> float:
-        """Mean band power across channels at sensor level."""
-        bp = compute_bandpower(data, sfreq, frange, method=method, relative=relative)
-        return float(bp.mean())
-
-    @timed
-    def _band_ratio(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        frange_1: tuple,
-        frange_2: tuple,
-        method: str = "welch",
-    ) -> float:
-        """Power ratio between two frequency bands."""
-        bp1 = compute_bandpower(data, sfreq, tuple(frange_1), method=method, relative=False)
-        bp2 = compute_bandpower(data, sfreq, tuple(frange_2), method=method, relative=False)
-        return float(bp1.mean() / (bp2.mean() + 1e-30))
-
-    @timed
-    def _individual_peak_power(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        freq_var: float,
-        cf: float,
-    ) -> float:
-        """Band power in a narrow window around the individual peak frequency."""
-        bp = compute_bandpower(
-            data,
-            sfreq,
-            (cf - freq_var, cf + freq_var),
-            method="welch",
-            relative=False,
-        )
-        return float(bp.mean())
-
-    @timed
     def _entropy(
         self,
         data: np.ndarray,
@@ -1078,105 +992,6 @@ class ModalityMixin:
 
     # ERD/ERS
 
-    def _erd_ers_prep(self) -> dict:
-        if not hasattr(self, "raw_baseline") or self.raw_baseline is None:
-            raise RuntimeError(
-                "erd_ers requires a completed baseline recording. Call record_baseline() first."
-            )
-        baseline_power = compute_bandpower(
-            self._baseline_data(),
-            sfreq=self._sfreq,
-            band=tuple(self.params["frange"]),
-            method=self.params["method"],
-            relative=False,
-        ).mean()
-        return {
-            "sfreq": self._sfreq,
-            "frange": self.params["frange"],
-            "method": self.params["method"],
-            "baseline_power": float(baseline_power),
-        }
-
-    @timed
-    def _erd_ers(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        frange: tuple,
-        method: str,
-        baseline_power: float,
-    ) -> float:
-        """Event-related desynchronisation / synchronisation (%).
-
-        Positive values = synchronisation (ERS); negative = desynchronisation (ERD).
-        """
-        current_power = compute_bandpower(
-            data, sfreq, tuple(frange), method=method, relative=False
-        ).mean()
-        return float((current_power - baseline_power) / (baseline_power + 1e-300) * 100.0)
-
-    # Laterality
-
-    def _laterality_prep(self) -> dict:
-        ch_names = self._acquired_ch_names()  # data excludes bads; rec_info does not
-
-        def _is_left(name: str) -> bool:
-            # 10-20 convention: trailing odd digit → left hemisphere
-            for i in range(len(name) - 1, -1, -1):
-                if name[i].isdigit():
-                    return int(name[i]) % 2 == 1
-            return False
-
-        def _is_right(name: str) -> bool:
-            for i in range(len(name) - 1, -1, -1):
-                if name[i].isdigit():
-                    return int(name[i]) % 2 == 0
-            return False
-
-        lh_idx = [i for i, ch in enumerate(ch_names) if _is_left(ch)]
-        rh_idx = [i for i, ch in enumerate(ch_names) if _is_right(ch)]
-
-        if not lh_idx or not rh_idx:
-            warn(
-                "laterality: could not auto-detect left/right channels from names; "
-                "splitting by index instead.",
-                UserWarning,
-                stacklevel=2,
-            )
-            mid = len(ch_names) // 2
-            lh_idx = list(range(mid))
-            rh_idx = list(range(mid, len(ch_names)))
-
-        return {
-            "sfreq": self._sfreq,
-            "frange": self.params["frange"],
-            "method": self.params["method"],
-            "lh_idx": lh_idx,
-            "rh_idx": rh_idx,
-        }
-
-    @timed
-    def _laterality(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        frange: tuple,
-        method: str,
-        lh_idx: list,
-        rh_idx: list,
-    ) -> float:
-        """Inter-hemispheric power asymmetry: log(P_right) − log(P_left).
-
-        Positive → right dominance; negative → left dominance.
-        """
-        lh_power = compute_bandpower(
-            data[lh_idx], sfreq, tuple(frange), method=method, relative=False
-        ).mean()
-        rh_power = compute_bandpower(
-            data[rh_idx], sfreq, tuple(frange), method=method, relative=False
-        ).mean()
-        return float(np.log(rh_power + 1e-300) - np.log(lh_power + 1e-300))
-
     # Hjorth parameters
 
     def _hjorth_prep(self) -> dict:
@@ -1367,100 +1182,6 @@ class ModalityMixin:
         return microstate_tools.microstate_parameters(labels, corr, gfp, sfreq, target)[metric]
 
     # ERD/ERS laterality index
-
-    def _laterality_erd_ers_prep(self) -> dict:
-        """Prep: detect hemispheric channel indices + compute baseline powers."""
-        if not hasattr(self, "raw_baseline") or self.raw_baseline is None:
-            raise RuntimeError(
-                "laterality_erd_ers requires a completed baseline recording. "
-                "Call record_baseline() first."
-            )
-        ch_names = self._acquired_ch_names()  # data excludes bads; rec_info does not
-
-        def _is_left(name):
-            for i in range(len(name) - 1, -1, -1):
-                if name[i].isdigit():
-                    return int(name[i]) % 2 == 1
-            return False
-
-        def _is_right(name):
-            for i in range(len(name) - 1, -1, -1):
-                if name[i].isdigit():
-                    return int(name[i]) % 2 == 0
-            return False
-
-        lh_idx = [i for i, ch in enumerate(ch_names) if _is_left(ch)]
-        rh_idx = [i for i, ch in enumerate(ch_names) if _is_right(ch)]
-        if not lh_idx or not rh_idx:
-            warn(
-                "laterality_erd_ers: hemispheric auto-detection failed; splitting by index.",
-                UserWarning,
-                stacklevel=2,
-            )
-            mid = len(ch_names) // 2
-            lh_idx = list(range(mid))
-            rh_idx = list(range(mid, len(ch_names)))
-
-        baseline_data = self._baseline_data()
-        frange = tuple(self.params["frange"])
-        method = self.params["method"]
-        baseline_lh = float(
-            compute_bandpower(
-                baseline_data[lh_idx], self._sfreq, frange, method=method, relative=False
-            ).mean()
-        )
-        baseline_rh = float(
-            compute_bandpower(
-                baseline_data[rh_idx], self._sfreq, frange, method=method, relative=False
-            ).mean()
-        )
-
-        return {
-            "sfreq": self._sfreq,
-            "frange": frange,
-            "method": method,
-            "lh_idx": lh_idx,
-            "rh_idx": rh_idx,
-            "baseline_lh": baseline_lh,
-            "baseline_rh": baseline_rh,
-        }
-
-    @timed
-    def _laterality_erd_ers(
-        self,
-        data: np.ndarray,
-        sfreq: float,
-        frange: tuple,
-        method: str,
-        lh_idx: list,
-        rh_idx: list,
-        baseline_lh: float,
-        baseline_rh: float,
-    ) -> float:
-        """Baseline-normalised inter-hemispheric ERD/ERS asymmetry (%).
-
-        Computes the ERD/ERS ratio for each hemisphere separately
-        (normalised by its own baseline power) and returns the signed
-        difference:
-
-            feature = ERD_ERS_right − ERD_ERS_left
-
-        * Positive → right hemisphere more activated (ERS) or less suppressed.
-        * Negative → left hemisphere more activated (or right more suppressed).
-
-        Motor imagery example: right-hand imagery produces left-hemisphere
-        alpha ERD, so the feature becomes strongly negative during the task
-        and recovers toward zero at rest.
-        """
-        lh_now = compute_bandpower(
-            data[lh_idx], sfreq, frange, method=method, relative=False
-        ).mean()
-        rh_now = compute_bandpower(
-            data[rh_idx], sfreq, frange, method=method, relative=False
-        ).mean()
-        erd_lh = (lh_now - baseline_lh) / (baseline_lh + 1e-300) * 100.0
-        erd_rh = (rh_now - baseline_rh) / (baseline_rh + 1e-300) * 100.0
-        return float(erd_rh - erd_lh)
 
     # Slow Cortical Potentials (SCP)
 
@@ -1734,3 +1455,290 @@ class ModalityMixin:
     def _decode(self, data: np.ndarray, decoder, class_index: int) -> float:
         """Probability of ``decoder.classes_[class_index]`` for one window."""
         return float(decoder.predict_proba(data)[class_index])
+
+
+# Modalities written as classes. Each runs as record_main(modality="<name>"),
+# its defaults are its constructor's, and what can be refused is refused in
+# prepare, before the session.
+
+
+class _BuiltinModality(Modality):
+    """A modality of MNE-RT's own: a window it raises on ends the run, as it always has."""
+
+    _lenient = False
+
+
+def _check_band(ctx, param: str, band, method: str, relative: bool = False) -> None:
+    """Refuse a band the windows' spectrum cannot resolve, before the session.
+
+    The band is computed once on a window of the session's length, with the
+    method the session will use, so each method's own frequency grid is checked.
+    """
+    seconds = f"{ctx.n_times / ctx.sfreq:g} s windows"
+    if len(band) != 2 or not band[0] < band[1]:
+        raise ValueError(f"{ctx.name}: {param}={list(band)} must be (low, high) in Hz.")
+    probe = np.random.default_rng(0).standard_normal((1, ctx.n_times))
+    try:
+        with warnings.catch_warnings():  # the windows' own warnings, if any, are the ones to see
+            warnings.simplefilter("ignore")
+            compute_bandpower(probe, ctx.sfreq, tuple(band), method=method, relative=relative)
+    except ValueError as err:
+        raise ValueError(
+            f"{ctx.name}: {param}={list(band)} cannot be computed on {seconds} "
+            f"with method={method!r}. {err}"
+        ) from None
+
+
+def _hemispheres(ch_names: list, name: str) -> tuple:
+    """Rows of the left and right channels, by the 10-20 convention (odd left, even right)."""
+
+    def side(ch):
+        digits = [c for c in ch if c.isdigit()]
+        return None if not digits else ("left" if int(digits[-1]) % 2 else "right")
+
+    left = [i for i, ch in enumerate(ch_names) if side(ch) == "left"]
+    right = [i for i, ch in enumerate(ch_names) if side(ch) == "right"]
+    if not left or not right:
+        warn(
+            f"{name}: could not tell left from right channels by their names; "
+            "splitting them by position instead.",
+            UserWarning,
+            stacklevel=3,
+        )
+        mid = len(ch_names) // 2
+        left, right = list(range(mid)), list(range(mid, len(ch_names)))
+    return left, right
+
+
+def _band_power(window, sfreq, frange, method, relative=False) -> float:
+    return float(compute_bandpower(window, sfreq, frange, method=method, relative=relative).mean())
+
+
+class SensorPower(_BuiltinModality):
+    """Mean band power across channels.
+
+    See :ref:`modality-sensor_power` for its formula.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    method : {"welch", "fft", "periodogram", "multitaper"}
+        How each window's spectrum is estimated.
+    relative : bool
+        Whether to divide by the window's total power.
+    """
+
+    name = "sensor_power"
+
+    def __init__(self, frange=(8, 13), method="welch", relative=False):
+        self.frange = tuple(frange)
+        self.method = method
+        self.relative = relative
+
+    def prepare(self, ctx):
+        _check_band(ctx, "frange", self.frange, self.method, self.relative)
+        self._sfreq = ctx.sfreq
+
+    def __call__(self, window):
+        return _band_power(window, self._sfreq, self.frange, self.method, self.relative)
+
+
+class BandRatio(_BuiltinModality):
+    """Ratio of the mean power in two bands.
+
+    See :ref:`modality-band_ratio` for its formula.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange_1 : tuple of float
+        The numerator's band, ``(low, high)`` in Hz.
+    frange_2 : tuple of float
+        The denominator's band.
+    method : {"welch", "fft", "periodogram", "multitaper"}
+        How each window's spectrum is estimated.
+    """
+
+    name = "band_ratio"
+
+    def __init__(self, frange_1=(8, 13), frange_2=(4, 8), method="welch"):
+        self.frange_1 = tuple(frange_1)
+        self.frange_2 = tuple(frange_2)
+        self.method = method
+
+    def prepare(self, ctx):
+        _check_band(ctx, "frange_1", self.frange_1, self.method)
+        _check_band(ctx, "frange_2", self.frange_2, self.method)
+        self._sfreq = ctx.sfreq
+
+    def __call__(self, window):
+        bp1 = _band_power(window, self._sfreq, self.frange_1, self.method)
+        bp2 = _band_power(window, self._sfreq, self.frange_2, self.method)
+        return float(bp1 / (bp2 + 1e-30))
+
+
+class ErdErs(_BuiltinModality):
+    """Band power's change from the baseline's, in percent.
+
+    Negative is desynchronisation (ERD), positive synchronisation (ERS). See
+    :ref:`modality-erd_ers` for its formula.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    method : {"welch", "fft", "periodogram", "multitaper"}
+        How the spectrum is estimated, on the baseline and on each window.
+    """
+
+    name = "erd_ers"
+    needs = ("baseline",)
+
+    def __init__(self, frange=(8, 13), method="welch"):
+        self.frange = tuple(frange)
+        self.method = method
+
+    def prepare(self, ctx):
+        _check_band(ctx, "frange", self.frange, self.method)
+        self._sfreq = ctx.sfreq
+        baseline = ctx.stream.raw_baseline.get_data(picks=ctx.info["ch_names"])
+        self._baseline_power = _band_power(baseline, ctx.sfreq, self.frange, self.method)
+
+    def __call__(self, window):
+        now = _band_power(window, self._sfreq, self.frange, self.method)
+        return float((now - self._baseline_power) / (self._baseline_power + 1e-300) * 100.0)
+
+
+class Laterality(_BuiltinModality):
+    """Log power of the right hemisphere's channels minus the left's.
+
+    Positive is right dominance. Channels are sided by the 10-20 convention
+    (odd numbers left, even right). See :ref:`modality-laterality`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    method : {"welch", "fft", "periodogram", "multitaper"}
+        How each window's spectrum is estimated.
+    """
+
+    name = "laterality"
+
+    def __init__(self, frange=(8, 13), method="welch"):
+        self.frange = tuple(frange)
+        self.method = method
+
+    def prepare(self, ctx):
+        _check_band(ctx, "frange", self.frange, self.method)
+        self._sfreq = ctx.sfreq
+        self._left, self._right = _hemispheres(ctx.info["ch_names"], ctx.name)
+
+    def __call__(self, window):
+        left = _band_power(window[self._left], self._sfreq, self.frange, self.method)
+        right = _band_power(window[self._right], self._sfreq, self.frange, self.method)
+        return float(np.log(right + 1e-300) - np.log(left + 1e-300))
+
+
+class LateralityErdErs(_BuiltinModality):
+    """The right hemisphere's ERD/ERS minus the left's, each from its own baseline.
+
+    Right-hand motor imagery desynchronises the left hemisphere, so the value
+    falls during the task. See :ref:`modality-laterality_erd_ers`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        The band, ``(low, high)`` in Hz.
+    method : {"welch", "fft", "periodogram", "multitaper"}
+        How the spectrum is estimated, on the baseline and on each window.
+    """
+
+    name = "laterality_erd_ers"
+    needs = ("baseline",)
+
+    def __init__(self, frange=(8, 13), method="welch"):
+        self.frange = tuple(frange)
+        self.method = method
+
+    def prepare(self, ctx):
+        _check_band(ctx, "frange", self.frange, self.method)
+        self._sfreq = ctx.sfreq
+        self._left, self._right = _hemispheres(ctx.info["ch_names"], ctx.name)
+        baseline = ctx.stream.raw_baseline.get_data(picks=ctx.info["ch_names"])
+        self._base_left = _band_power(baseline[self._left], ctx.sfreq, self.frange, self.method)
+        self._base_right = _band_power(baseline[self._right], ctx.sfreq, self.frange, self.method)
+
+    def __call__(self, window):
+        left = _band_power(window[self._left], self._sfreq, self.frange, self.method)
+        right = _band_power(window[self._right], self._sfreq, self.frange, self.method)
+        erd_left = (left - self._base_left) / (self._base_left + 1e-300) * 100.0
+        erd_right = (right - self._base_right) / (self._base_right + 1e-300) * 100.0
+        return float(erd_right - erd_left)
+
+
+class IndividualPeakPower(_BuiltinModality):
+    """Power within 2 Hz of the participant's own peak frequency.
+
+    The peak is the strongest in ``frange`` above the baseline's aperiodic
+    background, fitted once before the session. See
+    :ref:`modality-individual_peak_power`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    frange : tuple of float
+        Where to look for the peak, ``(low, high)`` in Hz.
+    method : str
+        How the baseline's aperiodic background is fitted, as
+        :func:`~mne_rt.tools.estimate_aperiodic_component` takes it.
+    """
+
+    name = "individual_peak_power"
+    needs = ("baseline",)
+    _half_width = 2.0
+
+    def __init__(self, frange=(8, 13), method="welch"):
+        self.frange = tuple(frange)
+        self.method = method
+
+    def prepare(self, ctx):
+        _, peaks = estimate_aperiodic_component(
+            raw_baseline=ctx.stream.raw_baseline, picks=ctx.picks, method=self.method
+        )
+        # Rows are (centre frequency, power above the aperiodic fit, bandwidth).
+        lo, hi = self.frange
+        candidates = [p for p in np.atleast_2d(peaks) if lo < p[0] < hi]
+        if candidates:
+            # The strongest: a noisy baseline often shows a rhythm as several peaks.
+            self.cf = float(max(candidates, key=lambda p: p[1])[0])
+        else:
+            self.cf = (lo + hi) / 2.0
+            warn(
+                f"{ctx.name}: no spectral peak in the band in the baseline; "
+                f"centre frequency defaulted to mid-range ({self.cf:.1f} Hz).",
+                UserWarning,
+                stacklevel=2,
+            )
+        self._band = (self.cf - self._half_width, self.cf + self._half_width)
+        _check_band(ctx, "the peak's band", self._band, "welch")
+        self._sfreq = ctx.sfreq
+
+    def __call__(self, window):
+        return _band_power(window, self._sfreq, self._band, "welch")
+
+
+for _cls in (SensorPower, BandRatio, ErdErs, Laterality, LateralityErdErs, IndividualPeakPower):
+    register_modality(_cls)
+del _cls

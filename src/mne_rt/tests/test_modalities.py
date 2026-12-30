@@ -98,15 +98,31 @@ def nf_obj(tmp_path):
     return _Fake()
 
 
-def _call_modality(nf_obj, mod_name, data):
+def _prepared(obj, mod_name, params=None, n_times=None):
+    """``mod_name`` checked and prepared on ``obj`` as record_main does it."""
+    from mne_rt._modality import SessionContext, check_needs, make_modality
     from mne_rt.tools import get_params
 
-    nf_obj.params = get_params(nf_obj.config_file, mod_name, {})
-    prep_fn = getattr(nf_obj, f"_{mod_name}_prep", None)
-    precomp = prep_fn() if callable(prep_fn) else {}
-    fn = getattr(nf_obj, f"_{mod_name}")
-    result, delay = fn(data, **precomp)
-    return result, delay
+    params = get_params(None, mod_name, params or {})
+    modality = make_modality(obj, mod_name, params)
+    sfreq = obj.rec_info["sfreq"]
+    ctx = SessionContext(
+        name=mod_name,
+        base=mod_name,
+        params=params,
+        sfreq=sfreq,
+        info=obj.rec_info,
+        n_times=n_times or int(round(obj.winsize * sfreq)),
+        picks=getattr(obj, "picks", None),
+        stream=obj,
+    )
+    check_needs(modality, ctx)
+    modality.prepare(ctx)
+    return modality
+
+
+def _call_modality(nf_obj, mod_name, data):
+    return _prepared(nf_obj, mod_name, n_times=data.shape[-1]).timed(data)
 
 
 @pytest.mark.parametrize(
@@ -241,11 +257,11 @@ def test_individual_peak_power_takes_the_strongest_peak(seed):
     from mne_rt.tools import get_params
 
     obj = _make_dummy_modality_mixin()
-    obj.params = get_params(None, "individual_peak_power", {"frange": [8, 14]})
     rng = np.random.default_rng(seed)
     data = _pink_eeg(4, int(20 * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, rng)
     obj.raw_baseline = mne.io.RawArray(data, obj.rec_info, verbose=False)
-    assert obj._individual_peak_power_prep()["cf"] == pytest.approx(10.0, abs=0.2)
+    modality = _prepared(obj, "individual_peak_power", {"frange": [8, 14]})
+    assert modality.cf == pytest.approx(10.0, abs=0.2)
 
 
 @pytest.mark.parametrize(
@@ -258,10 +274,7 @@ def test_individual_peak_power_takes_the_strongest_peak(seed):
     ],
 )
 def test_peak_modalities_refuse_what_they_cannot_compute(modality, frange, match):
-    from mne_rt.tools import get_params
-
     obj = _make_dummy_modality_mixin()
-    obj.params = get_params(None, modality, {"frange": frange})
     if match != "Baseline recording" and match != "baseline":
         import mne
 
@@ -269,7 +282,33 @@ def test_peak_modalities_refuse_what_they_cannot_compute(modality, frange, match
         data = _pink_eeg(4, int(10 * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, rng)
         obj.raw_baseline = mne.io.RawArray(data, obj.rec_info, verbose=False)
     with pytest.raises((ValueError, RuntimeError), match=match):
-        getattr(obj, f"_{modality}_prep")()
+        _prepared(obj, modality, {"frange": frange})
+
+
+@pytest.mark.parametrize(
+    "modality, params, param",
+    [
+        ("sensor_power", {"frange": [10.2, 10.6]}, "frange"),
+        ("sensor_power", {"frange": [10.6, 10.9], "method": "multitaper"}, "frange"),
+        ("band_ratio", {"frange_2": [4.2, 4.6]}, "frange_2"),
+        ("erd_ers", {"frange": [13, 8]}, "frange"),
+        ("laterality", {"frange": [10.2, 10.6]}, "frange"),
+        ("laterality_erd_ers", {"frange": [10.2, 10.6]}, "frange"),
+        ("sensor_power", {"method": "wavelet"}, "frange"),
+    ],
+)
+def test_a_band_the_windows_cannot_resolve_is_refused_before_the_session(modality, params, param):
+    """#242: it raised on the session's first window."""
+    import mne
+
+    obj = _make_dummy_modality_mixin()
+    data = _pink_eeg(4, int(10 * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, np.random.default_rng(0))
+    obj.raw_baseline = mne.io.RawArray(data, obj.rec_info, verbose=False)
+    match = (
+        "must be .low, high." if params.get("frange") == [13, 8] else "cannot be computed on 2 s"
+    )
+    with pytest.raises(ValueError, match=rf"{modality}: {param}=.* {match}"):
+        _prepared(obj, modality, params)
 
 
 def test_erd_ers_needs_baseline(nf_obj):

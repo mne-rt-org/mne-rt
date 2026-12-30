@@ -312,7 +312,7 @@ def _short_card_hints(app, docname, source):
 
 
 
-# Each modality's defaults, from mne_rt._defaults, under its "Config key" line:
+# Each modality's defaults, from the code, under its "Config key" line:
 # the page cannot fall out of step with the code.
 _config_key_re = re.compile(r'^\*\*Config key:\*\* ``(\w+)``\n', re.M)
 
@@ -324,12 +324,14 @@ def _default_literal(value):
 def _modality_defaults(app, docname, source):
     if docname != 'modalities':
         return
-    from mne_rt._defaults import MODALITY_DEFAULTS
+    from mne_rt._modality import modality_defaults
+
+    defaults = modality_defaults()
 
     def table(match):
         rows = ''.join(
             f'   * - ``{key}``\n     - ``{_default_literal(value)}``\n'
-            for key, value in MODALITY_DEFAULTS[match.group(1)].items()
+            for key, value in defaults[match.group(1)].items()
         )
         return (
             f'{match.group(0)}\n.. list-table::\n   :header-rows: 1\n'

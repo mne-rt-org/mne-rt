@@ -583,7 +583,7 @@ def test_the_saved_raw_is_the_recording_once_not_the_overlapping_windows(tmp_pat
     assert meta["raw_t1_lsl"] == pytest.approx(last_end, abs=1.5 / 256.0)
 
 
-def test_samples_the_session_did_not_read_are_marked_in_the_saved_raw(tmp_path):
+def test_samples_the_session_did_not_read_are_marked_in_the_saved_raw(tmp_path, monkeypatch):
 
     import mne
 
@@ -591,9 +591,11 @@ def test_samples_the_session_did_not_read_are_marked_in_the_saved_raw(tmp_path):
     ramp = np.arange(int(60 * 256.0), dtype=float)
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(np.tile(ramp * 1e-9, (4, 1)), info, n_repeat=np.inf)
-    original, calls = nf._sensor_power, [0]
+    from mne_rt.modalities import SensorPower
 
-    def _slow_once(*a, **k):
+    original, calls = SensorPower.__call__, [0]
+
+    def _slow_once(self, *a, **k):
         calls[0] += 1
         if calls[0] == 3:
             # Held until the stream has run 3 s past it, longer than a window:
@@ -602,9 +604,9 @@ def test_samples_the_session_did_not_read_are_marked_in_the_saved_raw(tmp_path):
             deadline = time.monotonic() + 10.0
             while nf.stream._last_sample_timestamp < t + 3.0 and time.monotonic() < deadline:
                 time.sleep(0.005)
-        return original(*a, **k)
+        return original(self, *a, **k)
 
-    nf._sensor_power = _slow_once
+    monkeypatch.setattr(SensorPower, "__call__", _slow_once)
     try:
         # Long enough that windows follow the gap however late it comes.
         nf.record_main(duration=20.0, winsize=1.0, modality="sensor_power", viewers=[])
@@ -977,10 +979,11 @@ def test_the_baseline_reference_is_computed_after_the_session(tmp_path, fast_clo
     nf = _make_rt_stream(tmp_path, montage="easycap-M1")
     nf.connect_to_array(_make_array_data(info, 30.0), info, n_repeat=np.inf)
     nf.record_baseline(baseline_duration=4.0, winsize=1.0)
-    calls = []
-    real = nf._sensor_power
+    from mne_rt.modalities import SensorPower
+
+    calls, real = [], SensorPower.__call__
     monkeypatch.setattr(
-        nf, "_sensor_power", lambda data, **k: (calls.append(1), real(data, **k))[1]
+        SensorPower, "__call__", lambda self, w: (calls.append(1), real(self, w))[1]
     )
 
     def unreadable():
