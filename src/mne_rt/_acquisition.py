@@ -106,10 +106,9 @@ class _AcquisitionLoop:
     lsl_senders: Any
     mods: Any
     monitors: Any
-    nf_fns: Any
+    modalities: Any
     nf_queue: Any
     osc_senders: Any
-    precomps: Any
     psd_queue: Any
     raw_queue: Any
     signal_smoothing: Any
@@ -164,10 +163,9 @@ class _AcquisitionLoop:
         lsl_senders = self.lsl_senders
         mods = self.mods
         monitors = self.monitors
-        nf_fns = self.nf_fns
+        modalities = self.modalities
         nf_queue = self.nf_queue
         osc_senders = self.osc_senders
-        precomps = self.precomps
         psd_queue = self.psd_queue
         raw_queue = self.raw_queue
         signal_smoothing = self.signal_smoothing
@@ -449,8 +447,7 @@ class _AcquisitionLoop:
                             sess.snr_data.append(float("nan"))
 
                     futures = [
-                        rt.executor.submit(nf_fns[i], data, **precomps[i])
-                        for i in range(len(specs))
+                        rt.executor.submit(modalities[i].timed, data) for i in range(len(specs))
                     ]
                     _conn_snap: dict = {}
                     for m, fut in zip(mods, futures):

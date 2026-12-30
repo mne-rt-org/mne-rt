@@ -200,6 +200,9 @@ class ModalityMixin:
       inside a thread-pool worker.  Decorated with :func:`~mne_rt.tools.timed` so
       it returns ``(value, elapsed_seconds)``.
 
+    The session runs each pair through :class:`mne_rt._modality.Modality`, the
+    contract modalities written as classes implement directly.
+
     .. rubric:: Supported modalities (22 total)
 
 

@@ -201,7 +201,10 @@ def get_params(config_file, modality, modality_params, instance=None):
 
 def _get_params(config_file, modality, modality_params, instance=None):
     """:func:`get_params` without the deprecation warning, for record_main."""
+    from mne_rt._modality import registered_defaults
+
     config = deepcopy(MODALITY_DEFAULTS)
+    config.update(registered_defaults())
     if config_file is not None:
         import yaml
 
