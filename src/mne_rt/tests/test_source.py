@@ -477,6 +477,32 @@ def _modality_obj(tmp_path, params, **attrs):
     return obj
 
 
+def _prep_source(obj, name):
+    """``name`` built from ``obj.params`` and prepared, as record_main does it.
+
+    The class is called directly, so the deprecated label keys an old config
+    file gave still reach it. What ``obj.params`` leaves out of the ROIs and
+    pairs is unset, as in such a file's entry, and derived from the rest.
+    """
+    from mne_rt._modality import _REGISTRY, SessionContext
+
+    unset = {"source_connectivity": ("rois", "pairs"), "source_graph": ("rois", "pair")}
+    params = {**dict.fromkeys(unset.get(name, ("rois",))), **obj.params}
+    modality = _REGISTRY[name](**params)
+    ctx = SessionContext(
+        name=name,
+        base=name,
+        params=params,
+        sfreq=obj._sfreq,
+        info=obj.rec_info,
+        n_times=int(round(obj.winsize * obj._sfreq)),
+        picks=None,
+        stream=obj,
+    )
+    modality.prepare(ctx)
+    return modality
+
+
 class _StubModel:
     """Stands in for SourceModel so prep logic can be tested without anatomy."""
 
@@ -528,9 +554,9 @@ def test_source_connectivity_accepts_two_left_hemisphere_rois(tmp_path, stub_sou
             "inverse_method": "LCMV",
         },
     )
-    prep = obj._source_connectivity_prep()
-    np.testing.assert_array_equal(prep["indices"][0], [0])
-    np.testing.assert_array_equal(prep["indices"][1], [1])
+    conn = _prep_source(obj, "source_connectivity")
+    np.testing.assert_array_equal(conn._indices[0], [0])
+    np.testing.assert_array_equal(conn._indices[1], [1])
 
 
 def test_source_connectivity_multiple_pairs(tmp_path, stub_source):
@@ -547,10 +573,10 @@ def test_source_connectivity_multiple_pairs(tmp_path, stub_source):
             "inverse_method": "LCMV",
         },
     )
-    prep = obj._source_connectivity_prep()
-    np.testing.assert_array_equal(prep["indices"][0], [0, 0])
-    np.testing.assert_array_equal(prep["indices"][1], [1, 2])
-    assert prep["method"] == "cohy" and prep["take_imag"] is True
+    conn = _prep_source(obj, "source_connectivity")
+    np.testing.assert_array_equal(conn._indices[0], [0, 0])
+    np.testing.assert_array_equal(conn._indices[1], [1, 2])
+    assert conn._method == "cohy" and conn._take_imag is True
 
 
 def test_source_connectivity_requires_pairs_beyond_two_rois(tmp_path, stub_source):
@@ -566,7 +592,7 @@ def test_source_connectivity_requires_pairs_beyond_two_rois(tmp_path, stub_sourc
         },
     )
     with pytest.raises(ValueError, match="pairs"):
-        obj._source_connectivity_prep()
+        _prep_source(obj, "source_connectivity")
 
 
 def test_source_connectivity_unknown_pair_member(tmp_path, stub_source):
@@ -583,7 +609,7 @@ def test_source_connectivity_unknown_pair_member(tmp_path, stub_source):
         },
     )
     with pytest.raises(ValueError, match="Nope"):
-        obj._source_connectivity_prep()
+        _prep_source(obj, "source_connectivity")
 
 
 def test_source_connectivity_rejects_bad_inverse_method(tmp_path, stub_source):
@@ -599,7 +625,7 @@ def test_source_connectivity_rejects_bad_inverse_method(tmp_path, stub_source):
         },
     )
     with pytest.raises(ValueError, match="inverse_method"):
-        obj._source_connectivity_prep()
+        _prep_source(obj, "source_connectivity")
 
 
 def test_phase_metric_refused_on_a_magnitude_estimate(tmp_path, monkeypatch):
@@ -626,7 +652,7 @@ def test_phase_metric_refused_on_a_magnitude_estimate(tmp_path, monkeypatch):
     )
     with pytest.raises(ValueError, match="phase"):
         with pytest.warns(RuntimeWarning):
-            obj._source_connectivity_prep()
+            _prep_source(obj, "source_connectivity")
 
 
 def test_legacy_brain_labels_still_work(tmp_path, stub_source):
@@ -634,6 +660,7 @@ def test_legacy_brain_labels_still_work(tmp_path, stub_source):
     obj = _modality_obj(
         tmp_path,
         {
+            "rois": None,  # what an old config file without rois now gives
             "brain_label_1": "transversetemporal-lh",
             "brain_label_2": "transversetemporal-rh",
             "atlas": "aparc",
@@ -644,15 +671,151 @@ def test_legacy_brain_labels_still_work(tmp_path, stub_source):
         },
     )
     with pytest.deprecated_call():
-        prep = obj._source_connectivity_prep()
-    np.testing.assert_array_equal(prep["indices"][0], [0])
-    np.testing.assert_array_equal(prep["indices"][1], [1])
+        conn = _prep_source(obj, "source_connectivity")
+    np.testing.assert_array_equal(conn._indices[0], [0])
+    np.testing.assert_array_equal(conn._indices[1], [1])
+
+
+@pytest.mark.parametrize(
+    "entry, overrides, expected",
+    [
+        ({"brain_label_1": "A", "brain_label_2": "B"}, {}, [("A", "B")]),  # the old labels
+        ({}, {}, "No ROIs configured"),  # never the default ROIs
+        # rois replace the labels, from the file or from modality_params.
+        ({"rois": ["C", "D"], "brain_label_1": "A", "brain_label_2": "B"}, {}, [("C", "D")]),
+        ({"brain_label_1": "A", "brain_label_2": "B"}, {"rois": ["C", "D"]}, [("C", "D")]),
+    ],
+)
+def test_an_old_config_entry_keeps_its_labels_unless_rois_are_given(
+    tmp_path, stub_source, entry, overrides, expected
+):
+    import warnings
+
+    import yaml
+
+    from mne_rt.tools import get_params
+
+    config = tmp_path / "config.yml"
+    config.write_text(yaml.safe_dump({"NF_modality": {"source_connectivity": entry}}))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", (FutureWarning, DeprecationWarning))
+        params = get_params(config, "source_connectivity", overrides)
+        obj = _modality_obj(tmp_path, params)
+        if isinstance(expected, str):
+            with pytest.raises(ValueError, match=expected):
+                _prep_source(obj, "source_connectivity")
+        else:
+            assert _prep_source(obj, "source_connectivity")._labels == expected
+
+
+def test_a_misspelt_or_old_source_parameter_is_refused():
+    """The old label keys come only from a config file, which gives rois=None with them."""
+    from mne_rt.modalities import SourceConnectivity, SourceGraph, SourcePower
+
+    with pytest.raises(TypeError, match="unexpected parameter"):
+        SourceConnectivity(roi=["A", "B"])
+    for kwargs in ({"brain_label": "Broca"}, {"rois": ["A"], "brain_label": "Broca"}):
+        with pytest.raises(TypeError, match="give the ROIs as 'rois'"):
+            SourcePower(**kwargs)
+    assert SourcePower(rois=None, brain_label="Broca").rois is None
+    with pytest.raises(TypeError, match="give the edge as 'pair'"):
+        SourceGraph(pairs=[["A", "B"]])
+    assert SourceGraph(pair=None, pairs=[["A", "B"]]).pair is None
+
+
+def test_an_old_source_graph_entry_s_pairs_give_way_to_its_pair(tmp_path):
+    import yaml
+
+    from mne_rt.tools import get_params
+
+    entry = {"rois": ["A", "B", "C"], "pair": ["A", "B"], "pairs": [["B", "C"]]}
+    config = tmp_path / "config.yml"
+    config.write_text(yaml.safe_dump({"NF_modality": {"source_graph": entry}}))
+    with pytest.warns(FutureWarning, match="config_file"):
+        with pytest.warns(DeprecationWarning, match="'pairs' is deprecated and ignored"):
+            params = get_params(config, "source_graph", {})
+    assert "pairs" not in params and params["pair"] == ["A", "B"]
+
+
+@pytest.mark.parametrize("frange", [(10.2, 10.8), (13, 8), (200, 300)])
+def test_a_source_power_band_with_no_bin_is_refused(tmp_path, stub_source, frange):
+    """Every window's value would be the mean of nothing: NaN."""
+    obj = _modality_obj(tmp_path, {"rois": ["A"], "frange": frange, "method": "LCMV"})
+    obj.winsize = 1.0
+    with pytest.raises(ValueError, match="holds no frequency bin"):
+        _prep_source(obj, "source_power")
+
+
+@pytest.mark.parametrize(
+    "name, entry, expected",
+    [
+        # An old config file's entry replaces the defaults: what it leaves out is unset.
+        ("source_connectivity", {"rois": ["Broca", "Wernicke"]}, [("Broca", "Wernicke")]),
+        ("source_graph", {"rois": ["A", "B", "C", "D"], "pairs": [["C", "D"]]}, [("C", "D")]),
+        ("source_graph", {"rois": ["A", "B", "C"]}, [("A", "B")]),
+    ],
+)
+def test_an_old_config_entry_derives_what_it_leaves_out(
+    tmp_path, stub_source, name, entry, expected
+):
+    obj = _modality_obj(tmp_path, dict(entry, inverse_method="LCMV"))
+    modality = _prep_source(obj, name)
+    assert modality._labels == expected
+    # The report reads the pairs from the session's params: the derived ones too.
+    resolved = modality._resolved_params()
+    pairs = resolved["pairs"] or [resolved["pair"]]  # as the report reads them
+    assert [tuple(p) for p in pairs] == expected
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("source_connectivity", [("transversetemporal-lh", "transversetemporal-rh")]),
+        ("source_graph", [("transversetemporal-lh", "transversetemporal-rh")]),
+    ],
+)
+def test_modality_params_keep_the_default_pair_whatever_the_rois_order(
+    tmp_path, stub_source, name, expected
+):
+    """Derived from the ROIs, the pair would follow their order: another edge, or sign."""
+    from mne_rt.tools import get_params
+
+    rois = ["superiortemporal-lh", "transversetemporal-rh", "transversetemporal-lh"]
+    params = get_params(None, name, {"rois": rois[1:] if name == "source_connectivity" else rois})
+    obj = _modality_obj(tmp_path, params)
+    assert _prep_source(obj, name)._labels == expected
+
+
+def test_a_source_subclass_may_fix_its_rois(tmp_path, stub_source):
+    """Its __init__ need not take rois, nor pass them by keyword."""
+    from mne_rt.modalities import SourcePower
+
+    class Broca(SourcePower):
+        def __init__(self, frange=(8, 13)):
+            super().__init__(frange=frange, rois=["Broca"])
+
+    class Passing(SourcePower):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+
+    assert Broca().rois == ["Broca"]
+    assert Passing(rois=["A"]).rois == ["A"]
+
+
+def test_an_old_config_entry_s_stray_key_is_refused(tmp_path, stub_source):
+    """As for every modality written as a class: a typo would run on the default."""
+    from mne_rt._modality import make_modality
+
+    obj = _modality_obj(tmp_path, {})
+    with pytest.raises(TypeError, match=r"unexpected parameter\(s\) \['mode'\]"):
+        make_modality(obj, "source_power", {"rois": ["A"], "mode": "cwt_morlet"})
 
 
 def test_missing_rois_raises_actionable_error(tmp_path, stub_source):
     obj = _modality_obj(
         tmp_path,
         {
+            "rois": None,
             "atlas": "aparc+aseg",
             "frange": [8, 13],
             "method": "coh",
@@ -661,7 +824,7 @@ def test_missing_rois_raises_actionable_error(tmp_path, stub_source):
         },
     )
     with pytest.raises(ValueError, match="list_rois"):
-        obj._source_connectivity_prep()
+        _prep_source(obj, "source_connectivity")
 
 
 def test_source_model_is_shared_across_modalities(tmp_path, monkeypatch):
@@ -699,7 +862,7 @@ def test_source_graph_needs_three_rois(tmp_path, stub_source):
         },
     )
     with pytest.raises(ValueError, match="at least three"):
-        obj._source_graph_prep()
+        _prep_source(obj, "source_graph")
 
 
 @pytest.mark.slow
@@ -898,17 +1061,17 @@ def test_two_bands_share_one_source_model_and_kernel(tmp_path, monkeypatch):
     # Two instances, exactly as record_main preps them: same object, params
     # swapped between prep calls.
     obj.params = dict(base, frange=[4, 8])
-    theta = obj._source_connectivity_prep()
+    theta = _prep_source(obj, "source_connectivity")
     obj.params = dict(base, frange=[8, 13])
-    alpha = obj._source_connectivity_prep()
+    alpha = _prep_source(obj, "source_connectivity")
 
     # Each instance keeps its own band ...
-    assert theta["freqs"][0] != alpha["freqs"][0]
-    assert theta["freqs"].max() <= 8 and alpha["freqs"].min() >= 8
+    assert theta._freqs[0] != alpha._freqs[0]
+    assert theta._freqs.max() <= 8 and alpha._freqs.min() >= 8
     # ... while the expensive, band-independent parts are built once.
     assert n_model_builds[0] == 2  # memoised inside _get_source_model itself
     assert n_kernel_builds[0] == 1
-    assert theta["kernel"] is alpha["kernel"]
+    assert theta._kernel is alpha._kernel
 
 
 def test_the_viewer_circle_falls_back_to_the_rois_without_an_atlas(tmp_path):

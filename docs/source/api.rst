@@ -65,6 +65,9 @@ parameters of your own (see :ref:`modalities` for each one's formula).
    mne_rt.modalities.ConnectivityRatio
    mne_rt.modalities.CfcSensor
    mne_rt.modalities.SensorGraph
+   mne_rt.modalities.SourcePower
+   mne_rt.modalities.SourceConnectivity
+   mne_rt.modalities.SourceGraph
 
 Source space
 ------------
