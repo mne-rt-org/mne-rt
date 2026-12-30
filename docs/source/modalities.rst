@@ -757,6 +757,8 @@ because volume conduction is partially mitigated by the inverse solution.
 Decode
 ~~~~~~
 
+**Class:** :class:`~mne_rt.modalities.Decode`
+
 **Config key:** ``decode``
 
 Probability of ``decoder.classes_[class_index]`` from a fitted

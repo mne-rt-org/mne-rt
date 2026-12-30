@@ -1,44 +1,20 @@
-"""ModalityMixin — real-time feature extraction for all modalities.
+"""The built-in neurofeedback modalities, one :class:`~mne_rt.Modality` class each.
 
-Mixed into :class:`RTStream`. Assumes the following attributes exist on
-``self`` at call time:
-
-- ``rec_info``      — MNE :class:`~mne.Info`
-- ``data_type``     — ``"eeg"`` | ``"meg"``
-- ``_sfreq``        — sampling frequency (Hz)
-- ``winsize``       — analysis window length (s)
-- ``picks``         — channel selection (may be ``None``)
-- ``params``        — current modality parameter dict (set before each prep call)
-- ``subject_fs_id`` — FreeSurfer subject identifier
-- ``subjects_fs_dir``
-- ``subject_dir``   — :class:`~pathlib.Path` to subject data folder
-- ``visit``         — visit number
-- ``raw_baseline``  — baseline :class:`~mne.io.RawArray` (source modalities)
-- ``fwd``, ``noise_cov`` — forward solution / covariance (LCMV)
-- ``_prepare_raw_array(data)`` — wraps data in ``RawArray``, applies EEG ref if needed
-
-New modalities added:
-- ``erd_ers``          — event-related desynchronisation/synchronisation (%)
-- ``laterality``       — inter-hemispheric power asymmetry index
-- ``hjorth``           — Hjorth complexity, or mobility in Hz (no FFT)
-- ``spectral_centroid``— frequency-weighted centre-of-mass of the PSD within a band
-- ``decode``           — fitted :class:`~mne_rt.RTDecode` classifier queried
-  once per window (``self.decoder``, set via
-  :meth:`~mne_rt.RTStream.set_decoder`)
+Each is registered by its name, which ``record_main(modality=...)`` takes, and
+takes its defaults from its constructor. :class:`ModalityMixin`, mixed into
+:class:`~mne_rt.RTStream`, holds what the modalities read from the stream:
+its acquired channels, its baseline, and the head model the source-space
+modalities share.
 """
 
 from __future__ import annotations
 
 import warnings
 from pathlib import Path
-from typing import Optional
 from warnings import warn
 
-import mne
 import numpy as np
-from mne import read_labels_from_annot
-from mne.beamformer import apply_lcmv_raw, make_lcmv
-from mne.minimum_norm import apply_inverse_raw, read_inverse_operator
+from mne.minimum_norm import read_inverse_operator
 from mne_connectivity import spectral_connectivity_time
 from mne_features.univariate import (
     compute_app_entropy,
@@ -55,13 +31,11 @@ from mne_rt.source import SourceModel, _roi_sides, atlas_nodes, resolve_rois
 from mne_rt.tools import (
     butter_bandpass,
     compute_bandpower,
-    compute_fft,
     compute_instantaneous_phase,
     estimate_aperiodic_component,
     learn_graph,
     resolve_connectivity_method,
     resolve_n_cycles,
-    timed,
 )
 from mne_rt.tools import microstates as microstate_tools
 
@@ -189,53 +163,19 @@ def _edge_values(value, edges, labels, metric, space, signed, nodes, sides=None)
 
 
 class ModalityMixin:
-    """Feature-extraction engine for all MNE-RT NF modalities.
+    """What the stream gives the modalities: its channels and its head model.
 
-    :class:`ModalityMixin` is mixed into :class:`~mne_rt.RTStream` and provides
-    the **prep / compute** pair for every modality:
-
-    * **Prep** (``_<modality>_prep()``) — runs *once* before the main loop.
-      Returns a ``dict`` of pre-computed artefacts (filter coefficients, index
-      arrays, connectivity indices, …) that are passed as keyword arguments to
-      the compute step.
-    * **Compute** (``_<modality>(data, **prep_kwargs)``) — runs *every window*
-      inside a thread-pool worker.  Decorated with :func:`~mne_rt.tools.timed` so
-      it returns ``(value, elapsed_seconds)``.
-
-    The session runs each pair through :class:`mne_rt._modality.Modality`, the
-    contract modalities written as classes implement directly.
-
-    .. rubric:: Supported modalities (22 total)
-
-
-    **Sensor-space power & time-domain**
-
-    ``sensor_power``, ``band_ratio``, ``erd_ers``, ``laterality``,
-    ``laterality_erd_ers``, ``hjorth``, ``spectral_centroid``, ``argmax_freq``,
-    ``individual_peak_power``, ``entropy``, ``instantaneous_phase``,
-    ``scp``, ``peak_alpha_freq``, ``microstates``
-
-    **Sensor-space connectivity & graph**
-
-    ``sensor_connectivity``, ``connectivity_ratio``, ``cfc_sensor``,
-    ``sensor_graph``
-
-    **Source-space**
-
-    ``source_power``, ``source_connectivity``, ``source_graph``
-
-    **Decoding**
-
-    ``decode`` — single-trial classification via a fitted
-    :class:`~mne_rt.RTDecode` instance (see
-    :meth:`~mne_rt.RTStream.set_decoder`)
+    :class:`ModalityMixin` is mixed into :class:`~mne_rt.RTStream`. Each
+    modality is a :class:`~mne_rt.Modality` class of its own, such as
+    :class:`SensorPower`, and reaches the stream through the session's
+    :class:`~mne_rt.SessionContext`; the source-space ones build their head
+    model here, once, and share it.
 
     Notes
     -----
-    All methods are private (single-underscore prefix) and are called
-    internally by :meth:`~mne_rt.RTStream.record_main`. The modalities move from
-    here to classes of their own, such as :class:`SensorPower`; a modality of
-    your own is a :class:`~mne_rt.Modality` subclass.
+    All methods are private (single-underscore prefix). The modalities are
+    listed on the :ref:`modalities` page; a modality of your own is a
+    :class:`~mne_rt.Modality` subclass.
 
     Examples
     --------
@@ -407,68 +347,6 @@ class ModalityMixin:
                 f"make_inverse=True. Looked for {fname}."
             )
         return inv
-
-    # Prep methods  (run once before the main loop, return kwargs dict)
-
-    # Feature-extraction methods  (decorated with @timed)
-
-    # Decoding
-
-    def _decode_prep(self) -> dict:
-        decoder = getattr(self, "decoder", None)
-        if decoder is None:
-            raise RuntimeError(
-                "The 'decode' modality requires a fitted RTDecode instance. "
-                "Call set_decoder(RTDecode(...).fit(X, y)) before record_main()."
-            )
-        if not decoder.fitted:
-            raise RuntimeError(
-                "The RTDecode instance passed to set_decoder() must be "
-                "fit() on calibration epochs before record_main()."
-            )
-        if not decoder._supports_proba:
-            raise AttributeError(
-                f"The 'decode' modality requires predict_proba(); the estimator "
-                f"{type(decoder.estimator).__name__} attached via set_decoder() "
-                "does not implement it. Pass an estimator that does, e.g. "
-                "LogisticRegression or SVC(probability=True)."
-            )
-
-        class_index = self.params["class_index"]
-        n_classes = len(decoder.classes_)
-        if not (0 <= class_index < n_classes):
-            raise ValueError(
-                f"`class_index={class_index}` is out of range for the fitted "
-                f"decoder, which has {n_classes} classes "
-                f"(decoder.classes_={list(decoder.classes_)!r})."
-            )
-
-        picks = getattr(self, "picks", None)
-        n_expected = len(self._acquired_ch_names())  # the window's channels: bads out
-        if decoder.n_channels_ != n_expected:
-            raise ValueError(
-                f"The fitted decoder expects {decoder.n_channels_} channels but "
-                f"the current session provides {n_expected} (picks={picks!r}). "
-                "Re-fit RTDecode on calibration data matching this session's "
-                "channel selection before record_main()."
-            )
-
-        fitted_on = getattr(decoder, "n_times_", None)
-        n_times = getattr(self, "window_size_s", None)
-        # One sample apart is the same length: mne.Epochs' tmax is inclusive.
-        if fitted_on is not None and n_times is not None and abs(fitted_on - n_times) > 1:
-            sfreq = self.rec_info["sfreq"]
-            warn(
-                f"The decoder was fitted on {fitted_on / sfreq:.3g} s epochs but the "
-                f"session's windows are {n_times / sfreq:.3g} s; fit it on epochs of the "
-                "session's winsize."
-            )
-        return {"decoder": decoder, "class_index": class_index}
-
-    @timed
-    def _decode(self, data: np.ndarray, decoder, class_index: int) -> float:
-        """Probability of ``decoder.classes_[class_index]`` for one window."""
-        return float(decoder.predict_proba(data)[class_index])
 
 
 # Modalities written as classes. Each runs as record_main(modality="<name>"),
@@ -1922,6 +1800,76 @@ class SourceGraph(_SourceModality):
         return EdgeValues(value, [value], self._labels, "graph", space="source", **self._circle)
 
 
+# Decoding
+
+
+class Decode(_BuiltinModality):
+    """The probability a fitted decoder gives one class, for each window.
+
+    The decoder is the stream's, attached with
+    :meth:`~mne_rt.RTStream.set_decoder`. See :ref:`modality-decode`.
+
+    .. versionadded:: 1.4.0
+
+    Parameters
+    ----------
+    class_index : int
+        The class fed back, as its index in the decoder's ``classes_``.
+    """
+
+    name = "decode"
+
+    def __init__(self, class_index=1):
+        self.class_index = class_index
+
+    def prepare(self, ctx):
+        decoder = getattr(ctx.stream, "decoder", None)
+        if decoder is None:
+            raise RuntimeError(
+                "The 'decode' modality requires a fitted RTDecode instance. "
+                "Call set_decoder(RTDecode(...).fit(X, y)) before record_main()."
+            )
+        if not decoder.fitted:
+            raise RuntimeError(
+                "The RTDecode instance passed to set_decoder() must be "
+                "fit() on calibration epochs before record_main()."
+            )
+        if not decoder._supports_proba:
+            raise AttributeError(
+                f"The 'decode' modality requires predict_proba(); the estimator "
+                f"{type(decoder.estimator).__name__} attached via set_decoder() "
+                "does not implement it. Pass an estimator that does, e.g. "
+                "LogisticRegression or SVC(probability=True)."
+            )
+        n_classes = len(decoder.classes_)
+        if not (0 <= self.class_index < n_classes):
+            raise ValueError(
+                f"`class_index={self.class_index}` is out of range for the fitted "
+                f"decoder, which has {n_classes} classes "
+                f"(decoder.classes_={list(decoder.classes_)!r})."
+            )
+        n_expected = len(ctx.info["ch_names"])  # the window's channels: bads out
+        if decoder.n_channels_ != n_expected:
+            raise ValueError(
+                f"The fitted decoder expects {decoder.n_channels_} channels but "
+                f"the current session provides {n_expected} (picks={ctx.picks!r}). "
+                "Re-fit RTDecode on calibration data matching this session's "
+                "channel selection before record_main()."
+            )
+        fitted_on = getattr(decoder, "n_times_", None)
+        # One sample apart is the same length: mne.Epochs' tmax is inclusive.
+        if fitted_on is not None and ctx.n_times and abs(fitted_on - ctx.n_times) > 1:
+            warn(
+                f"The decoder was fitted on {fitted_on / ctx.sfreq:.3g} s epochs but the "
+                f"session's windows are {ctx.n_times / ctx.sfreq:.3g} s; fit it on epochs "
+                "of the session's winsize."
+            )
+        self._decoder = decoder
+
+    def __call__(self, window):
+        return float(self._decoder.predict_proba(window)[self.class_index])
+
+
 for _cls in (
     SensorPower,
     BandRatio,
@@ -1944,6 +1892,7 @@ for _cls in (
     SourcePower,
     SourceConnectivity,
     SourceGraph,
+    Decode,
 ):
     register_modality(_cls)
 del _cls
