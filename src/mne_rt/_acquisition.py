@@ -477,6 +477,17 @@ class _AcquisitionLoop:
                                 if m in sess.trial_pending
                                 else float(nf_val) - sess.trial_ref[m]
                             )
+                        if not np.isfinite(nf_val):
+                            # Recorded as no value, and left out of the smoothing, the
+                            # z-score and the protocol: folded into their state, one NaN
+                            # makes every later value NaN.
+                            sess.nf_data[m].append(float("nan"))
+                            if m in _proto_map:
+                                sess.reward_data[m].append(0.0)
+                                sess.rewarded_data[m].append(0)
+                            if estimate_delays:
+                                sess.meth_delays[m].append(m_delay)
+                            continue
                         nf_val = _apply_zscore(m, float(nf_val))
                         # EMA smoothing: seed on the first window, and again on the first
                         # z-scored one, as the warm-up's values are in native units.
@@ -521,6 +532,12 @@ class _AcquisitionLoop:
                         _snap = None
                         if _warm:
                             _snap = {m: sess.nf_data[m][-1] for m in mods}
+                        if _snap is not None and not all(np.isfinite(list(_snap.values()))):
+                            # A part with no value: none combined, and the combiner's
+                            # state (a warm-up buffer, a fit) left as it was.
+                            _mixed = float("nan")
+                            _snap = None
+                        elif _snap is not None:
                             try:
                                 _mixed = float(combiner.combine(_snap))
                             except Exception:
