@@ -1119,7 +1119,7 @@ def plot_glass_brain(bl1, bl2=None):
 def remove_blinks_lms(data, ref_ch_idx=0, n_taps=5, mu=0.05, sfreq=None):
     """Remove blink artifacts from EEG/MEG using an adaptive LMS filter.
 
-    A one-off :class:`~mne_rt.tools.AdaptiveLMSFilter` on one chunk, starting
+    A one-off :class:`~mne_rt.preprocessing.AdaptiveLMSFilter` on one chunk, starting
     from zero weights. To keep adapting across chunks, use the class.
 
     Parameters
@@ -1141,7 +1141,7 @@ def remove_blinks_lms(data, ref_ch_idx=0, n_taps=5, mu=0.05, sfreq=None):
     cleaned : ndarray, shape (n_channels, n_times)
         Artifact-attenuated data.
     """
-    from mne_rt.tools.lms import AdaptiveLMSFilter
+    from mne_rt.preprocessing.lms import AdaptiveLMSFilter
 
     return AdaptiveLMSFilter(ref_ch_idx=ref_ch_idx, n_taps=n_taps, mu=mu, sfreq=sfreq).transform(
         data

@@ -209,7 +209,7 @@ class ModalityMixin:
 
         Bads are deliberately left in ``rec_info``: the forward model and
         beamformer exclude them by themselves, and
-        :class:`~mne_rt.tools.RTMaxwellFilter` needs them marked in order to
+        :class:`~mne_rt.preprocessing.RTMaxwellFilter` needs them marked in order to
         reconstruct them through the SSS expansion.
         """
         bads = set(self.rec_info["bads"])

@@ -34,7 +34,7 @@ def fake_info():
 
 @pytest.fixture()
 def detector(fake_info):
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     return BadChannelDetector(fake_info, method=["flat", "variance", "hf_noise"])
 
@@ -57,7 +57,7 @@ def clean_data():
     ],
 )
 def test_invalid_arguments_raise(fake_info, kwargs):
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     with pytest.raises(ValueError):
         BadChannelDetector(fake_info, **kwargs)
@@ -91,7 +91,7 @@ def _corrupt_hf(data):
 def test_each_criterion_flags_its_kind_of_bad_channel(
     fake_info, clean_data, method, kwargs, corrupt, flagged
 ):
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     det = BadChannelDetector(
         fake_info, method=method, history_windows=5, min_bad_frac=0.6, **kwargs
@@ -106,7 +106,7 @@ def test_each_criterion_flags_its_kind_of_bad_channel(
 def test_good_channels_not_flagged_as_flat(fake_info, clean_data):
     """The flat criterion alone: normal-amplitude data is never flat. (With
     every criterion, random draws occasionally flag a channel as noisy.)"""
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     detector = BadChannelDetector(fake_info, method=["flat"])
     for _ in range(35):  # fill history
@@ -136,7 +136,7 @@ def test_scores_are_a_fraction_of_the_windows_per_channel(detector, clean_data, 
 
 
 def test_single_bad_window_does_not_flag_with_high_threshold(fake_info, clean_data):
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     det = BadChannelDetector(
         fake_info,
@@ -159,7 +159,7 @@ def test_single_bad_window_does_not_flag_with_high_threshold(fake_info, clean_da
 
 
 def test_reset_starts_over(detector, fake_info, clean_data):
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     flat = clean_data.copy()
     flat[0] = 0.0
@@ -183,7 +183,7 @@ def test_correlation_flags_only_the_disconnected_channel(method):
     a rhythm out of phase with theirs, so only the correlation can catch it."""
     import mne
 
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     ch_names = "Fp1 Fp2 F3 F4 Fz C3 C4 Cz P3 P4 Pz O1 O2 T7 T8 F7".split()
     info = mne.create_info(ch_names, SFREQ, ch_types="eeg")
@@ -204,7 +204,7 @@ def test_correlation_flags_only_the_disconnected_channel(method):
 def test_a_dead_channel_does_not_take_its_neighbours_with_it():
     import mne
 
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     ch_names = "Fp1 Fp2 F3 F4 Fz C3 C4 Cz P3 P4 Pz O1 O2 T7 T8 F7".split()
     info = mne.create_info(ch_names, SFREQ, ch_types="eeg")
@@ -225,7 +225,7 @@ def test_channel_types_are_compared_among_themselves():
     against its own: a noisy EEG channel is found next to MEG channels."""
     import mne
 
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     rng = np.random.default_rng(0)
     n_eeg, n_mag, sfreq = 8, 8, 256.0
@@ -245,7 +245,7 @@ def test_channel_types_are_compared_among_themselves():
 def test_a_dead_meg_channel_is_flat_but_a_live_one_is_not():
     import mne
 
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     info = mne.create_info(["MAG", "GRAD"], 256.0, ["mag", "grad"])
     det = BadChannelDetector(info, method="flat", history_windows=1)
@@ -258,7 +258,7 @@ def test_a_dead_meg_channel_is_flat_but_a_live_one_is_not():
 def test_flat_threshold_can_be_set_per_channel_type():
     import mne
 
-    from mne_rt.tools import BadChannelDetector
+    from mne_rt.preprocessing import BadChannelDetector
 
     info = mne.create_info(["EEG", "MAG", "REF"], 256.0, ["eeg", "mag", "ref_meg"])
     data = np.vstack([np.full(256, 5e-7), np.full(256, 5e-15), np.full(256, 1e-12)])

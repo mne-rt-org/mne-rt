@@ -29,7 +29,7 @@ import numpy as np
 from matplotlib.patches import Patch
 from scipy.signal import butter, sosfiltfilt
 
-from mne_rt.tools import BadChannelDetector, RiemannianPotatoDetector
+from mne_rt.preprocessing import BadChannelDetector, RiemannianPotatoDetector
 
 mne.set_log_level("ERROR")
 sfreq = 256.0
@@ -82,7 +82,7 @@ data[idx["C4"]] = data[idx["C4"]].std() * own
 # %%
 # Finding them window by window
 # -----------------------------
-# :class:`~mne_rt.tools.BadChannelDetector` checks each window with four
+# :class:`~mne_rt.preprocessing.BadChannelDetector` checks each window with four
 # criteria: a channel is **flat** when its RMS is below ``flat_threshold``;
 # its **variance** is an outlier among the channels (robust z-score); its
 # **correlation** with its nearest neighbours is low (this needs channel
@@ -127,7 +127,7 @@ ax.set_title("Bad-channel scores", fontsize=10)
 # Bad windows: the Riemannian potato
 # ----------------------------------
 # A window can be disturbed on every channel at once: a blink, a movement, a
-# burst of muscle activity. :class:`~mne_rt.tools.RiemannianPotatoDetector`
+# burst of muscle activity. :class:`~mne_rt.preprocessing.RiemannianPotatoDetector`
 # summarises each window by the covariance of its channels and measures how
 # far it lies from the covariances of clean calibration windows, along the
 # geometry these matrices live on. A distance more than ``threshold``

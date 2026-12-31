@@ -45,7 +45,7 @@ def _artifact_windows(n_win=5, n_ch=N_CH, n_samp=N_SAMP, scale=100.0):
 def detector():
     if not pyriemann_available:
         pytest.skip("pyriemann not installed (install with: pip install 'mne-rt[riemann]')")
-    from mne_rt.tools import RiemannianPotatoDetector
+    from mne_rt.preprocessing import RiemannianPotatoDetector
 
     return RiemannianPotatoDetector(threshold=3.0)
 
@@ -54,7 +54,7 @@ def detector():
 def fitted_detector():
     if not pyriemann_available:
         pytest.skip("pyriemann not installed (install with: pip install 'mne-rt[riemann]')")
-    from mne_rt.tools import RiemannianPotatoDetector
+    from mne_rt.preprocessing import RiemannianPotatoDetector
 
     det = RiemannianPotatoDetector(threshold=3.0)
     det.fit(_clean_windows())
@@ -64,7 +64,7 @@ def fitted_detector():
 @requires_pyriemann
 @pytest.mark.parametrize("threshold", [0.0, -1.0])
 def test_invalid_threshold(threshold):
-    from mne_rt.tools import RiemannianPotatoDetector
+    from mne_rt.preprocessing import RiemannianPotatoDetector
 
     with pytest.raises(ValueError, match="threshold must be > 0"):
         RiemannianPotatoDetector(threshold=threshold)
@@ -73,7 +73,7 @@ def test_invalid_threshold(threshold):
 def test_importerror_when_pyriemann_missing():
     """Constructor must raise ImportError if pyriemann is not available."""
     with patch.dict(sys.modules, {"pyriemann": None}):
-        from mne_rt.tools import riemannian_potato as mod
+        from mne_rt.preprocessing import riemannian_potato as mod
 
         with pytest.raises(ImportError, match="pyriemann"):
             mod.RiemannianPotatoDetector._check_pyriemann()

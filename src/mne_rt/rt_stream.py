@@ -85,6 +85,12 @@ from mne_rt._viewers import _first_band, _ViewerContext, _Viewers
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
 from mne_rt.modalities import EdgeValues, ModalityMixin
+from mne_rt.preprocessing.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser, _CausalGEDAIWindow
+from mne_rt.preprocessing.asr import ASRDenoiser
+from mne_rt.preprocessing.gedai import GEDAIDenoiser
+from mne_rt.preprocessing.lms import AdaptiveLMSFilter
+from mne_rt.preprocessing.maxwell import RTMaxwellFilter
+from mne_rt.preprocessing.orica import ORICA
 from mne_rt.protocols._utils import (
     _protocol_for,
     evaluate_protocol,
@@ -95,13 +101,7 @@ from mne_rt.tools import (
     _compute_inv_operator,
     create_blink_template,
 )
-from mne_rt.tools.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser, _CausalGEDAIWindow
-from mne_rt.tools.asr import ASRDenoiser
 from mne_rt.tools.bids_io import _build_bids_stem, describe_nf_columns, write_nf_beh_tsv
-from mne_rt.tools.gedai import GEDAIDenoiser
-from mne_rt.tools.lms import AdaptiveLMSFilter
-from mne_rt.tools.maxwell import RTMaxwellFilter
-from mne_rt.tools.orica import ORICA
 from mne_rt.tools.tools import _get_params
 from mne_rt.viz._brain_data import N_ICO5, to_display
 
@@ -1318,21 +1318,21 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         * ``False``       — no correction
         * ``"lms"``       — adaptive LMS regression on a frontal reference
           channel; fast and lightweight (EEG only).
-          (:class:`~mne_rt.tools.AdaptiveLMSFilter`)
+          (:class:`~mne_rt.preprocessing.AdaptiveLMSFilter`)
         * ``"orica"``     — online recursive ICA; blind source separation
           with continuous weight updates.
-          (:class:`~mne_rt.tools.ORICA`)
+          (:class:`~mne_rt.preprocessing.ORICA`)
         * ``"gedai"``     — generalised eigendecomposition artefact
           isolation; call :meth:`fit_gedai` after :meth:`record_baseline`.
-          (:class:`~mne_rt.tools.GEDAIDenoiser` or, with
+          (:class:`~mne_rt.preprocessing.GEDAIDenoiser` or, with
           ``fit_gedai(multiband=True)``,
-          :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser`)
+          :class:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser`)
         * ``"asr"``       — Artifact Subspace Reconstruction; call
           :meth:`fit_asr` after :meth:`record_baseline`.
-          (:class:`~mne_rt.tools.ASRDenoiser`)
+          (:class:`~mne_rt.preprocessing.ASRDenoiser`)
         * ``"maxwell"``   — Signal Space Separation / tSSS for MEG;
           call :meth:`fit_maxwell` before :meth:`record_main` (MEG only).
-          (:class:`~mne_rt.tools.RTMaxwellFilter`)
+          (:class:`~mne_rt.preprocessing.RTMaxwellFilter`)
 
     save_nf_signal : bool, default True
         Save extracted feature time-series as JSON.
@@ -3077,14 +3077,14 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
               ``True`` for (8.0, 13.0)); each window's band power over
               broadband noise power, in dB, is stored as :attr:`snr_data`.
             * ``"bad_channels"``: ``True``, or a dict of
-              :class:`~mne_rt.tools.BadChannelDetector`'s parameters. Every
+              :class:`~mne_rt.preprocessing.BadChannelDetector`'s parameters. Every
               window updates the detector; once it holds ``history_windows``
               windows, a channel it finds bad is reported once and listed in :attr:`bad_channels_found`, with the window it
               was found in. It stays in the analysis, as what was fitted on the
               channels would no longer apply without it: to leave channels out,
               call :meth:`find_bad_channels` before the session.
             * ``"bad_windows"``: ``True``, or a dict of
-              :class:`~mne_rt.tools.RiemannianPotatoDetector`'s parameters. The
+              :class:`~mne_rt.preprocessing.RiemannianPotatoDetector`'s parameters. The
               detector is fitted on the baseline, filtered as the windows are,
               and tests each window before artifact correction, on the data it
               was fitted on. A window outside
@@ -3331,7 +3331,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         # baseline or package stops it here rather than at its first window.
         _channel_detector = None
         if bad_channel_params is not None:
-            from mne_rt.tools import BadChannelDetector
+            from mne_rt.preprocessing import BadChannelDetector
 
             _channel_detector = BadChannelDetector(
                 mne.pick_info(self.rec_info, self._analysed_picks()), **bad_channel_params
@@ -5008,8 +5008,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         ----------
         n_channels : int
             Number of EEG/MEG channels.  Must match the channel count
-            of the data passed to each subsequent :meth:`~mne_rt.tools.ORICA.partial_fit`
-            or :meth:`~mne_rt.tools.ORICA.fit_transform` call.
+            of the data passed to each subsequent :meth:`~mne_rt.preprocessing.ORICA.partial_fit`
+            or :meth:`~mne_rt.preprocessing.ORICA.fit_transform` call.
         learning_rate : float, default 0.03
             Step of the online natural-gradient update of the unmixing
             matrix W during the session. Larger values adapt faster but may
@@ -5035,12 +5035,12 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             Seed of the order in which the baseline is visited when fitting.
         n_components : int | float | None, default None
             Principal components kept before ICA (see
-            :class:`~mne_rt.tools.ORICA`). :meth:`record_main` chooses as many
+            :class:`~mne_rt.preprocessing.ORICA`). :meth:`record_main` chooses as many
             as its baseline supports when it creates one.
 
         See Also
         --------
-        mne_rt.tools.ORICA : The underlying ORICA implementation.
+        mne_rt.preprocessing.ORICA : The underlying ORICA implementation.
         RTStream.get_blink_template : Compute a blink spatial template
             to guide component identification.
 
@@ -5081,7 +5081,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
     def _fit_potato(self, params: dict, winsize: float):
         """A RiemannianPotatoDetector fitted on the baseline's windows."""
-        from mne_rt.tools import RiemannianPotatoDetector
+        from mne_rt.preprocessing import RiemannianPotatoDetector
 
         if getattr(self, "raw_baseline", None) is None:
             raise RuntimeError(
@@ -5280,8 +5280,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             and broadband EEG covariances (Cohen, 2022).
         multiband : bool | "causal", default False
             If ``"causal"`` (or ``True``),
-            fit a :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser`
-            instead of the single-band :class:`~mne_rt.tools.GEDAIDenoiser`.
+            fit a :class:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser`
+            instead of the single-band :class:`~mne_rt.preprocessing.GEDAIDenoiser`.
             This uses pyGEDAI's actual Haar reconstruction kernels with an
             explicit causal delay: it decomposes the signal into aligned
             frequency bands (layout from pyGEDAI's ``AdaptiveMultibandGedai``),
@@ -5304,7 +5304,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         wavelet_level : int | "auto", default "auto"
             Number of wavelet bands minus one, used only when
             ``multiband`` is ``"causal"``/``True``. See
-            :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser`.
+            :class:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser`.
         cycles_per_wavelet : int | None, default None
             Defaults to six cycles for causal Haar covariance epochs.
             Causal epochs use each band's lower frequency.
@@ -5333,8 +5333,8 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         See Also
         --------
-        mne_rt.tools.GEDAIDenoiser : The underlying single-band GED denoiser class.
-        mne_rt.tools.AdaptiveMultibandGEDAIDenoiser : The underlying causal
+        mne_rt.preprocessing.GEDAIDenoiser : The underlying single-band GED denoiser class.
+        mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser : The underlying causal
             adaptive multiband GED denoiser class.
         RTStream.compute_inv_operator : Computes the forward solution
             required for leadfield mode.
@@ -5459,7 +5459,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
     ) -> list[str]:
         """Find bad channels on the baseline and leave them out from here on.
 
-        Runs :class:`~mne_rt.tools.BadChannelDetector` over the baseline, cut
+        Runs :class:`~mne_rt.preprocessing.BadChannelDetector` over the baseline, cut
         into ``winsize`` windows and filtered as the session's windows will be,
         and marks the channels it finds bad in the stream's info. Every read of
         the stream excludes bad channels, so they are left out of everything
@@ -5475,7 +5475,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         winsize : float, default 1.0
             Length of the windows the detector scores, in seconds.
         detector_params : dict | None
-            Parameters of :class:`~mne_rt.tools.BadChannelDetector`. Unless
+            Parameters of :class:`~mne_rt.preprocessing.BadChannelDetector`. Unless
             given, ``history_windows`` covers the whole baseline, so a channel
             counts as bad when it is bad in at least half of it
             (``min_bad_frac``).
@@ -5508,7 +5508,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         .. versionadded:: 1.4.0
         """
-        from mne_rt.tools import BadChannelDetector
+        from mne_rt.preprocessing import BadChannelDetector
 
         if getattr(self, "raw_baseline", None) is None:
             raise RuntimeError(
@@ -5575,7 +5575,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         max_dropout_fraction: float = 0.1,
         verbose: Union[bool, str, None] = None,
     ) -> None:
-        """Fit an :class:`~mne_rt.tools.ASRDenoiser` from the recorded baseline.
+        """Fit an :class:`~mne_rt.preprocessing.ASRDenoiser` from the recorded baseline.
 
         Must be called after :meth:`record_baseline` and before
         :meth:`record_main` when ``artifact_correction="asr"``.
@@ -5584,7 +5584,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         ----------
         cutoff : float, default 20.0
             Threshold in robust standard deviations of the baseline's window
-            RMS per component (see :class:`~mne_rt.tools.ASRDenoiser`).
+            RMS per component (see :class:`~mne_rt.preprocessing.ASRDenoiser`).
             Lower values remove more, but below about 10 clean windows are
             changed too.
         window_len : float, default 1.0
@@ -5604,7 +5604,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         See Also
         --------
-        mne_rt.tools.ASRDenoiser : The underlying ASR implementation.
+        mne_rt.preprocessing.ASRDenoiser : The underlying ASR implementation.
         RTStream.record_baseline : Records and stores the baseline segment.
 
         References
@@ -5728,7 +5728,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
 
         Notes
         -----
-        See :class:`~mne_rt.tools.RTMaxwellFilter` for the underlying filter
+        See :class:`~mne_rt.preprocessing.RTMaxwellFilter` for the underlying filter
         class and :meth:`fit_asr` for the EEG alternative (ASR).
 
         Unlike :meth:`fit_asr` and :meth:`fit_gedai`, **no baseline

@@ -20,7 +20,7 @@ def _fresh_rng():
 
 @pytest.fixture()
 def gedai():
-    from mne_rt.tools import GEDAIDenoiser
+    from mne_rt.preprocessing import GEDAIDenoiser
 
     return GEDAIDenoiser(n_channels=N_CH, shrinkage=0.05)
 
@@ -69,7 +69,7 @@ def test_fit_requires_enough_data(gedai):
 def test_leadfield_nullspace_artifact_polarity():
     """Regression test for #47: leadfield mode must flag largest-eigenvalue
     (null-space / non-leadfield-aligned) components as artifacts, not smallest."""
-    from mne_rt.tools import GEDAIDenoiser
+    from mne_rt.preprocessing import GEDAIDenoiser
 
     rng = np.random.default_rng(42)
     q, _ = np.linalg.qr(rng.standard_normal((N_CH, N_CH)))

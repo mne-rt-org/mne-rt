@@ -19,7 +19,7 @@ def _fresh_rng():
 
 @pytest.fixture()
 def orica():
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     o = ORICA(
         n_channels=N_CH,
@@ -81,7 +81,7 @@ def test_fit_finds_and_removes_the_blink(scale):
     """Regression: the whitening started from the identity and, with the default
     forgetfac=1, never left it, the update was not an ICA rule, and the blink
     template was compared with maps in whitened space: no blink was found."""
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     brain, art, topo = _blinks()
     X = (brain + art) * scale
@@ -94,7 +94,7 @@ def test_fit_finds_and_removes_the_blink(scale):
 
 
 def test_partial_fit_keeps_removing_the_blink_online():
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     brain, art, topo = _blinks(dur=90.0)
     X = brain + art
@@ -110,7 +110,7 @@ def test_partial_fit_keeps_removing_the_blink_online():
 
 
 def test_whitening_starts_from_the_data():
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     X = 1e-5 * RNG.standard_normal((N_CH, 1024))
     orica = ORICA(n_channels=N_CH).partial_fit(X)
@@ -119,7 +119,7 @@ def test_whitening_starts_from_the_data():
 
 
 def test_non_finite_blocks_are_skipped():
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     X = RNG.standard_normal((N_CH, 512))
     orica = ORICA(n_channels=N_CH, block_size=256).fit(X)
@@ -140,7 +140,7 @@ def test_non_finite_blocks_are_skipped():
     ],
 )
 def test_invalid_arguments_raise(kwargs):
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     with pytest.raises(ValueError):
         ORICA(n_channels=N_CH, **kwargs)
@@ -157,7 +157,7 @@ def test_wrong_shapes_raise(orica):
 
 
 def test_fewer_components_still_find_the_blink():
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     brain, art, topo = _blinks()
     X = brain + art
@@ -172,7 +172,7 @@ def test_fewer_components_still_find_the_blink():
 
 
 def test_n_components_as_a_fraction_of_variance():
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     scales = np.array([10.0, 5.0, 1.0, 0.1, 0.1, 0.1, 0.1, 0.1])[:, None]
     X = scales * RNG.standard_normal((N_CH, 2048))
@@ -184,7 +184,7 @@ def test_n_components_as_a_fraction_of_variance():
 def test_updates_do_not_depend_on_how_samples_arrive():
     """partial_fit learns in whole blocks, so chunks of any size give the same
     model, and a cold start does not whiten from a handful of samples."""
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     brain, art, _ = _blinks(dur=12.0)
     X = brain + art
@@ -198,7 +198,7 @@ def test_updates_do_not_depend_on_how_samples_arrive():
 
 
 def test_round_trip_keeps_the_mean_without_online_whitening():
-    from mne_rt.tools import ORICA
+    from mne_rt.preprocessing import ORICA
 
     rng = np.random.default_rng(0)
     X = rng.standard_normal((4, 2000)) + np.array([[5.0], [-3.0], [1.0], [0.0]])

@@ -65,8 +65,8 @@ unreleased numpy, scipy, MNE and friends, which reports without blocking.
 - Keep one logical change per pull request.
 - Add or update tests for anything you change. As in MNE-Python, tests live
   next to the code they test: `src/mne_rt/tests/` for the core,
-  `src/mne_rt/viz/tests/`, `src/mne_rt/tools/tests/` and
-  `src/mne_rt/protocols/tests/`, each test file named after the module it
+  `src/mne_rt/viz/tests/`, `src/mne_rt/tools/tests/`,
+  `src/mne_rt/preprocessing/tests/` and `src/mne_rt/protocols/tests/`, each test file named after the module it
   tests. `rt_stream.py` is the exception: its tests are split by topic
   (`test_rt_stream.py`, `test_connection.py`, `test_record_main.py`,
   `test_markers.py`, `test_run_blocks.py`, `test_save_report.py`). The suite is large
@@ -147,8 +147,8 @@ it in the tuple at the end of the file and give it a display scale (`_nf_scale`)
 `current_threshold` property, which `NFPlot` draws as a live threshold line.
 Export it from `src/mne_rt/protocols/__init__.py`.
 
-**An artifact-correction method.** Add a class in `src/mne_rt/tools/` with
-`fit()` / `transform()`, then wire it into `_correct` and
+**An artifact-correction method.** Add a class in `src/mne_rt/preprocessing/`
+with `fit()` / `transform()`, export it from its `__init__.py`, then wire it into `_correct` and
 `_VALID_ARTIFACT_METHODS` in `src/mne_rt/rt_stream.py`.
 
 **A visualisation window.** Add a class in `src/mne_rt/viz/`. Anything drawn on

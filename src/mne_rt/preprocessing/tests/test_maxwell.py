@@ -30,7 +30,7 @@ def _fresh_rng():
     ],
 )
 def test_invalid_arguments_raise(kwargs):
-    from mne_rt.tools import RTMaxwellFilter
+    from mne_rt.preprocessing import RTMaxwellFilter
 
     with pytest.raises(ValueError):
         RTMaxwellFilter(**kwargs)
@@ -38,13 +38,13 @@ def test_invalid_arguments_raise(kwargs):
 
 @pytest.mark.parametrize("st_duration, mode", [(None, "sss"), (10.0, "tsss")])
 def test_a_duration_makes_it_temporal(st_duration, mode):
-    from mne_rt.tools import RTMaxwellFilter
+    from mne_rt.preprocessing import RTMaxwellFilter
 
     assert RTMaxwellFilter(st_duration=st_duration).mode == mode
 
 
 def test_nothing_runs_before_fit():
-    from mne_rt.tools import RTMaxwellFilter
+    from mne_rt.preprocessing import RTMaxwellFilter
 
     filt = RTMaxwellFilter()
     assert "not fitted" in repr(filt)
@@ -60,7 +60,7 @@ def test_nothing_runs_before_fit():
 def test_fit(meg_info):
     """One fit of the 306-channel basis: fitted, with a 2-D SSS projector, and
     a transform that keeps the data's shape."""
-    from mne_rt.tools import RTMaxwellFilter
+    from mne_rt.preprocessing import RTMaxwellFilter
 
     filt = RTMaxwellFilter()
     filt.fit(meg_info)

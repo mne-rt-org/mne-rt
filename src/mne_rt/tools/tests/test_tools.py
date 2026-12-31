@@ -372,7 +372,7 @@ def test_butter_bandpass_filters_out_of_band_signal():
 
 def test_remove_blinks_lms_is_one_adaptive_lms_filter():
     """The one-off form of AdaptiveLMSFilter, tested in test_lms.py."""
-    from mne_rt.tools.lms import AdaptiveLMSFilter
+    from mne_rt.preprocessing.lms import AdaptiveLMSFilter
 
     data = np.random.default_rng(0).standard_normal((6, 500))
     kwargs = dict(ref_ch_idx=1, n_taps=3, mu=0.05, sfreq=256.0)

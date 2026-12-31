@@ -1220,7 +1220,7 @@ class RawPlot(QMainWindow):
 
         try:
             if method == "lms":
-                from mne_rt.tools.lms import AdaptiveLMSFilter
+                from mne_rt.preprocessing.lms import AdaptiveLMSFilter
 
                 ref_name = self._lms_ref_cmb.currentText()
                 ref_idx = self._ch_names.index(ref_name)
@@ -1228,7 +1228,7 @@ class RawPlot(QMainWindow):
                 label = f"●  LMS  (ref: {ref_name})"
 
             elif method == "asr":
-                from mne_rt.tools.asr import ASRDenoiser
+                from mne_rt.preprocessing.asr import ASRDenoiser
 
                 cutoff = self._asr_cut_spin.value()
                 nonzero_cols = np.any(self._buf != 0.0, axis=0)
@@ -1245,7 +1245,7 @@ class RawPlot(QMainWindow):
                 label = f"●  ASR  (cutoff={cutoff:.1f}σ)"
 
             elif method == "gedai":
-                from mne_rt.tools.gedai import GEDAIDenoiser
+                from mne_rt.preprocessing.gedai import GEDAIDenoiser
 
                 nonzero_cols = np.any(self._buf != 0.0, axis=0)
                 n_valid = int(nonzero_cols.sum())
@@ -1270,7 +1270,7 @@ class RawPlot(QMainWindow):
                 label = f"●  GEDAI blinks  ({lo:.0f}–{hi:.0f} Hz, r ≥ {match:.2f})"
 
             elif method == "orica":
-                from mne_rt.tools.orica import ORICA
+                from mne_rt.preprocessing.orica import ORICA
 
                 n_remove = self._orica_n_spin.value()
                 self._corrector = _ORICAWrapper(
@@ -1283,7 +1283,7 @@ class RawPlot(QMainWindow):
                     raise RuntimeError(
                         "Maxwell filter requires mne.Info. Pass info= when constructing RawPlot."
                     )
-                from mne_rt.tools.maxwell import RTMaxwellFilter
+                from mne_rt.preprocessing.maxwell import RTMaxwellFilter
 
                 mf = RTMaxwellFilter()
                 mf.fit(self._info)
@@ -1446,7 +1446,7 @@ class RawPlot(QMainWindow):
             return
 
         try:
-            from mne_rt.tools import RiemannianPotatoDetector
+            from mne_rt.preprocessing import RiemannianPotatoDetector
 
             windows = np.stack(
                 [self._buf[:, i * n_seg : (i + 1) * n_seg] for i in range(n_wins)]

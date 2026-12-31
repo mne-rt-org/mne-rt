@@ -19,8 +19,8 @@ The predicate is *relative*, because ``std > 0`` alone is not enough: with a
 mean of 3.2e-13 and a standard deviation of 5e-28, ``value - mean`` is pure
 float64 rounding noise and the quotient is meaningless. This mirrors the
 relative-tolerance pattern already used in
-:func:`~mne_rt.tools.asr.ASRDenoiser` (regularisation scaled by the covariance
-trace) and :mod:`~mne_rt.tools.maxwell` (a singular-value cutoff at
+:func:`~mne_rt.preprocessing.asr.ASRDenoiser` (regularisation scaled by the covariance
+trace) and :mod:`~mne_rt.preprocessing.maxwell` (a singular-value cutoff at
 ``sv[0] * 1e-6``).
 
 This module deliberately imports **only the standard library** — no numpy, no

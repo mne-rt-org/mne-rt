@@ -21,8 +21,8 @@ import matplotlib.pyplot as plt
 import mne
 import numpy as np
 
+from mne_rt.preprocessing import ORICA, AdaptiveLMSFilter
 from mne_rt.simulation import simulate_nf_session
-from mne_rt.tools import ORICA, AdaptiveLMSFilter
 
 mne.set_log_level("ERROR")
 sfreq = 256.0
@@ -60,7 +60,7 @@ chunk = int(0.5 * sfreq)  # the rest arrives in 0.5 s chunks
 # %%
 # LMS: subtracting what the reference predicts
 # --------------------------------------------
-# :class:`~mne_rt.tools.AdaptiveLMSFilter` learns, for each channel, the
+# :class:`~mne_rt.preprocessing.AdaptiveLMSFilter` learns, for each channel, the
 # filter that best predicts it from the reference, and subtracts the
 # prediction. Its step is normalised by the reference's power, so it does not
 # depend on the units, and its weights carry from one chunk to the next. It
@@ -77,7 +77,7 @@ lms_out = np.hstack([lms.transform(with_ref[:, i : i + chunk]) for i in range(0,
 # %%
 # ORICA: removing the blink component
 # -----------------------------------
-# :class:`~mne_rt.tools.ORICA` separates the data into independent components.
+# :class:`~mne_rt.preprocessing.ORICA` separates the data into independent components.
 # It is fitted on a calibration recording that contains blinks, then keeps
 # adapting on each new chunk with a small step. ICA needs about
 # :math:`20 n^2` samples to separate :math:`n` sources, so with 64 channels

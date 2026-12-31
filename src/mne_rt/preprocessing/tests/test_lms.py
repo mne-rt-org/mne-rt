@@ -7,7 +7,7 @@ import warnings
 import numpy as np
 import pytest
 
-from mne_rt.tools.lms import AdaptiveLMSFilter
+from mne_rt.preprocessing.lms import AdaptiveLMSFilter
 
 _SEED = 0
 RNG = np.random.default_rng(_SEED)

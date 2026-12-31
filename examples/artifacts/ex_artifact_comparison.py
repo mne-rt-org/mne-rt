@@ -7,10 +7,10 @@ This example generates a realistic EEG recording with
 with :class:`~mne_lsl.player.PlayerLSL`, and compares four artifact handling
 approaches **applied in real time** as data arrives window-by-window:
 
-* :class:`~mne_rt.tools.AdaptiveLMSFilter` — reference-based adaptive filter.
-* :class:`~mne_rt.tools.ASRDenoiser` — baseline-calibrated subspace rejection.
-* :class:`~mne_rt.tools.GEDAIDenoiser` — band-selective eigendecomposition.
-* :class:`~mne_rt.tools.ORICA` — online independent component analysis.
+* :class:`~mne_rt.preprocessing.AdaptiveLMSFilter` — reference-based adaptive filter.
+* :class:`~mne_rt.preprocessing.ASRDenoiser` — baseline-calibrated subspace rejection.
+* :class:`~mne_rt.preprocessing.GEDAIDenoiser` — band-selective eigendecomposition.
+* :class:`~mne_rt.preprocessing.ORICA` — online independent component analysis.
 
 :func:`~mne_rt.simulation.simulate_nf_session` produces 64-channel biosemi64 EEG
 with realistic 1/f background, alpha oscillations, eye blinks, muscle bursts,
@@ -35,13 +35,8 @@ from mne_lsl.player import PlayerLSL
 from mne_lsl.stream import StreamLSL
 from scipy.signal import welch
 
+from mne_rt.preprocessing import ORICA, AdaptiveLMSFilter, ASRDenoiser, GEDAIDenoiser
 from mne_rt.simulation import simulate_nf_session
-from mne_rt.tools import (
-    ORICA,
-    AdaptiveLMSFilter,
-    ASRDenoiser,
-    GEDAIDenoiser,
-)
 
 mne.set_log_level("WARNING")
 

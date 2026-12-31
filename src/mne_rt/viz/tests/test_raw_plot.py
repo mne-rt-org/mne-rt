@@ -243,7 +243,7 @@ def test_raw_is_redrawn_at_a_new_width_even_while_paused(qt_app):
 def test_asr_cleans_short_chunks_in_calibration_length_windows():
     """RawPlot pushes chunks of a few samples: ASR judges each within the last
     calibration-length stretch, so clean chunks pass unchanged."""
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
     from mne_rt.viz.raw_plot import _ASRWrapper
 
     rng = np.random.default_rng(0)
