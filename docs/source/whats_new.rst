@@ -124,6 +124,8 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- A function given ``verbose=`` puts MNE's log level back after the call, as it does MNE-RT's; it used to leave MNE at
+  that level for the rest of the process.
 - A window where a modality has no value (``nan``) is recorded as one and left out of the smoothing, the z-score, the
   protocol and the combiner; it used to make every later value of that modality ``nan`` for the rest of the run.
 - :meth:`~mne_rt.RTStream.create_report` escapes condition names and the other text it puts in its tables, so a name with ``<`` or ``&`` no longer breaks the page.
