@@ -276,6 +276,10 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- ``mne_rt.tools`` is deprecated and will be removed in 1.6: what it held is in :mod:`mne_rt.preprocessing`,
+  :mod:`mne_rt.io` and :mod:`mne_rt.simulation`, and its helpers (``compute_bandpower`` and the others) are internal.
+  Every old name, the NumPy, MNE and SciPy ones it re-exported by accident (``np``, ``welch``, …) included, answers
+  with a FutureWarning saying where it is.
 - :func:`~mne_rt.io.save_as_bids` is in :mod:`mne_rt.io`, as MNE's file I/O is in ``mne.io``; its ``mne_rt.tools`` name and
   the ``mne_rt.tools.bids_io`` module work with a FutureWarning until 1.6.
 - The simulations are in :mod:`mne_rt.simulation`, as MNE's are in ``mne.simulation``: ``simulate_raw`` is

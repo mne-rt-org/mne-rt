@@ -422,7 +422,7 @@ def test_a_stand_in_is_shown_and_refused_as_its_built_in(name, params, data_type
     import mne
 
     from mne_rt._modality import SessionContext, make_modality
-    from mne_rt.tools import get_params
+    from mne_rt._params import get_params
 
     stream = types.SimpleNamespace(data_type=data_type)
     setattr(stream, f"_{name}", lambda data, **kw: (0.0, 0.0))

@@ -14,7 +14,7 @@ import numpy as np
 from scipy import linalg
 from scipy.signal import sosfiltfilt
 
-from mne_rt.tools.tools import butter_bandpass
+from mne_rt._spectral import butter_bandpass
 
 
 class GEDAIDenoiser:

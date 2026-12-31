@@ -113,7 +113,7 @@ def parse_modality(name: str) -> ModalitySpec:
     -------
     spec : ModalitySpec
         The parsed name.  The base is *not* checked against the known modalities
-        here; :func:`~mne_rt.tools.tools.get_params` does that.
+        here; ``mne_rt._params.get_params`` does that.
 
     Raises
     ------

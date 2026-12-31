@@ -428,7 +428,7 @@ class _AcquisitionLoop:
                     sess.win_crossed.append({})  # judged by none
                 else:
                     if track_snr:
-                        from mne_rt.tools import compute_bandpower
+                        from mne_rt._spectral import compute_bandpower
 
                         # Each channel's share of its own power; a flat channel has
                         # none (0/0), so it is left out rather than make it n/a.

@@ -693,7 +693,7 @@ def test_an_old_config_entry_keeps_its_labels_unless_rois_are_given(
 
     import yaml
 
-    from mne_rt.tools import get_params
+    from mne_rt._params import get_params
 
     config = tmp_path / "config.yml"
     config.write_text(yaml.safe_dump({"NF_modality": {"source_connectivity": entry}}))
@@ -726,7 +726,7 @@ def test_a_misspelt_or_old_source_parameter_is_refused():
 def test_an_old_source_graph_entry_s_pairs_give_way_to_its_pair(tmp_path):
     import yaml
 
-    from mne_rt.tools import get_params
+    from mne_rt._params import get_params
 
     entry = {"rois": ["A", "B", "C"], "pair": ["A", "B"], "pairs": [["B", "C"]]}
     config = tmp_path / "config.yml"
@@ -778,7 +778,7 @@ def test_modality_params_keep_the_default_pair_whatever_the_rois_order(
     tmp_path, stub_source, name, expected
 ):
     """Derived from the ROIs, the pair would follow their order: another edge, or sign."""
-    from mne_rt.tools import get_params
+    from mne_rt._params import get_params
 
     rois = ["superiortemporal-lh", "transversetemporal-rh", "transversetemporal-lh"]
     params = get_params(None, name, {"rois": rois[1:] if name == "source_connectivity" else rois})
@@ -907,7 +907,7 @@ def test_kernel_survives_a_bad_channel(baseline_raw, fs_subjects_dir):
     import mne
     from mne.beamformer import make_lcmv
 
-    from mne_rt.tools import _compute_inv_operator
+    from mne_rt._inverse import _compute_inv_operator
 
     raw = baseline_raw.copy()
     raw.info["bads"] = [raw.ch_names[5]]
@@ -956,7 +956,7 @@ def test_roi_restricted_volume_src_builds_a_usable_kernel(baseline_raw, fs_subje
     import mne
     from mne.beamformer import make_lcmv
 
-    from mne_rt.tools import _compute_inv_operator
+    from mne_rt._inverse import _compute_inv_operator
 
     labels = ["ctx-lh-parsopercularis", "ctx-lh-parstriangularis", "Left-Hippocampus"]
     _, fwd, noise_cov, src, raw_fwd = _compute_inv_operator(

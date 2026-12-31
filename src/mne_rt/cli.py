@@ -1548,7 +1548,7 @@ def _check_flat_surf(surf: str, subjects_fs_dir, show_brain: bool) -> None:
     """Refuse ``--surf flat`` without flat patches before the session starts."""
     if not show_brain or surf != "flat":
         return
-    from mne_rt.tools.tools import _has_flat_patch
+    from mne_rt._surface import _has_flat_patch
 
     if not _has_flat_patch(subjects_fs_dir):
         where = subjects_fs_dir or "MNE's fsaverage"

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 import mne_rt
-from mne_rt.tools.microstates import (
+from mne_rt._microstates import (
     METRICS,
     backfit,
     microstate_parameters,

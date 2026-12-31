@@ -25,19 +25,19 @@ from mne_features.univariate import (
 from scipy.optimize import curve_fit
 from scipy.signal import butter, sosfiltfilt, welch
 
+from mne_rt import _microstates as microstate_tools
+from mne_rt._graph import learn_graph
 from mne_rt._logging import logger
 from mne_rt._modality import Modality, register_modality
-from mne_rt.source import SourceModel, _roi_sides, atlas_nodes, resolve_rois
-from mne_rt.tools import (
+from mne_rt._spectral import (
     butter_bandpass,
     compute_bandpower,
     compute_instantaneous_phase,
     estimate_aperiodic_component,
-    learn_graph,
     resolve_connectivity_method,
     resolve_n_cycles,
 )
-from mne_rt.tools import microstates as microstate_tools
+from mne_rt.source import SourceModel, _roi_sides, atlas_nodes, resolve_rois
 
 #: Inverse solutions the source-space modalities accept.
 _SOURCE_METHODS = frozenset({"MNE", "dSPM", "sLORETA", "eLORETA", "LCMV"})
@@ -695,8 +695,9 @@ class IndividualPeakPower(_BuiltinModality):
     frange : tuple of float
         Where to look for the peak, ``(low, high)`` in Hz.
     method : str
-        How the baseline's aperiodic background is fitted, as
-        :func:`~mne_rt.tools.estimate_aperiodic_component` takes it.
+        How the baseline's spectrum is estimated before its aperiodic
+        background is fitted (specparam), as :meth:`mne.io.Raw.compute_psd`
+        takes it.
 
     Notes
     -----
@@ -1428,7 +1429,7 @@ class InstantaneousPhase(_BuiltinModality):
 class Microstates(_BuiltinModality):
     r"""A metric of one EEG microstate, from template maps backfitted to each window.
 
-    Backfitting and metrics follow pycrostates; see :mod:`mne_rt.tools.microstates`.
+    Backfitting and metrics follow pycrostates.
     The templates are matched to the windows'
     channels by name; template channels missing from the session are left out,
     with a warning.

@@ -137,7 +137,7 @@ def test_invalid_arguments_raise(subjects_dir, override):
 
 
 def test_config_file_is_deprecated_but_still_read(tmp_path):
-    from mne_rt.tools.tools import _get_params
+    from mne_rt._params import _get_params
 
     path = tmp_path / "config.yml"
     path.write_text("NF_modality:\n  sensor_power:\n    frange: [4, 8]\n", encoding="utf-8")

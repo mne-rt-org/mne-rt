@@ -221,7 +221,7 @@ def test_individual_peak_power_takes_the_strongest_peak(seed):
     on noise often shows several), the centre fell back to the band's middle."""
     import mne
 
-    from mne_rt.tools import get_params
+    from mne_rt._params import get_params
 
     obj = _make_dummy_modality_mixin()
     rng = np.random.default_rng(seed)
@@ -467,7 +467,7 @@ def test_sensor_connectivity_imcoh_detects_phase_lag(nf_obj):
     window.  Two channels with a genuine non-zero phase lag must produce a
     non-zero imaginary coherence.
     """
-    from mne_rt.tools import get_params
+    from mne_rt._params import get_params
 
     n = N_TIMES
     t = np.arange(n) / SFREQ
@@ -485,7 +485,7 @@ def test_sensor_connectivity_imcoh_detects_phase_lag(nf_obj):
 
 def test_sensor_connectivity_imcoh_near_zero_for_zero_lag(nf_obj):
     """The complement: zero-lag (volume-conduction-like) coupling gives ~0."""
-    from mne_rt.tools import get_params
+    from mne_rt._params import get_params
 
     n = N_TIMES
     t = np.arange(n) / SFREQ
@@ -751,7 +751,7 @@ def test_sensor_graph_explains_the_pair_format(nf_obj):
 def test_graph_learning_solves_graphs_of_more_than_two_nodes():
     """The solver path raised on any graph of 3+ nodes: sensor_graph could not
     run on a real recording. Two signals sharing a rhythm get the strongest edge."""
-    from mne_rt.tools import log_degree_barrier
+    from mne_rt._graph import log_degree_barrier
 
     rng = np.random.default_rng(0)
     t = np.arange(250) / 250.0
@@ -770,7 +770,7 @@ def fake_mne_connectivity(monkeypatch):
     """Install a stand-in mne_connectivity; the learner lookup is cached, so reset it."""
     import types
 
-    from mne_rt.tools import tools
+    from mne_rt import _graph as tools
 
     def install(**attrs):
         monkeypatch.setitem(sys.modules, "mne_connectivity", types.SimpleNamespace(**attrs))
@@ -782,7 +782,7 @@ def fake_mne_connectivity(monkeypatch):
 
 def test_learn_graph_uses_mne_connectivity_s_learner(fake_mne_connectivity):
     """MNE-Connectivity's learn_graph when it is there, scaled to its strongest edge."""
-    from mne_rt.tools import learn_graph
+    from mne_rt._graph import learn_graph
 
     calls = []
 
@@ -811,7 +811,7 @@ def test_learn_graph_uses_mne_connectivity_s_learner(fake_mne_connectivity):
 
 
 def test_learn_graph_falls_back_to_mne_rt_s_own(fake_mne_connectivity):
-    from mne_rt.tools import tools
+    from mne_rt import _graph as tools
 
     fake_mne_connectivity()  # an mne-connectivity without learn_graph
     signals = np.random.default_rng(0).standard_normal((4, 100))
@@ -823,7 +823,7 @@ def test_learn_graph_falls_back_to_mne_rt_s_own(fake_mne_connectivity):
 
 def test_a_window_of_bad_data_gives_no_graph():
     """Not a graph of zeros, which would read as a measured value."""
-    from mne_rt.tools import learn_graph
+    from mne_rt._graph import learn_graph
 
     signals = np.random.default_rng(0).standard_normal((4, 100))
     signals[2, 50] = np.nan
@@ -838,7 +838,8 @@ def test_mne_rt_s_learner_matches_mne_connectivity_s():
         pytest.skip("mne-connectivity < 0.10 has no learn_graph")
     from scipy.signal import sosfiltfilt
 
-    from mne_rt.tools import butter_bandpass, log_degree_barrier
+    from mne_rt._graph import log_degree_barrier
+    from mne_rt._spectral import butter_bandpass
 
     sos = butter_bandpass(8, 13, 250.0, order=5)
     x = sosfiltfilt(sos, np.random.default_rng(0).standard_normal((20, 250)))
