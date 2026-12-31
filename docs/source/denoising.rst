@@ -236,7 +236,10 @@ slowest retained epoch is 15.36 seconds at 200 Hz or 12 seconds at 256 Hz.
 
 The default ``prefilter_mode="none"`` skips standalone prefilters and leaves
 low-frequency removal to wavelet-band exclusion; broadband GEDAI sees the raw
-low-frequency drift before wavelet exclusion. With ``prefilter_mode="reference"``,
+low-frequency drift before wavelet exclusion. If the recording drifts strongly
+(a DC-coupled amplifier without a hardware high-pass), ``prefilter_mode="lowcut"``
+keeps the drift out of the broadband pass, for about 1 s more delay (2.0 s in
+all at 256 Hz). With ``prefilter_mode="reference"``,
 the broadband pass includes the input 0.1 Hz Haar prefilter, the low-cut
 prefilter, and the broadband model's own 0.1 Hz prefilter, matching pyGEDAI's
 unfiltered-input path. Broadband SENSAI calibration uses overlapping one-second
