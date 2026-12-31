@@ -1018,6 +1018,103 @@ def test_adaptive_zscore_tracks_variance_not_absolute_deviation(tmp_path, array_
     assert np.max(np.abs(z)) > 0.1
 
 
+def _first_z(warmup, alpha):
+    """The z-score of a warm-up's last value, as the session's statistics give it."""
+    from mne_rt._stats import discounted_welford_seed, discounted_welford_std, zscore
+
+    weight, mean, m2, ssq = discounted_welford_seed(warmup, alpha)
+    return zscore(warmup[-1], mean, discounted_welford_std(m2, weight, ssq))
+
+
+def _given(name, values):
+    """A modality named ``name`` whose windows' values are ``values``, in turn."""
+
+    class Given(SensorPower):
+        def prepare(self, ctx):  # these 32-sample windows hold no 8-13 Hz bin
+            pass
+
+        def __call__(self, window):
+            return next(values)
+
+    Given.name = name
+    return Given()
+
+
+@pytest.mark.parametrize(
+    "options, check",
+    [
+        pytest.param(
+            {"signal_smoothing": 0.5},
+            # The EMA goes on from the last value it had, 1.5.
+            lambda nf, _: np.testing.assert_allclose(nf.nf_data["a"][3:5], [2.75, 3.375]),
+            id="smoothing",
+        ),
+        pytest.param(
+            {"normalize": {"warmup": 3, "alpha": 0.5}, "signal_smoothing": 1.0},
+            # The warm-up counts values: the NaN is not one of its three, so the
+            # third value is the first z-scored, against the statistics of 1, 2, 4.
+            lambda nf, _: np.testing.assert_allclose(
+                nf.nf_data["a"][:4], [1.0, 2.0, np.nan, _first_z([1.0, 2.0, 4.0], 0.5)]
+            ),
+            id="z-score",
+        ),
+        pytest.param(
+            {"protocol": "adaptive"},
+            # Not judged, as a warm-up window is not: the protocol saw only values.
+            lambda nf, protocol: (
+                (
+                    protocol._n_evaluated == int(np.isfinite(nf.nf_data["a"]).sum())
+                    and nf.rewarded_data["a"][2] == 0
+                )
+                or pytest.fail("the protocol judged the window with no value")
+            ),
+            id="protocol",
+        ),
+        pytest.param(
+            {"combiner": "zscored"},
+            # No combined value, and the combiner's warm-up buffer left without it.
+            lambda nf, _: (
+                np.isnan(nf.nf_data["combined"][2])
+                and np.isfinite(nf.nf_data["combined"][-1])
+                or pytest.fail("the combined value stayed NaN")
+            ),
+            id="combiner",
+        ),
+    ],
+)
+def test_a_window_with_no_value_leaves_the_session_s_state(tmp_path, options, check):
+    """A NaN value used to enter the EMA, the z-score, the protocol and the
+    combiner, after which every value was NaN for the rest of the run."""
+    from itertools import chain, cycle
+
+    import mne
+
+    from mne_rt.combiners import ZScoredNormCombiner
+    from mne_rt.protocols import ThresholdProtocol
+
+    options = dict(options)
+    protocol = None
+    if options.get("protocol") == "adaptive":
+        protocol = ThresholdProtocol(threshold=0.0, adaptive=True)
+        options["protocol"] = {"a": protocol}
+    if options.get("combiner") == "zscored":
+        options["combiner"] = ZScoredNormCombiner(["a", "b"], warmup=2)
+    nf = _make_rt_stream(tmp_path, montage=None)
+    nf.connect_to_array(
+        np.zeros((1, 1024)), mne.create_info(["C3"], 256, "eeg"), n_repeat=np.inf, verbose=False
+    )
+    a = _given("a", chain([1.0, 2.0, float("nan"), 4.0, 4.0], cycle([3.0, 1.0])))
+    b = _given("b", cycle([1.0, 2.0, 4.0]))
+    try:
+        nf.record_main(duration=4.0, winsize=0.125, modality=[a, b], viewers=[], **options)
+    finally:
+        nf._disconnect()
+    values = np.asarray(nf.nf_data["a"])
+    assert np.isnan(values[2])
+    assert np.isfinite(values[3:]).all(), values
+    check(nf, protocol)
+
+
 def test_adaptive_zscore_variance_estimates_input_variance(tmp_path):
     """#181's four paths: warmup [1, 2, 3], then 1 or 3 twice, at alpha=0.5.
 
