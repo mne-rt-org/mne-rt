@@ -17,7 +17,7 @@ loaded via :func:`mne.datasets.eegbci.load_data`:
 3. Compute per-trial **ERD/ERS (%)** in the 8–30 Hz band for C3 and C4.
 4. Derive a **laterality index**: ``(C4 − C3) / (C4 + C3)`` — positive for
    right-hand imagery, negative for left-hand imagery.
-5. Demonstrate a closed-loop NF session using :func:`~mne_rt.tools.simulate_raw`
+5. Demonstrate a closed-loop NF session using :func:`~mne_rt.simulation.simulate_label_rhythm`
    to generate a right-hemisphere mu-band source with a clear 10 s on/off
    pattern, stream it through :class:`~mne_rt.RTStream` with ``mock_lsl=True``,
    and drive a :class:`~mne_rt.protocols.ZScoreProtocol` that rewards C4 > C3
@@ -44,7 +44,7 @@ from scipy.signal import butter, sosfiltfilt
 
 from mne_rt import RTStream
 from mne_rt.protocols import ZScoreProtocol
-from mne_rt.tools import simulate_raw
+from mne_rt.simulation import simulate_label_rhythm
 
 mne.set_log_level("WARNING")
 
@@ -155,7 +155,7 @@ for label in ("left", "right"):
 # Real-time NF session with simulated motor lateralisation
 # ---------------------------------------------------------
 # Instead of streaming the mixed PhysioNet recording (rest + both imagery
-# classes interleaved), we use :func:`~mne_rt.tools.simulate_raw` to synthesise a
+# classes interleaved), we use :func:`~mne_rt.simulation.simulate_label_rhythm` to synthesise a
 # 64-channel biosemi64 EEG with a **right-hemisphere mu (12 Hz) source** in
 # ``precentral-rh``, alternating in **10 s ON / 10 s OFF** bursts.  During ON
 # bursts C4 receives the strongest forward-model projection and
@@ -174,7 +174,7 @@ for label in ("left", "right"):
 
 _tmp_dir = Path(tempfile.mkdtemp())
 fname_motor = _tmp_dir / "motor_sim.fif"
-simulate_raw(
+simulate_label_rhythm(
     brain_label="precentral-rh",
     frequency=12.0,
     amplitude=50.0,
@@ -184,9 +184,8 @@ simulate_raw(
     start=2.0,
     data_type="eeg",
     sfreq=256.0,
-    fname_save=str(fname_motor),
     verbose=False,
-)
+).save(fname_motor, verbose=False)
 
 protocol = ZScoreProtocol(
     direction="up",

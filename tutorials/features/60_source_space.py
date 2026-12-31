@@ -13,7 +13,7 @@ coupling, or a graph over several of them.
 # %%
 # A signal from known regions
 # ---------------------------
-# :func:`~mne_rt.tools.simulate_raw` places a rhythm in one region of the
+# :func:`~mne_rt.simulation.simulate_label_rhythm` places a rhythm in one region of the
 # ``fsaverage`` template brain and projects it to 64 EEG electrodes, with
 # sensor noise. Here a 10 Hz rhythm comes from the left and the right lateral
 # occipital regions at once, in 10 s bursts every 20 s, so the two regions
@@ -26,16 +26,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from mne_rt import RTStream
-from mne_rt.tools import simulate_raw
+from mne_rt.simulation import simulate_label_rhythm
 
 bursts = dict(frequency=10.0, amplitude=40.0, duration=10.0, gap_duration=20.0)
 raws = [
-    simulate_raw(
+    simulate_label_rhythm(
         brain_label=f"lateraloccipital-{hemi}",
         n_repetition=4,
         start=20.0,  # the first 20 s are without bursts, for the baseline
         add_eog_artifacts=False,
-        fname_save=tempfile.mkdtemp() + f"/sim_{hemi}-raw.fif",
         verbose=False,
         **bursts,
     )

@@ -8,7 +8,7 @@ neuroscience, particularly in depression and attention research.
 This example demonstrates the **full closed-loop pipeline** in real time:
 
 1. Simulate an EEG recording with right-hemisphere alpha enhancement using
-   :func:`~mne_rt.tools.simulate_raw`.
+   :func:`~mne_rt.simulation.simulate_label_rhythm`.
 2. Stream it over a mock LSL player (same path as a live amplifier).
 3. Record a brief resting-state baseline.
 4. Run :meth:`~mne_rt.RTStream.record_main` extracting the ``laterality``
@@ -37,7 +37,7 @@ laterality exceeds 0.5 standard deviations above the running mean.
 # %%
 # Simulate EEG with right-lateralised alpha
 # ------------------------------------------
-# :func:`~mne_rt.tools.simulate_raw` uses the MNE ``fsaverage`` template and a
+# :func:`~mne_rt.simulation.simulate_label_rhythm` uses the MNE ``fsaverage`` template and a
 # forward model to project a sinusoidal dipole from a right occipital label
 # to 64 biosemi64 scalp electrodes.
 
@@ -49,12 +49,12 @@ import numpy as np
 
 from mne_rt import RTStream
 from mne_rt.protocols import ZScoreProtocol
-from mne_rt.tools import simulate_raw
+from mne_rt.simulation import simulate_label_rhythm
 
 tmp = Path(tempfile.mkdtemp(prefix="ant_laterality_"))
 fname_sim = tmp / "right_alpha_raw.fif"
 
-simulate_raw(
+simulate_label_rhythm(
     brain_label="lateraloccipital-rh",
     frequency=10.0,
     amplitude=1.5,
@@ -64,9 +64,8 @@ simulate_raw(
     start=1.0,
     data_type="eeg",
     sfreq=256.0,
-    fname_save=str(fname_sim),
     verbose=False,
-)
+).save(fname_sim, verbose=False)
 
 # %%
 # Session setup

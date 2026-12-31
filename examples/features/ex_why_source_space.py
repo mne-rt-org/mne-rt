@@ -9,7 +9,7 @@ electrode picks up both, while source power separates them.
 # %%
 # Two regions, in turns
 # ---------------------
-# :func:`~mne_rt.tools.simulate_raw` places a 10 Hz rhythm in a region of the
+# :func:`~mne_rt.simulation.simulate_label_rhythm` places a 10 Hz rhythm in a region of the
 # ``fsaverage`` template brain and projects it to 64 EEG electrodes. Here the
 # left lateral occipital region has 10 s bursts every 20 s, and the right one
 # has its bursts in between, so exactly one of them is active at a time after
@@ -23,16 +23,16 @@ import numpy as np
 from mne_lsl.lsl import local_clock
 
 from mne_rt import RTStream
-from mne_rt.tools import compute_bandpower, simulate_raw
+from mne_rt.simulation import simulate_label_rhythm
+from mne_rt.tools import compute_bandpower
 
 bursts = dict(frequency=10.0, amplitude=40.0, duration=10.0, gap_duration=20.0)
 raws = [
-    simulate_raw(
+    simulate_label_rhythm(
         brain_label=f"lateraloccipital-{hemi}",
         n_repetition=4,
         start=start,
         add_eog_artifacts=False,
-        fname_save=tempfile.mkdtemp() + f"/sim_{hemi}-raw.fif",
         verbose=False,
         **bursts,
     )

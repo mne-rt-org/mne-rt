@@ -34,7 +34,7 @@ The three interactive windows — :class:`~mne_rt.viz.SignalPlot` (NF signal),
 # %%
 # Simulate a recording
 # --------------------
-# :func:`~mne_rt.tools.simulate_raw` generates a synthetic 64-channel BioSemi EEG
+# :func:`~mne_rt.simulation.simulate_label_rhythm` generates a synthetic 64-channel BioSemi EEG
 # recording with a configurable alpha burst pattern projected from the left
 # lateral-occipital cortex.
 #
@@ -71,7 +71,8 @@ import numpy as np
 from mne_lsl.lsl import local_clock
 
 from mne_rt import RTStream
-from mne_rt.tools import save_as_bids, simulate_raw
+from mne_rt.simulation import simulate_label_rhythm
+from mne_rt.tools import save_as_bids
 
 # Results land in ~/mne_rt_session_results — inspect subject dir and HTML report there
 tmp = Path.home() / "mne_rt_session_results"
@@ -85,7 +86,7 @@ burst_period = 20.0    # 20 s between burst onsets (= 10 s ON + 10 s OFF)
 n_bursts = 6
 
 fname_sim = tmp / "simulated_eeg.fif"
-raw_sim = simulate_raw(
+raw_sim = simulate_label_rhythm(
     brain_label="lateraloccipital-lh",
     frequency=10.0,
     amplitude=50.0,           # strong alpha so modulation is unambiguous in NF plots
@@ -95,9 +96,9 @@ raw_sim = simulate_raw(
     start=burst_start,
     data_type="eeg",
     sfreq=256.0,
-    fname_save=str(fname_sim),
     verbose=False,
 )
+raw_sim.save(fname_sim, overwrite=True, verbose=False)
 print(f"Simulated EEG saved to: {fname_sim}")
 
 # %%

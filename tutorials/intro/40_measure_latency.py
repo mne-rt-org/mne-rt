@@ -34,7 +34,7 @@ import numpy as np
 from mne_lsl.lsl import StreamInfo, StreamOutlet, local_clock
 
 from mne_rt import RTStream
-from mne_rt.tools import simulate_nf_session
+from mne_rt.simulation import simulate_nf_session
 
 raw, _ = simulate_nf_session(duration=90.0, verbose=False)
 data = raw.get_data().T.astype(np.float32)

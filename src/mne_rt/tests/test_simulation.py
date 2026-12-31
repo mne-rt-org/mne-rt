@@ -1,9 +1,9 @@
-"""Tests for simulate_nf_session and simulate_raw."""
+"""Tests for mne_rt.simulation, and the deprecated mne_rt.tools names."""
 
 import numpy as np
 import pytest
 
-from mne_rt.tools.simulation import simulate_nf_session, simulate_raw
+from mne_rt.simulation import simulate_label_rhythm, simulate_nf_session
 
 
 def test_output_types():
@@ -11,7 +11,7 @@ def test_output_types():
     (finite, under 1 mV peak), and a boolean NF state per sample."""
     import mne
 
-    raw, nf_state = simulate_nf_session(duration=4.0, sfreq=512.0, n_channels=64, rng_seed=0)
+    raw, nf_state = simulate_nf_session(duration=4.0, sfreq=512.0, n_channels=64, rng=0)
     assert isinstance(raw, mne.io.BaseRaw)
     assert raw.info["sfreq"] == 512.0
     assert raw.n_times == nf_state.shape[0] == 4 * 512
@@ -25,7 +25,7 @@ def test_output_types():
 @pytest.mark.parametrize("fraction", [0.0, 0.4, 1.0])
 def test_nf_state_covers_the_fraction_asked_for(fraction):
     _, nf_state = simulate_nf_session(
-        duration=10.0, sfreq=256.0, n_channels=64, nf_epoch_fraction=fraction, rng_seed=0
+        duration=10.0, sfreq=256.0, n_channels=64, nf_epoch_fraction=fraction, rng=0
     )
     assert nf_state.mean() == pytest.approx(fraction, abs=0.05)
     if fraction in (0.0, 1.0):
@@ -43,7 +43,7 @@ def test_alpha_reactivity_reduces_power():
         n_channels=64,
         alpha_reactivity=True,
         nf_epoch_fraction=0.5,
-        rng_seed=42,
+        rng=42,
     )
     raw_no_react, _ = simulate_nf_session(
         duration=20.0,
@@ -51,7 +51,7 @@ def test_alpha_reactivity_reduces_power():
         n_channels=64,
         alpha_reactivity=False,
         nf_epoch_fraction=0.5,
-        rng_seed=42,
+        rng=42,
     )
     data_react = raw_react.get_data()
     data_no = raw_no_react.get_data()
@@ -65,20 +65,20 @@ def test_alpha_reactivity_reduces_power():
 
 def test_the_seed_decides_the_data():
     kwargs = dict(duration=4.0, sfreq=256.0, n_channels=64)
-    raw1, ns1 = simulate_nf_session(**kwargs, rng_seed=7)
-    raw2, ns2 = simulate_nf_session(**kwargs, rng_seed=7)
-    raw3, _ = simulate_nf_session(**kwargs, rng_seed=8)
+    raw1, ns1 = simulate_nf_session(**kwargs, rng=7)
+    raw2, ns2 = simulate_nf_session(**kwargs, rng=7)
+    raw3, _ = simulate_nf_session(**kwargs, rng=8)
     np.testing.assert_array_equal(raw1.get_data(), raw2.get_data())
     np.testing.assert_array_equal(ns1, ns2)
     assert not np.allclose(raw1.get_data(), raw3.get_data())
 
 
-# simulate_raw
+# simulate_label_rhythm
 
 
-def test_simulate_raw_invalid_data_type():
+def test_simulate_label_rhythm_invalid_data_type():
     with pytest.raises(ValueError, match="data_type"):
-        simulate_raw(
+        simulate_label_rhythm(
             brain_label="bankssts-lh",
             frequency=10.0,
             amplitude=1.0,
@@ -91,16 +91,11 @@ def test_simulate_raw_invalid_data_type():
 
 
 @pytest.fixture(scope="module")
-def small_simulated_raw_path(tmp_path_factory):
-    return tmp_path_factory.mktemp("simulate_raw") / "sim-raw.fif"
-
-
-@pytest.fixture(scope="module")
-def small_simulated_raw(small_simulated_raw_path):
-    """Build a minimal simulate_raw() output, or skip if fsaverage is unavailable."""
+def small_simulated_raw():
+    """Build a minimal simulate_label_rhythm() output, or skip if fsaverage is unavailable."""
     pytest.importorskip("mne")
     try:
-        return simulate_raw(
+        return simulate_label_rhythm(
             brain_label="bankssts-lh",
             frequency=10.0,
             amplitude=1.0,
@@ -112,36 +107,36 @@ def small_simulated_raw(small_simulated_raw_path):
             sfreq=128.0,
             n_eeg_channels=32,
             add_eog_artifacts=False,
-            fname_save=small_simulated_raw_path,
             verbose="ERROR",
         )
     except Exception as exc:
-        pytest.skip(f"simulate_raw dependencies unavailable: {exc}")
+        pytest.skip(f"simulate_label_rhythm dependencies unavailable: {exc}")
 
 
-def test_simulate_raw_returns_raw(small_simulated_raw, small_simulated_raw_path):
-    """A Raw of the channels and rate asked for, finite, saved to its file."""
+def test_simulate_label_rhythm_returns_raw(small_simulated_raw):
+    """A Raw of the channels and rate asked for, finite."""
     import mne
 
     assert isinstance(small_simulated_raw, mne.io.BaseRaw)
     assert len(small_simulated_raw.ch_names) == 32
     assert small_simulated_raw.info["sfreq"] == pytest.approx(128.0)
     assert np.all(np.isfinite(small_simulated_raw.get_data()))
-    assert small_simulated_raw_path.exists()
 
 
 @pytest.mark.parametrize("n_channels", [32, 64])
 def test_simulate_nf_session_lays_out_the_channels_asked_for(n_channels):
     """Regression: 32 channels used the 61-channel easycap-M10 montage and
     raised IndexError; other counts silently became 64."""
-    raw, _ = simulate_nf_session(duration=2.0, sfreq=256.0, n_channels=n_channels, rng_seed=0)
+    raw, _ = simulate_nf_session(duration=2.0, sfreq=256.0, n_channels=n_channels, rng=0)
     assert len(raw.ch_names) == n_channels
     with pytest.raises(ValueError, match="32, 64, 128 or 256"):
-        simulate_nf_session(duration=2.0, sfreq=256.0, n_channels=48, rng_seed=0)
+        simulate_nf_session(duration=2.0, sfreq=256.0, n_channels=48, rng=0)
 
 
 @pytest.mark.slow
-def test_simulate_raw_writes_nothing_without_a_file_and_leaves_the_log_level(tmp_path, monkeypatch):
+def test_simulate_label_rhythm_writes_nothing_without_a_file_and_leaves_the_log_level(
+    tmp_path, monkeypatch
+):
     """Regression: it wrote data/simulated/ into the working directory, set MNE's
     global log level, and warned about an average reference on every call."""
     import logging
@@ -151,7 +146,7 @@ def test_simulate_raw_writes_nothing_without_a_file_and_leaves_the_log_level(tmp
     level = logging.getLogger("mne").level
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        simulate_raw(
+        simulate_label_rhythm(
             brain_label="bankssts-lh",
             frequency=10.0,
             amplitude=1.0,
@@ -169,10 +164,10 @@ def test_simulate_raw_writes_nothing_without_a_file_and_leaves_the_log_level(tmp
     assert logging.getLogger("mne").level == level
 
 
-def test_simulate_raw_warns_when_epochs_overlap():
+def test_simulate_label_rhythm_warns_when_epochs_overlap():
     with pytest.warns(UserWarning, match="overlap"):
         with pytest.raises(ValueError, match="data_type"):
-            simulate_raw(
+            simulate_label_rhythm(
                 brain_label="bankssts-lh",
                 frequency=10.0,
                 amplitude=1.0,
@@ -192,7 +187,7 @@ def test_simulate_nf_session_large_montages_have_alpha_and_blinks(n_channels):
 
     level = logging.getLogger("mne").level
     raw, _ = simulate_nf_session(
-        duration=4.0, sfreq=256.0, n_channels=n_channels, n_blinks=4, rng_seed=0
+        duration=4.0, sfreq=256.0, n_channels=n_channels, n_blinks=4, rng=0
     )
     assert logging.getLogger("mne").level == level  # MNE's log level untouched
     pos = np.array([raw.info["chs"][i]["loc"][:3] for i in range(n_channels)])
@@ -201,3 +196,69 @@ def test_simulate_nf_session_large_montages_have_alpha_and_blinks(n_channels):
     # The strongest channels: alpha behind the head's centre, blinks in front.
     assert pos[np.argsort(alpha)[-8:], 1].max() < 0
     assert pos[np.argsort(blink)[-4:], 1].min() > 0
+
+
+@pytest.mark.slow
+def test_simulate_label_rhythm_rng_decides_the_noise_and_blinks(monkeypatch):
+    """Its noise and blinks were unseeded: two runs never matched. Without
+    ``rng`` MNE is still given no seed, so NumPy's global seed keeps working
+    with MNE < 1.13; ``iir_filter=None`` gives white noise."""
+    from mne_rt import simulation
+
+    given = []
+    for name in ("add_noise", "add_eog"):
+        real = getattr(simulation, name)
+        monkeypatch.setattr(
+            simulation,
+            name,
+            lambda *a, _real=real, **k: (
+                given.append(set(k) & {"rng", "random_state"}) or _real(*a, **k)
+            ),
+        )
+    kwargs = dict(duration=0.5, sfreq=128.0, n_eeg_channels=32, verbose="ERROR")
+    raw1 = simulate_label_rhythm("bankssts-lh", rng=0, **kwargs)
+    raw2 = simulate_label_rhythm("bankssts-lh", rng=0, **kwargs)
+    raw3 = simulate_label_rhythm("bankssts-lh", rng=1, iir_filter=None, **kwargs)
+    np.testing.assert_array_equal(raw1.get_data(), raw2.get_data())
+    assert not np.allclose(raw1.get_data(), raw3.get_data())
+    assert all(given)  # every call seeded
+    given.clear()
+    simulate_label_rhythm("bankssts-lh", **kwargs)
+    assert given == [set(), set()]
+
+
+# The deprecated mne_rt.tools names
+
+
+def test_tools_simulate_raw_is_deprecated_and_still_saves(tmp_path, monkeypatch):
+    """Its old positional arguments reach simulate_label_rhythm, and
+    ``fname_save``, which the new name dropped, still writes the file."""
+    import mne
+
+    from mne_rt import simulation, tools
+
+    given = {}
+
+    def fake(brain_label, **kwargs):
+        given.update(kwargs, brain_label=brain_label)
+        return mne.io.RawArray(np.zeros((1, 128)), mne.create_info(1, 128.0, "eeg"), verbose=False)
+
+    monkeypatch.setattr(simulation, "simulate_label_rhythm", fake)
+    fname = tmp_path / "sim-raw.fif"
+    with pytest.warns(FutureWarning, match="mne_rt.simulation.simulate_label_rhythm") as rec:
+        tools.simulate_raw("precentral-lh", 20.0, 2.0, 1.0, 3.0, 4, 0.5, fname_save=fname)
+    assert rec[0].filename == __file__  # points at the caller
+    assert given["brain_label"] == "precentral-lh"
+    assert (given["frequency"], given["amplitude"], given["duration"]) == (20.0, 2.0, 1.0)
+    assert (given["gap_duration"], given["n_repetition"], given["start"]) == (3.0, 4, 0.5)
+    assert fname.exists()
+
+
+def test_tools_simulate_nf_session_is_deprecated_and_takes_rng_seed():
+    from mne_rt import tools
+
+    kwargs = dict(duration=2.0, sfreq=128.0, n_channels=32)
+    with pytest.warns(FutureWarning, match="mne_rt.simulation.simulate_nf_session"):
+        old, _ = tools.simulate_nf_session(**kwargs, rng_seed=3)
+    new, _ = simulate_nf_session(**kwargs, rng=3)
+    np.testing.assert_array_equal(old.get_data(), new.get_data())

@@ -3,7 +3,7 @@ Comparing artifact correction
 =============================
 
 This example generates a realistic EEG recording with
-:func:`~mne_rt.tools.simulate_nf_session`, injects it into a local LSL stream
+:func:`~mne_rt.simulation.simulate_nf_session`, injects it into a local LSL stream
 with :class:`~mne_lsl.player.PlayerLSL`, and compares four artifact handling
 approaches **applied in real time** as data arrives window-by-window:
 
@@ -12,7 +12,7 @@ approaches **applied in real time** as data arrives window-by-window:
 * :class:`~mne_rt.tools.GEDAIDenoiser` — band-selective eigendecomposition.
 * :class:`~mne_rt.tools.ORICA` — online independent component analysis.
 
-:func:`~mne_rt.tools.simulate_nf_session` produces 64-channel biosemi64 EEG
+:func:`~mne_rt.simulation.simulate_nf_session` produces 64-channel biosemi64 EEG
 with realistic 1/f background, alpha oscillations, eye blinks, muscle bursts,
 slow drift, and an NF-state marker — no MRI data required.
 """
@@ -20,7 +20,7 @@ slow drift, and an NF-state marker — no MRI data required.
 # %%
 # Generate simulated NF session data
 # ------------------------------------
-# :func:`~mne_rt.tools.simulate_nf_session` returns a :class:`~mne.io.RawArray`
+# :func:`~mne_rt.simulation.simulate_nf_session` returns a :class:`~mne.io.RawArray`
 # and a boolean NF-state mask.  We use it as our ground truth and stream it
 # via :class:`~mne_lsl.player.PlayerLSL`.
 
@@ -35,12 +35,12 @@ from mne_lsl.player import PlayerLSL
 from mne_lsl.stream import StreamLSL
 from scipy.signal import welch
 
+from mne_rt.simulation import simulate_nf_session
 from mne_rt.tools import (
     ORICA,
     AdaptiveLMSFilter,
     ASRDenoiser,
     GEDAIDenoiser,
-    simulate_nf_session,
 )
 
 mne.set_log_level("WARNING")
@@ -58,7 +58,7 @@ raw_sim, nf_state = simulate_nf_session(
     background_amplitude=5e-6,
     muscle_rate=0.06,
     alpha_reactivity=True,
-    rng_seed=42,
+    rng=42,
     verbose=False,
 )
 
