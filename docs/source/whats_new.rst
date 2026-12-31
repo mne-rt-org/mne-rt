@@ -295,6 +295,10 @@ API changes
 - :class:`~mne_rt.protocols.UpDownStaircaseProtocol` defaults to ``n_up=2,
   n_down=1``, and :class:`~mne_rt.protocols.OperantProtocol` and
   :class:`~mne_rt.protocols.ShamProtocol` take the window's time as ``t``.
+- :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser` and :meth:`~mne_rt.RTStream.fit_gedai`
+  default to ``prefilter_mode="none"`` (``causal_prefilter_mode="none"``; was ``"reference"``),
+  so causal multiband GEDAI's delay is about 1 s at 256 Hz instead of 18 s; pass ``"reference"``
+  for pyGEDAI's prefilter cascade.
 - :class:`~mne_rt.tools.ASRDenoiser` and :meth:`~mne_rt.RTStream.fit_asr` default
   to ``cutoff=20`` (was 5, which now changes most clean windows), and
   :class:`~mne_rt.tools.ASRDenoiser` has ``max_dims`` and ``window_len_``.

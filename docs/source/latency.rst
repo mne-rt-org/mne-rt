@@ -92,7 +92,9 @@ Each window is then a product with the rows of the inverse for its regions.
 An artifact correction runs before the features, so its time adds to every
 output's. Multiband GEDAI (``fit_gedai(multiband="causal")``) cleans each 50 ms
 of data as it arrives, eight bands with a filter fitted for each, about 200 ms
-per window here; its filters also delay what it outputs, by 17.5 s at 256 Hz.
+per window here; its filters also delay what it outputs, by about 1 s at
+256 Hz with the default ``causal_prefilter_mode="none"`` (or 17.5 s with
+``"reference"``).
 
 The viewers
 -----------
