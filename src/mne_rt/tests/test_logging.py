@@ -92,3 +92,23 @@ def test_verbose_preserves_wrapped_metadata():
 
     assert my_func.__name__ == "my_func"
     assert my_func.__doc__ == "Docstring."
+
+
+@pytest.mark.parametrize("v", ["DEBUG", "ERROR", False])
+def test_verbose_restores_mne_s_level_too(v):
+    """set_log_level sets MNE's level as well, and the decorator restored only
+    MNE-RT's: one call with verbose= changed MNE's level for the whole process."""
+
+    @verbose
+    def f(verbose=None):
+        return logging.getLogger("mne").level
+
+    mne_logger = logging.getLogger("mne")
+    before = mne_logger.level
+    try:
+        mne_logger.setLevel(logging.INFO)
+        during = f(verbose=v)
+        assert mne_logger.level == logging.INFO
+        assert during != logging.INFO  # set for the call
+    finally:
+        mne_logger.setLevel(before)

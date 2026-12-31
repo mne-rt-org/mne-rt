@@ -152,11 +152,14 @@ def verbose(func):
         if v is None:
             return func(*args, **kwargs)
 
-        old_level = logger.level
+        # set_log_level sets MNE's level too: both go back after the call.
+        mne_logger = logging.getLogger("mne")
+        old_level, old_mne_level = logger.level, mne_logger.level
         try:
             set_log_level(v)
             return func(*args, **kwargs)
         finally:
             logger.setLevel(old_level)
+            mne_logger.setLevel(old_mne_level)
 
     return wrapper
