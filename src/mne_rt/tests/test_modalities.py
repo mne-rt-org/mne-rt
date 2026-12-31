@@ -363,7 +363,18 @@ class TestSCPModality:
         val, _ = self._scp(reference=reference).timed(_make_alpha_eeg())
         assert isinstance(val, float) and np.isfinite(val)
 
-    @pytest.mark.parametrize("params", [{"reference": "mode"}, {"baseline": "block"}])
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"reference": "mode"},
+            {"baseline": "block"},
+            {"trial_markers": ["cue"]},
+            {"baseline": "trial", "trial_markers": []},
+            {"baseline": "trial", "trial_markers": "cue"},
+            {"baseline": "trial", "trial_markers": 1},
+            {"baseline": "trial", "trial_markers": {"cue": 1}},
+        ],
+    )
     def test_what_it_cannot_compute_is_refused_before_the_session(self, params):
         with pytest.raises(ValueError, match="scp's"):
             self._scp(**params)

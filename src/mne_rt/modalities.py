@@ -10,6 +10,7 @@ modalities share.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from warnings import warn
 
@@ -1161,7 +1162,11 @@ class Scp(_BuiltinModality):
         How the channels are collapsed.
     baseline : None | "trial"
         ``None`` feeds back the level, ``"trial"`` its shift since the latest
-        marker.
+        marker (or the latest marker in ``trial_markers``).
+    trial_markers : iterable of str or int | None
+        With ``baseline="trial"``, only these marker names or codes start a new
+        trial and reset the reference; other markers are still recorded. ``None``
+        starts a trial on every marker.
 
     Notes
     -----
@@ -1220,17 +1225,38 @@ class Scp(_BuiltinModality):
         # Each trial's shifts from the level at its marker, not the level itself.
         return self.baseline == "trial"
 
-    def __init__(self, highpass=0.0, lowpass=1.0, reference="mean", baseline=None):
+    @property
+    def _nf_trial_markers(self):
+        return self.trial_markers
+
+    def __init__(
+        self, highpass=0.0, lowpass=1.0, reference="mean", baseline=None, trial_markers=None
+    ):
         self.highpass = highpass
         self.lowpass = lowpass
         self.reference = reference
         self.baseline = baseline
+        self.trial_markers = trial_markers
 
     def prepare(self, ctx):
         if self.baseline not in (None, "trial"):
             raise ValueError(f"scp's baseline must be None or 'trial', got {self.baseline!r}.")
         if self.reference not in ("mean", "median"):
             raise ValueError(f"scp's reference must be 'mean' or 'median', got {self.reference!r}.")
+        if self.trial_markers is not None:
+            if self.baseline != "trial":
+                raise ValueError("scp's trial_markers needs baseline='trial'.")
+            if isinstance(self.trial_markers, (str, bytes, Mapping)) or not isinstance(
+                self.trial_markers, Iterable
+            ):
+                raise ValueError(
+                    "scp's trial_markers must be a non-empty iterable of marker names or codes."
+                )
+            self.trial_markers = list(self.trial_markers)
+            if not self.trial_markers:
+                raise ValueError(
+                    "scp's trial_markers must be a non-empty iterable of marker names or codes."
+                )
         nyq = ctx.sfreq / 2.0
         self._sos_lp = butter(4, self.lowpass / nyq, btype="low", output="sos")
         self._sos_hp = None
