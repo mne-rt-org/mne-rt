@@ -203,6 +203,16 @@ Feedback output
    mne_rt.LSLSender
    mne_rt.SessionMonitor
 
+Simulation
+----------
+
+.. autosummary::
+   :toctree: generated/
+   :nosignatures:
+
+   mne_rt.simulation.simulate_label_rhythm
+   mne_rt.simulation.simulate_nf_session
+
 Tools & utilities
 -----------------
 
@@ -210,8 +220,6 @@ Tools & utilities
    :toctree: generated/
    :nosignatures:
 
-   mne_rt.tools.simulate_raw
-   mne_rt.tools.simulate_nf_session
    mne_rt.modalities.ModalityMixin
 
 BIDS I/O

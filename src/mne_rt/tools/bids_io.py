@@ -97,6 +97,7 @@ def save_as_bids(
 
     Examples
     --------
+    >>> from mne_rt.simulation import simulate_nf_session
     >>> raw, _ = simulate_nf_session(duration=60.0)
     >>> save_as_bids(raw, {"sensor_power": [1.2e-12, 0.9e-12]}, "bids", subject="01")
     PosixPath('bids')

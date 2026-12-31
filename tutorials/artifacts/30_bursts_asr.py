@@ -24,7 +24,8 @@ import mne
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
-from mne_rt.tools import ASRDenoiser, simulate_nf_session
+from mne_rt.simulation import simulate_nf_session
+from mne_rt.tools import ASRDenoiser
 
 mne.set_log_level("ERROR")
 sfreq = 256.0
@@ -35,7 +36,7 @@ raw, _ = simulate_nf_session(
     n_blinks=0,
     muscle_rate=0.0,
     drift_amplitude=0.0,
-    rng_seed=0,
+    rng=0,
     verbose=False,
 )
 clean = raw.get_data()

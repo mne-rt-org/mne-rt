@@ -13,7 +13,7 @@ run also downloads MNE's fsaverage (about 700 MB), which the simulation uses.
 # %%
 # A stream to connect to
 # ----------------------
-# :func:`~mne_rt.tools.simulate_raw` makes a 64-channel EEG recording with
+# :func:`~mne_rt.simulation.simulate_label_rhythm` makes a 64-channel EEG recording with
 # bursts of 10 Hz alpha from the occipital cortex, separated by silence.
 # During the session, ``mock_lsl=True`` streams this file over LSL as an
 # amplifier would.
@@ -26,11 +26,11 @@ import numpy as np
 
 from mne_rt import RTStream
 from mne_rt.protocols import ZScoreProtocol
-from mne_rt.tools import simulate_raw
+from mne_rt.simulation import simulate_label_rhythm
 
 tmp = Path(tempfile.mkdtemp(prefix="mne_rt_first_"))
 fname = tmp / "alpha_bursts_raw.fif"
-simulate_raw(
+simulate_label_rhythm(
     brain_label="lateraloccipital-lh",
     frequency=10.0,
     amplitude=5.0,
@@ -40,9 +40,8 @@ simulate_raw(
     start=1.0,
     data_type="eeg",
     sfreq=256.0,
-    fname_save=str(fname),
     verbose=False,
-)
+).save(fname, verbose=False)
 
 # %%
 # Connect and record a baseline

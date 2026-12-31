@@ -38,7 +38,8 @@ Tests run headless: the root `conftest.py` sets `QT_QPA_PLATFORM=offscreen`.
 | `src/mne_rt/_modality.py` | the `Modality` contract the loop runs (`needs`, `prepare`, a window), its registry, and the deprecated adapter for `_<name>` methods |
 | `src/mne_rt/modalities.py` | one `Modality` class per neurofeedback modality, its defaults in `__init__`; `ModalityMixin`, what they read from the stream |
 | `src/mne_rt/protocols/` | adaptive feedback protocols (`evaluate`, `reset`) |
-| `src/mne_rt/tools/` | artifact correction (ASR, LMS, GEDAI, ORICA, Maxwell), bad channels, microstates, BIDS I/O, simulation |
+| `src/mne_rt/tools/` | artifact correction (ASR, LMS, GEDAI, ORICA, Maxwell), bad channels, microstates, BIDS I/O |
+| `src/mne_rt/simulation.py` | simulated recordings (`simulate_label_rhythm`, `simulate_nf_session`) for tests and the gallery |
 | `src/mne_rt/source.py` | source-space models; `supports_kernel` refuses what cannot be exact |
 | `src/mne_rt/viz/` | the live viewers; `_theme.py` (plot look) and `_panel.py` (side panel look) are shared by all |
 | `src/mne_rt/cli.py` | the `mne-rt` command |
