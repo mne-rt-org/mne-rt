@@ -222,14 +222,14 @@ Tools & utilities
 
    mne_rt.modalities.ModalityMixin
 
-BIDS I/O
+File I/O
 --------
 
 .. autosummary::
    :toctree: generated/
    :nosignatures:
 
-   mne_rt.tools.save_as_bids
+   mne_rt.io.save_as_bids
 
 Logging
 -------

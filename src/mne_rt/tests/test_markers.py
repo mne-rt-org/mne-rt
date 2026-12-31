@@ -493,7 +493,7 @@ def test_marker_overflow_is_detectable_before_the_read():
 
 def test_sidecar_omits_empty_levels():
     """`"Levels": null` would break a reader doing `Levels.items()`."""
-    from mne_rt.tools.bids_io import describe_nf_columns
+    from mne_rt.io.bids import describe_nf_columns
 
     cols = describe_nf_columns(
         nf_data={"sensor_power": [1.0]},

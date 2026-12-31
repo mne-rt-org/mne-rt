@@ -39,7 +39,8 @@ Tests run headless: the root `conftest.py` sets `QT_QPA_PLATFORM=offscreen`.
 | `src/mne_rt/modalities.py` | one `Modality` class per neurofeedback modality, its defaults in `__init__`; `ModalityMixin`, what they read from the stream |
 | `src/mne_rt/protocols/` | adaptive feedback protocols (`evaluate`, `reset`) |
 | `src/mne_rt/preprocessing/` | artifact correction (ASR, LMS, GEDAI, ORICA, Maxwell) and bad channels, as MNE's `mne.preprocessing` |
-| `src/mne_rt/tools/` | microstates, BIDS I/O, helpers |
+| `src/mne_rt/io/` | `save_as_bids` and the BIDS files `RTStream.save` writes, as MNE's `mne.io` |
+| `src/mne_rt/tools/` | microstates, helpers |
 | `src/mne_rt/simulation.py` | simulated recordings (`simulate_label_rhythm`, `simulate_nf_session`) for tests and the gallery |
 | `src/mne_rt/source.py` | source-space models; `supports_kernel` refuses what cannot be exact |
 | `src/mne_rt/viz/` | the live viewers; `_theme.py` (plot look) and `_panel.py` (side panel look) are shared by all |
@@ -50,7 +51,7 @@ Tests run headless: the root `conftest.py` sets `QT_QPA_PLATFORM=offscreen`.
 | `docs/source/whats_new.rst` | the changelog: one entry per user-visible change |
 
 Tests sit next to the code they test (`src/mne_rt/tests/`, `viz/tests/`,
-`tools/tests/`, `preprocessing/tests/`, `protocols/tests/`), one file per module; `rt_stream.py`'s are
+`tools/tests/`, `preprocessing/tests/`, `io/tests/`, `protocols/tests/`), one file per module; `rt_stream.py`'s are
 split by topic.
 
 ## Rules that are easy to break

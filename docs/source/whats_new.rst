@@ -276,6 +276,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :func:`~mne_rt.io.save_as_bids` is in :mod:`mne_rt.io`, as MNE's file I/O is in ``mne.io``; its ``mne_rt.tools`` name and
+  the ``mne_rt.tools.bids_io`` module work with a FutureWarning until 1.6.
 - The simulations are in :mod:`mne_rt.simulation`, as MNE's are in ``mne.simulation``: ``simulate_raw`` is
   :func:`~mne_rt.simulation.simulate_label_rhythm`, with keyword-only parameters, ``rng=`` (which now also seeds its noise
   and blinks) and no ``fname_save=``, and :func:`~mne_rt.simulation.simulate_nf_session`'s ``rng_seed=`` is ``rng=``.
@@ -336,7 +338,7 @@ Documentation
 - Two study-design examples: a sham-controlled study over two sessions with transfer runs, saved in BIDS and analysed offline, and a crossover comparing a fixed and an adaptive threshold.
 - The references of :class:`~mne_rt.viz.SessionReplay`, :class:`~mne_rt.viz.RunComparison` and the ERP viewers (:class:`~mne_rt.viz.ButterflyPlot`, :class:`~mne_rt.viz.TFRPlot`, ...) describe every parameter, with examples, and no longer say the ERP viewers draw ``baseline``.
 - The references of :class:`~mne_rt.RTEpochs`, :class:`~mne_rt.ArrayStream` and :class:`~mne_rt.MarkerArrayStream` describe every parameter of their methods and what they return, with examples.
-- The references of :class:`~mne_rt.preprocessing.ORICA`, the GEDAI denoisers, the combiners, :func:`~mne_rt.tools.save_as_bids`, :func:`~mne_rt.tools.simulate_nf_session` and :func:`~mne_rt.set_log_level` describe every parameter, with examples, completing the API reference's review.
+- The references of :class:`~mne_rt.preprocessing.ORICA`, the GEDAI denoisers, the combiners, :func:`~mne_rt.io.save_as_bids`, :func:`~mne_rt.tools.simulate_nf_session` and :func:`~mne_rt.set_log_level` describe every parameter, with examples, completing the API reference's review.
 - The :ref:`visualization` page is a gallery of the viewers in five groups, each card saying what the viewer shows and when to use it, and each viewer has a page of its own.
 - The references of :class:`~mne_rt.SourceModel`, :class:`~mne_rt.ROI`, :func:`~mne_rt.resolve_rois` and :func:`~mne_rt.list_rois` describe every parameter and what each method returns, with examples.
 - The front page's cards are what MNE-RT is used for, and a diagram of a session, from the baseline to the replay, replaces the install and quick-start blocks; a button in the top bar switches between light and dark.
@@ -987,10 +989,10 @@ Bug fixes
   seconds-since-boot, about 1.8e9 seconds apart. Any timing derived from the
   offline/test stream was therefore on a different clock from the live one.
 - The two behavioural-TSV writers (:meth:`~mne_rt.RTStream.save` and
-  :func:`~mne_rt.tools.save_as_bids`) were independent implementations that had
+  :func:`~mne_rt.io.save_as_bids`) were independent implementations that had
   already drifted apart on float formatting and on ragged-column padding. They
   now share one function, so a column written by both is written identically,
-  and :func:`~mne_rt.tools.save_as_bids` gains the ``_beh.json`` sidecar it
+  and :func:`~mne_rt.io.save_as_bids` gains the ``_beh.json`` sidecar it
   never wrote. Which columns appear still depends on what each caller supplies:
   ``save_as_bids`` passes feature values only, while a session written by
   ``record_main`` also carries timing, reward and SNR columns.

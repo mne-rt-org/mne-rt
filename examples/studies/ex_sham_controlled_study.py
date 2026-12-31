@@ -157,7 +157,7 @@ shown = [p for p in sorted(root.rglob("*")) if p.is_file() and p.parts[len(root.
 print("\n".join(str(p.relative_to(root)) for p in shown))
 
 # %%
-# :func:`~mne_rt.tools.save_as_bids` writes the EEG in a format other BIDS
+# :func:`~mne_rt.io.save_as_bids` writes the EEG in a format other BIDS
 # tools read (BrainVision, through mne-bids) when a dataset is shared.
 #
 # Analysis
