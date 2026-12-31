@@ -316,7 +316,7 @@ def test_causal_gedai_record_main_uses_sensai_and_delayed_windows(tmp_path, arra
     import time
     from unittest.mock import patch
 
-    from mne_rt.tools.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser
 
     nf = _make_rt_stream(
         tmp_path,
@@ -1439,7 +1439,7 @@ def test_orica_correction_removes_blinks_in_a_session(tmp_path, array_info, monk
     """Regression: ``artifact_correction="orica"`` made a new, never-fitted ORICA
     and only called ``denoise``, so the components it removed were picked by
     chance. Fitted on the baseline and adapting, it removes most of each blink."""
-    from mne_rt.tools.orica import ORICA
+    from mne_rt.preprocessing.orica import ORICA
 
     sfreq = array_info["sfreq"]
     n_ch = len(array_info["ch_names"])

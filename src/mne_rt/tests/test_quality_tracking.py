@@ -246,7 +246,7 @@ def test_untracked_sessions_record_none(tmp_path, array_info):
 
 def test_a_transient_at_the_start_names_no_channel(tmp_path, array_info, monkeypatch):
     """One flagged window is not a full history: nothing is reported."""
-    from mne_rt.tools.bad_channel_detector import BadChannelDetector
+    from mne_rt.preprocessing.bad_channel_detector import BadChannelDetector
 
     verdicts = iter([True])  # every channel flat in the first window only
     monkeypatch.setattr(

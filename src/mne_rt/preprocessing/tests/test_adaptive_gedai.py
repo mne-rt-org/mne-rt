@@ -25,7 +25,7 @@ def _fresh_rng():
 @pytest.fixture()
 def denoiser():
     gedai = pytest.importorskip("gedai")  # noqa: F841 — skip cleanly if not installed
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     return AdaptiveMultibandGEDAIDenoiser(
         n_channels=N_CH, sfreq=SFREQ, wavelet_level=3, cycles_per_wavelet=4
@@ -90,7 +90,7 @@ def test_streaming_updates_are_stateful(denoiser):
 
 def test_fit_with_leadfield():
     pytest.importorskip("gedai")
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     denoiser = AdaptiveMultibandGEDAIDenoiser(n_channels=N_CH, sfreq=SFREQ, wavelet_level=2)
     leadfield = RNG.standard_normal((N_CH, N_CH * 2))
@@ -101,7 +101,7 @@ def test_fit_with_leadfield():
 
 def test_requires_fit_before_use():
     pytest.importorskip("gedai")
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     denoiser = AdaptiveMultibandGEDAIDenoiser(n_channels=N_CH, sfreq=SFREQ, wavelet_level=2)
     with pytest.raises(RuntimeError):
@@ -226,7 +226,7 @@ def test_refit_can_be_requested_after_covariance_update(denoiser):
 
 
 def test_baseline_sensai_calibrates_each_band_once(denoiser, monkeypatch):
-    from mne_rt.tools import adaptive_gedai
+    from mne_rt.preprocessing import adaptive_gedai
 
     calls = []
 
@@ -266,7 +266,7 @@ def test_auto_uses_threshold_instead_of_fixed_count(denoiser, reject_all):
 
 
 def test_sensai_removes_artifact_with_known_reference():
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     rng = np.random.default_rng(44)
     gain = np.diag(np.sqrt([16, 8, 4, 1, 0.5, 0.25, 0.125, 0.0625]))
@@ -289,7 +289,7 @@ def test_sensai_removes_artifact_with_known_reference():
 def test_sensai_calibration_preserves_pygedai_units(denoiser, monkeypatch):
     import copy
 
-    from mne_rt.tools import adaptive_gedai
+    from mne_rt.preprocessing import adaptive_gedai
 
     calls = []
 
@@ -350,7 +350,7 @@ def test_parallel_and_serial_outputs_match(denoiser):
 
 
 def test_zero_level_keeps_only_preprocessing_delay():
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     model = AdaptiveMultibandGEDAIDenoiser(N_CH, SFREQ, wavelet_level=0)
     model.fit(_make_baseline())
@@ -378,7 +378,7 @@ def test_six_cycle_epochs_and_ignored_residual_match_pygedai(sfreq, max_epoch):
     from gedai.gedai.adaptive import _compute_wavelet_parameters
     from gedai.wavelet.transform import compute_wavelet_level
 
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     rng = np.random.default_rng(61)
     data = rng.normal(size=(4, int(20 * sfreq)))
@@ -435,7 +435,7 @@ def test_dynamic_cutoff_uses_baseline_sensitivity(denoiser):
     ],
 )
 def test_shortened_haar_delay_and_epochs(sfreq, radius, cycles, mode):
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     data = np.random.default_rng(71).normal(size=(4, 60 * sfreq))
     model = AdaptiveMultibandGEDAIDenoiser(
@@ -456,7 +456,7 @@ def test_shortened_haar_delay_and_epochs(sfreq, radius, cycles, mode):
 
 
 def test_invalid_prefilter_mode():
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     with pytest.raises(ValueError, match="prefilter_mode"):
         AdaptiveMultibandGEDAIDenoiser(N_CH, SFREQ, prefilter_mode="invalid")
@@ -465,7 +465,7 @@ def test_invalid_prefilter_mode():
 def test_causal_window_processes_unique_samples_and_aligns_timestamps():
     import copy
 
-    from mne_rt.tools.adaptive_gedai import (
+    from mne_rt.preprocessing.adaptive_gedai import (
         AdaptiveMultibandGEDAIDenoiser,
         _CausalGEDAIWindow,
     )
@@ -506,7 +506,7 @@ def test_causal_window_processes_unique_samples_and_aligns_timestamps():
 
 
 def test_causal_window_rejects_gaps_and_invalid_timestamps():
-    from mne_rt.tools.adaptive_gedai import (
+    from mne_rt.preprocessing.adaptive_gedai import (
         AdaptiveMultibandGEDAIDenoiser,
         _CausalGEDAIWindow,
     )
@@ -532,7 +532,7 @@ def test_causal_window_rejects_gaps_and_invalid_timestamps():
 def test_ged_projection_matches_inverse_and_preserves_reference_metric():
     from scipy import linalg
 
-    from mne_rt.tools import AdaptiveMultibandGEDAIDenoiser
+    from mne_rt.preprocessing import AdaptiveMultibandGEDAIDenoiser
 
     rng = np.random.default_rng(73)
     model = AdaptiveMultibandGEDAIDenoiser(4, 200)

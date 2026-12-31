@@ -24,8 +24,8 @@ import mne
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
+from mne_rt.preprocessing import ASRDenoiser
 from mne_rt.simulation import simulate_nf_session
-from mne_rt.tools import ASRDenoiser
 
 mne.set_log_level("ERROR")
 sfreq = 256.0
@@ -72,11 +72,11 @@ chunk = int(0.5 * sfreq)  # the rest arrives in 0.5 s windows
 # %%
 # Calibrating and cleaning
 # ------------------------
-# :meth:`~mne_rt.tools.ASRDenoiser.fit` cuts the calibration into windows as
+# :meth:`~mne_rt.preprocessing.ASRDenoiser.fit` cuts the calibration into windows as
 # long as those it will clean, drops the most powerful tenth, and learns from
 # the rest each direction's typical strength and spread. ``cutoff`` sets how
 # many robust standard deviations above typical a direction must be to count
-# as an artifact. :meth:`~mne_rt.tools.ASRDenoiser.transform` then cleans one
+# as an artifact. :meth:`~mne_rt.preprocessing.ASRDenoiser.transform` then cleans one
 # window at a time, and returns a window without artifacts unchanged.
 
 asr = ASRDenoiser(cutoff=20).fit(data[:, :calib], sfreq=sfreq, window_len=0.5)
@@ -167,7 +167,7 @@ for c, (left, changed) in zip(cutoffs, scores):
 #
 # Other methods
 # -------------
-# For MEG, :class:`~mne_rt.tools.RTMaxwellFilter` removes what comes from
+# For MEG, :class:`~mne_rt.preprocessing.RTMaxwellFilter` removes what comes from
 # outside the head, using the physics of the field rather than statistics: see
 # :ref:`sphx_glr_auto_examples_artifacts_ex_maxwell_realtime.py`. GEDAI, which
 # separates what the head model can explain from what it cannot, runs on each

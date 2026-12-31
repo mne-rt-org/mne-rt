@@ -145,7 +145,7 @@ bugs to [GitHub Issues](https://github.com/mne-rt-org/mne-rt/issues) (see
 <details>
 <summary>Note on the optional <code>gedai</code> dependency</summary>
 
-The adaptive multiband GEDAI denoiser (`mne_rt.tools.AdaptiveMultibandGEDAIDenoiser`,
+The adaptive multiband GEDAI denoiser (`mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser`,
 `RTStream.fit_gedai(multiband=...)`) needs the [`gedai`](https://pypi.org/project/gedai/)
 package, which is distributed under the
 [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)
@@ -153,7 +153,7 @@ and covers a patent-pending algorithm with no commercial patent grant. It is
 **not** installed by `pip install mne-rt` or `mne-rt[full]`; install it with
 `pip install "mne-rt[gedai]"`. **Commercial use of that feature is not covered
 by MNE-RT's license** and may need a separate agreement with the `gedai`
-licensor. `mne_rt.tools.GEDAIDenoiser` does not use `gedai`.
+licensor. `mne_rt.preprocessing.GEDAIDenoiser` does not use `gedai`.
 
 </details>
 

@@ -40,7 +40,7 @@ Enhancements
   on one time axis, with each run's reward rate overall and in each condition.
 - :class:`~mne_rt.viz.SessionReplay` exports a clip of the session as an MP4 or a GIF
   (:meth:`~mne_rt.viz.SessionReplay.export`, *Export clip*, ``mne-rt replay --export``).
-- :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser` is about 3x faster per chunk on 64 channels
+- :class:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser` is about 3x faster per chunk on 64 channels
   with ``broadband_pass=False`` (5-6x with ``refit=False``), using buffered BLAS/FFT FIR filtering,
   precomputed Cholesky whitening, and an incremental ring-buffer covariance update.
 - :class:`~mne_rt.viz.TopomapPlot` builds each map's interpolation once and redraws only the maps: 23 ms a frame
@@ -190,7 +190,7 @@ Bug fixes
 - :func:`~mne_rt.simulation.simulate_nf_session` lays out 32 channels with ``biosemi32``,
   and :func:`~mne_rt.simulation.simulate_label_rhythm` no longer writes into the working directory,
   sets MNE's log level or warns about an average reference.
-- :class:`~mne_rt.tools.BadChannelDetector` compares channels within their type,
+- :class:`~mne_rt.preprocessing.BadChannelDetector` compares channels within their type,
   so MEG channels are no longer flat at EEG's threshold or scored against EEG.
 - Single-band ``artifact_correction="gedai"`` is refused without a blink template
   instead of failing on the first window, and single-band ``fit_gedai`` and ORICA
@@ -212,7 +212,7 @@ Bug fixes
   threshold, so an artifact with a new map spread below it on each, and 96 % of a
   movement artifact stayed. It now finds each window's own artifact directions and
   reconstructs them from the clean ones, as published.
-- :class:`~mne_rt.tools.BadChannelDetector` declared every channel bad with
+- :class:`~mne_rt.preprocessing.BadChannelDetector` declared every channel bad with
   ``method="all"`` and a montage set: its correlation criterion divided each
   correlation by the number of samples once too often. It now flags only
   channels poorly correlated with most of their neighbours.
@@ -280,6 +280,9 @@ API changes
   :func:`~mne_rt.simulation.simulate_label_rhythm`, with keyword-only parameters, ``rng=`` (which now also seeds its noise
   and blinks) and no ``fname_save=``, and :func:`~mne_rt.simulation.simulate_nf_session`'s ``rng_seed=`` is ``rng=``.
   The ``mne_rt.tools`` names work with a FutureWarning until 1.6.
+- Artifact correction and bad-channel detection are in :mod:`mne_rt.preprocessing`, as MNE's are in ``mne.preprocessing``:
+  ``from mne_rt.preprocessing import ASRDenoiser``. Their ``mne_rt.tools`` names and modules work with a FutureWarning
+  until 1.6.
 - Each modality's defaults live in Python and are shown on its class's page
   (:ref:`modalities`); ``config_file=`` (:class:`~mne_rt.RTStream`, :func:`~mne_rt.tools.get_params`)
   is deprecated until 1.6 in favour of ``modality_params``, and the bundled
@@ -297,19 +300,19 @@ API changes
   ``--verbose ERROR``; the ``fit`` methods of ASR, ORICA and LMS take ``verbose=``.
 - ``hjorth`` reports complexity, or mobility in Hz with ``measure="mobility"``, rather
   than the mean of the two.
-- :meth:`~mne_rt.tools.GEDAIDenoiser.find_noise_components` is deprecated: GEDAIDenoiser
+- :meth:`~mne_rt.preprocessing.GEDAIDenoiser.find_noise_components` is deprecated: GEDAIDenoiser
   removes components matching an artifact map, as RawPlot's GEDAI option now does.
 - :class:`~mne_rt.protocols.UpDownStaircaseProtocol` defaults to ``n_up=2,
   n_down=1``, and :class:`~mne_rt.protocols.OperantProtocol` and
   :class:`~mne_rt.protocols.ShamProtocol` take the window's time as ``t``.
-- :class:`~mne_rt.tools.ASRDenoiser` and :meth:`~mne_rt.RTStream.fit_asr` default
+- :class:`~mne_rt.preprocessing.ASRDenoiser` and :meth:`~mne_rt.RTStream.fit_asr` default
   to ``cutoff=20`` (was 5, which now changes most clean windows), and
-  :class:`~mne_rt.tools.ASRDenoiser` has ``max_dims`` and ``window_len_``.
-- :class:`~mne_rt.tools.ORICA` has :meth:`~mne_rt.tools.ORICA.fit`,
+  :class:`~mne_rt.preprocessing.ASRDenoiser` has ``max_dims`` and ``window_len_``.
+- :class:`~mne_rt.preprocessing.ORICA` has :meth:`~mne_rt.preprocessing.ORICA.fit`,
   ``n_components`` and ``mixing_``; ``learning_rate`` (now 0.03) and
   ``forgetfac`` (now 0.99) changed defaults, and ``find_blink_ic`` compares the
   template with sensor-space maps.
-- The ``mu`` of :class:`~mne_rt.tools.AdaptiveLMSFilter` and
+- The ``mu`` of :class:`~mne_rt.preprocessing.AdaptiveLMSFilter` and
   :func:`~mne_rt.tools.remove_blinks_lms` is now a normalised step in ``(0, 1]``,
   0.05 by default (was 0.01, in the data's units); both take ``sfreq``, and
   ``transform`` takes ``n_new`` for overlapping windows.
@@ -333,7 +336,7 @@ Documentation
 - Two study-design examples: a sham-controlled study over two sessions with transfer runs, saved in BIDS and analysed offline, and a crossover comparing a fixed and an adaptive threshold.
 - The references of :class:`~mne_rt.viz.SessionReplay`, :class:`~mne_rt.viz.RunComparison` and the ERP viewers (:class:`~mne_rt.viz.ButterflyPlot`, :class:`~mne_rt.viz.TFRPlot`, ...) describe every parameter, with examples, and no longer say the ERP viewers draw ``baseline``.
 - The references of :class:`~mne_rt.RTEpochs`, :class:`~mne_rt.ArrayStream` and :class:`~mne_rt.MarkerArrayStream` describe every parameter of their methods and what they return, with examples.
-- The references of :class:`~mne_rt.tools.ORICA`, the GEDAI denoisers, the combiners, :func:`~mne_rt.tools.save_as_bids`, :func:`~mne_rt.tools.simulate_nf_session` and :func:`~mne_rt.set_log_level` describe every parameter, with examples, completing the API reference's review.
+- The references of :class:`~mne_rt.preprocessing.ORICA`, the GEDAI denoisers, the combiners, :func:`~mne_rt.tools.save_as_bids`, :func:`~mne_rt.tools.simulate_nf_session` and :func:`~mne_rt.set_log_level` describe every parameter, with examples, completing the API reference's review.
 - The :ref:`visualization` page is a gallery of the viewers in five groups, each card saying what the viewer shows and when to use it, and each viewer has a page of its own.
 - The references of :class:`~mne_rt.SourceModel`, :class:`~mne_rt.ROI`, :func:`~mne_rt.resolve_rois` and :func:`~mne_rt.list_rois` describe every parameter and what each method returns, with examples.
 - The front page's cards are what MNE-RT is used for, and a diagram of a session, from the baseline to the replay, replaces the install and quick-start blocks; a button in the top bar switches between light and dark.
@@ -475,7 +478,7 @@ New features
   the NF feedback keeps its full rate.
 
 - **Opt-in causal Haar multiband GEDAI.**
-  :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser` uses delayed pyGEDAI
+  :class:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser` uses delayed pyGEDAI
   Haar reconstruction kernels, finite trailing covariance epochs (six cycles
   by default), and baseline-calibrated SENSAI sensitivities with per-chunk
   eigenvalue cutoffs. Enable it with ``RTStream.fit_gedai(multiband="causal")``;
@@ -580,11 +583,11 @@ Bug fixes
   every sample in a chunk.
 - **GEDAI's eigenvalue polarity was inverted in leadfield mode**
   (`#47 <https://github.com/mne-rt-org/mne-rt/issues/47>`__).
-  :meth:`~mne_rt.tools.GEDAIDenoiser.fit_from_leadfield` solves
+  :meth:`~mne_rt.preprocessing.GEDAIDenoiser.fit_from_leadfield` solves
   ``C w = lambda R_lead w``, so a large ``lambda`` means sensor variance that
   the leadfield cannot explain: the artifact end. The class and method
   docstrings stated the opposite, and
-  :meth:`~mne_rt.tools.GEDAIDenoiser.find_noise_components` always returned the
+  :meth:`~mne_rt.preprocessing.GEDAIDenoiser.find_noise_components` always returned the
   smallest-``lambda`` components, the band-filter convention. A caller following
   the docs after ``fit_from_leadfield`` therefore removed brain signal and kept
   the artifact. ``find_noise_components`` now returns the largest-``lambda``
@@ -1167,7 +1170,7 @@ Bug fixes
   lookups now use the acquired array's own channel list. Bad channels are
   deliberately still listed in ``rec_info``, since the forward model and
   beamformer exclude them themselves and
-  :class:`~mne_rt.tools.RTMaxwellFilter` needs them marked to reconstruct them
+  :class:`~mne_rt.preprocessing.RTMaxwellFilter` needs them marked to reconstruct them
   through the SSS expansion.
 - ``instantaneous_phase`` and ``laterality_erd_ers`` had no entry in the
   display-scale table, so running either with ``show_nf_signal=True`` raised

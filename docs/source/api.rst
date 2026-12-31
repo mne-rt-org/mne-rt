@@ -139,12 +139,12 @@ Artifact correction
    :toctree: generated/
    :nosignatures:
 
-   mne_rt.tools.AdaptiveLMSFilter
-   mne_rt.tools.ORICA
-   mne_rt.tools.GEDAIDenoiser
-   mne_rt.tools.AdaptiveMultibandGEDAIDenoiser
-   mne_rt.tools.ASRDenoiser
-   mne_rt.tools.RTMaxwellFilter
+   mne_rt.preprocessing.AdaptiveLMSFilter
+   mne_rt.preprocessing.ORICA
+   mne_rt.preprocessing.GEDAIDenoiser
+   mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser
+   mne_rt.preprocessing.ASRDenoiser
+   mne_rt.preprocessing.RTMaxwellFilter
 
 Quality control
 ---------------
@@ -153,8 +153,8 @@ Quality control
    :toctree: generated/
    :nosignatures:
 
-   mne_rt.tools.BadChannelDetector
-   mne_rt.tools.RiemannianPotatoDetector
+   mne_rt.preprocessing.BadChannelDetector
+   mne_rt.preprocessing.RiemannianPotatoDetector
 
 NF Protocols
 ------------

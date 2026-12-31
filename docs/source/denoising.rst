@@ -20,7 +20,7 @@ artifacts: :ref:`bad channels and windows <tut-bad-channels-windows>`,
 Adaptive LMS filter
 -------------------
 
-**Class:** :class:`mne_rt.tools.AdaptiveLMSFilter`
+**Class:** :class:`mne_rt.preprocessing.AdaptiveLMSFilter`
 
 The Least Mean Squares (LMS) algorithm
 :footcite:p:`widrow1988adaptive` is a stochastic gradient-descent adaptive filter
@@ -75,7 +75,7 @@ baseline — the filter adapts online from sample 1.
 ORICA — Online Recursive ICA
 -----------------------------
 
-**Class:** :class:`mne_rt.tools.ORICA`
+**Class:** :class:`mne_rt.preprocessing.ORICA`
 
 ORICA :footcite:p:`choi2005blind` is an online (sample-recursive) variant of
 Independent Component Analysis (ICA) :footcite:p:`bell1995information` that
@@ -113,8 +113,8 @@ natural gradient :footcite:p:`bell1995information`:
 where :math:`\mathbf{K}` is diagonal, :math:`+1` for super-Gaussian
 components (blinks, spikes) and :math:`-1` for sub-Gaussian ones (rhythms),
 estimated as it goes. :math:`\mathbf{W}` is then made orthogonal again.
-:meth:`~mne_rt.tools.ORICA.fit` runs this over the baseline in shuffled blocks
-(step 0.1); :meth:`~mne_rt.tools.ORICA.partial_fit` keeps it adapting during
+:meth:`~mne_rt.preprocessing.ORICA.fit` runs this over the baseline in shuffled blocks
+(step 0.1); :meth:`~mne_rt.preprocessing.ORICA.partial_fit` keeps it adapting during
 the session with a small step (0.03), so slow changes are followed without
 losing what was learned.
 
@@ -148,11 +148,11 @@ ORICA follows slow changes such as electrode drift.
 GEDAI — GED-based Artifact Isolation
 --------------------------------------
 
-**Class:** :class:`mne_rt.tools.GEDAIDenoiser`
+**Class:** :class:`mne_rt.preprocessing.GEDAIDenoiser`
 
 .. important::
    **License notice.** mne-rt itself is BSD-3-Clause, but
-   :class:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser` (``multiband=True``
+   :class:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser` (``multiband=True``
    / ``"causal"`` below) depends on the
    `gedai <https://pypi.org/project/gedai/>`_ package, which is distributed
    under the `PolyForm Noncommercial License 1.0.0
@@ -161,7 +161,7 @@ GEDAI — GED-based Artifact Isolation
    algorithm is patent-pending with no commercial patent grant included.
    ``gedai`` is an opt-in extra — ``pip install "mne-rt[gedai]"`` — and is not
    installed by default or by ``mne-rt[full]``;
-   :class:`~mne_rt.tools.GEDAIDenoiser` does not use it. **Commercial use of the
+   :class:`~mne_rt.preprocessing.GEDAIDenoiser` does not use it. **Commercial use of the
    adaptive multiband GEDAI feature is not covered by mne-rt's permissive license.**
    See the "License" section of the project README for details.
 
@@ -192,9 +192,9 @@ in **descending** order:
 * **Small** :math:`\lambda_k` — low band/broadband ratio → **non-brain**
   (broadband, artifact-like).
 
-**Artifact isolation.** :class:`~mne_rt.tools.GEDAIDenoiser` removes the
+**Artifact isolation.** :class:`~mne_rt.preprocessing.GEDAIDenoiser` removes the
 components whose activation pattern matches a known artifact map, a blink
-template in a session (:meth:`~mne_rt.tools.GEDAIDenoiser.find_artifact_components`),
+template in a session (:meth:`~mne_rt.preprocessing.GEDAIDenoiser.find_artifact_components`),
 and back-projects the rest:
 
 .. math::
@@ -204,19 +204,19 @@ and back-projects the rest:
 On simulated blinks, fitted in the alpha band (8-13 Hz), it leaves about 13 %
 of them. A broad band matches many components to the template, and removes
 brain activity with them. Removing the components with the smallest or largest
-eigenvalues (:meth:`~mne_rt.tools.GEDAIDenoiser.find_noise_components`) is
+eigenvalues (:meth:`~mne_rt.preprocessing.GEDAIDenoiser.find_noise_components`) is
 deprecated: those are fixed at calibration, so they miss artifacts that come
 later, and remove brain activity. The published, per-window GEDAI is the
 delayed Haar multiband mode below, from the ``gedai`` package.
 
 **Leadfield incorporation.** When a forward model is available
-(:meth:`~mne_rt.tools.GEDAIDenoiser.fit_from_leadfield`), GEDAI replaces
+(:meth:`~mne_rt.preprocessing.GEDAIDenoiser.fit_from_leadfield`), GEDAI replaces
 :math:`\mathbf{R}_\text{band}` with the leadfield outer product
 :math:`\mathbf{L}\mathbf{L}^\top`, directly constraining filters to be
 consistent with neural generators.
 
 **Delayed Haar multiband mode.**
-:class:`mne_rt.tools.AdaptiveMultibandGEDAIDenoiser`
+:class:`mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser`
 (``fit_gedai(multiband="causal")`` or ``multiband=True``) uses FIR kernels
 obtained from pyGEDAI's actual Haar MODWT reconstruction, rather than
 Butterworth crossovers. Every retained band is
@@ -247,8 +247,8 @@ wavelet-only configuration and recalibrate its per-band SENSAI sensitivities.
 relative to its output timestamp. The streaming implementation obtains that
 context by delaying output, never by reading future acquisition chunks.
 The fixed delay is available as
-:attr:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser.delay_samples` and
-:attr:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser.latency`.
+:attr:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser.delay_samples` and
+:attr:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser.latency`.
 Input sample index ``t`` produces output corresponding to
 ``t - delay_samples``. Startup output includes delayed calibration history.
 With the default broadband pass, 0.5 Hz cutoff, and a 20-second baseline,
@@ -332,9 +332,9 @@ eigenvalues. The current cutoff is
 Streaming rejects absolute eigenvalues at or above :math:`\theta_b(t)`.
 The eigenvalue cutoff is not frozen to its calibration value.
 The calibration cutoffs are available through
-:attr:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser.eigenvalue_thresholds`.
+:attr:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser.eigenvalue_thresholds`.
 The last used adaptive cutoffs are available through
-:attr:`~mne_rt.tools.AdaptiveMultibandGEDAIDenoiser.current_eigenvalue_thresholds`.
+:attr:`~mne_rt.preprocessing.AdaptiveMultibandGEDAIDenoiser.current_eigenvalue_thresholds`.
 There is no clean ground-truth input to calibration. A zero-variance
 baseline band cannot be calibrated; a warning is emitted and automatic
 rejection is disabled for that band until refitting.
@@ -373,7 +373,7 @@ Requires a calibration recording (``fit_from_raw()`` uses the first N seconds).
 ASR — Artifact Subspace Reconstruction
 ---------------------------------------
 
-**Class:** :class:`mne_rt.tools.ASRDenoiser`
+**Class:** :class:`mne_rt.preprocessing.ASRDenoiser`
 
 ASR :footcite:p:`mullen2015real` learns the statistics of a clean baseline,
 then, in each new window, finds the directions in which the data are far
@@ -431,7 +431,7 @@ pops, muscle bursts. Requires a clean baseline (``mne-rt run`` records 60 s).
 RTMaxwellFilter — Real-Time SSS / tSSS
 ----------------------------------------
 
-**Class:** :class:`mne_rt.tools.RTMaxwellFilter`
+**Class:** :class:`mne_rt.preprocessing.RTMaxwellFilter`
 
 The Signal Space Separation (SSS) method :footcite:p:`taulu2004suppression` and its
 temporal extension (tSSS) :footcite:p:`taulu2006spatiotemporal` exploit the physics of
@@ -491,7 +491,7 @@ where :math:`\Pi_{\mathrm{corr}}` is the projector onto the directions of
 coefficient matrix over the buffer.
 
 **Real-time implementation in MNE-RT.**
-:class:`~mne_rt.tools.RTMaxwellFilter` caches :math:`\mathbf{P}_{\mathrm{SSS}}`
+:class:`~mne_rt.preprocessing.RTMaxwellFilter` caches :math:`\mathbf{P}_{\mathrm{SSS}}`
 once during ``fit()`` using :func:`mne.preprocessing.compute_maxwell_basis`,
 then applies it as a matrix multiply per incoming chunk.  This gives:
 
@@ -505,7 +505,7 @@ tSSS runs periodically on a rolling buffer with
 already-applied spatial step).
 
 **Empty-room noise covariance.** When an empty-room recording is provided,
-:class:`~mne_rt.tools.RTMaxwellFilter` uses a system-identification approach:
+:class:`~mne_rt.preprocessing.RTMaxwellFilter` uses a system-identification approach:
 MNE's full Maxwell filter (with noise-informed regularisation) is applied to a
 Gaussian test signal, and the effective operator is recovered by least squares:
 
@@ -519,7 +519,7 @@ where :math:`\mathbf{X}` is the test input (good-channel MEG) and
 fine calibration, cross-talk compensation, and noise-informed regularisation
 into the single cached matrix — no re-implementation of SSS is required.
 
-**Baseline requirement.** Unlike ASR or GEDAI, :class:`~mne_rt.tools.RTMaxwellFilter`
+**Baseline requirement.** Unlike ASR or GEDAI, :class:`~mne_rt.preprocessing.RTMaxwellFilter`
 requires *no* baseline recording — :math:`\mathbf{P}_{\mathrm{SSS}}` depends
 only on sensor geometry, which is fixed at scanner installation.
 
@@ -534,11 +534,11 @@ nearby ferromagnetic objects or implants are present.
 Bad Channel Detection
 ---------------------
 
-**Class:** :class:`mne_rt.tools.BadChannelDetector`
+**Class:** :class:`mne_rt.preprocessing.BadChannelDetector`
 
 Artifact correction assumes all channels are functional.  A disconnected or
 noisy electrode contaminating adjacent channels can degrade every downstream
-method.  :class:`~mne_rt.tools.BadChannelDetector` evaluates each incoming data
+method.  :class:`~mne_rt.preprocessing.BadChannelDetector` evaluates each incoming data
 window against up to four independent criteria and uses a rolling-window
 majority vote to flag persistently bad channels.
 
@@ -594,7 +594,7 @@ and reports channels that go bad mid-session (:attr:`~mne_rt.RTStream.bad_channe
 Riemannian Potato — Online Artifact Detection
 ---------------------------------------------
 
-**Class:** :class:`mne_rt.tools.RiemannianPotatoDetector`
+**Class:** :class:`mne_rt.preprocessing.RiemannianPotatoDetector`
 
 The *Riemannian Potato* :footcite:p:`barachant2014plug,barthelemy2019riemannian` is a
 covariance-based method for **detecting** — rather than correcting —
@@ -630,12 +630,12 @@ artifact when :math:`z_t > \theta` (default :math:`\theta = 3`).
    The Riemannian Potato is a **detection** method, not a correction method.
    It identifies and rejects artifactual windows; it does not reconstruct
    clean signal from contaminated data.  Pair it with
-   :class:`~mne_rt.tools.ORICA` or :class:`~mne_rt.tools.ASRDenoiser` when online
+   :class:`~mne_rt.preprocessing.ORICA` or :class:`~mne_rt.preprocessing.ASRDenoiser` when online
    *correction* is needed.
 
 **Usage example**::
 
-    from mne_rt.tools import RiemannianPotatoDetector
+    from mne_rt.preprocessing import RiemannianPotatoDetector
 
     # Calibrate on 60 clean 1-second windows
     detector = RiemannianPotatoDetector(threshold=3.0)

@@ -34,7 +34,7 @@ def test_gedai_is_optional(monkeypatch):
     installed.
     """
     import mne_rt
-    from mne_rt.tools import adaptive_gedai
+    from mne_rt.preprocessing import adaptive_gedai
 
     assert hasattr(mne_rt, "AdaptiveMultibandGEDAIDenoiser")
     monkeypatch.setattr(adaptive_gedai, "_GEDAI_IMPORT_ERROR", ImportError("no gedai"))

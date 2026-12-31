@@ -20,7 +20,7 @@ def _fresh_rng():
 
 @pytest.fixture()
 def asr():
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     a = ASRDenoiser(cutoff=3.0)
     data = RNG.standard_normal((N_CH, N_T)) * 1e-6
@@ -40,7 +40,7 @@ def asr():
     ],
 )
 def test_invalid_arguments_raise(kwargs):
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     with pytest.raises(ValueError):
         ASRDenoiser(**kwargs)
@@ -52,7 +52,7 @@ def test_invalid_arguments_raise(kwargs):
 def test_fit():
     """fit returns the denoiser, with a positive threshold per channel and
     the eigenvectors of the calibration covariance."""
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     a = ASRDenoiser(cutoff=3.0)
     data = RNG.standard_normal((N_CH, N_T)) * 1e-6
@@ -66,7 +66,7 @@ def test_fit():
 
 
 def test_nothing_runs_before_fit():
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     a = ASRDenoiser()
     with pytest.raises(RuntimeError):
@@ -116,7 +116,7 @@ def test_reconstructs_bursts_and_leaves_clean_windows_alone(kind, most_left):
     artifact). The window's own artifact directions are now reconstructed."""
     from scipy.signal import butter, sosfiltfilt
 
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     rng = np.random.default_rng(1)
     asr = ASRDenoiser().fit(_eeg(), SFREQ, window_len=0.5)
@@ -142,7 +142,7 @@ def test_reconstructs_bursts_and_leaves_clean_windows_alone(kind, most_left):
 
 
 def test_max_dims_caps_what_is_reconstructed():
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     rng = np.random.default_rng(3)
     asr = ASRDenoiser(max_dims=0.25).fit(_eeg(), SFREQ)
@@ -155,7 +155,7 @@ def test_max_dims_caps_what_is_reconstructed():
 
 
 def test_every_direction_an_artifact_still_keeps_one():
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     asr = ASRDenoiser(max_dims=1.0).fit(_eeg(), SFREQ)
     out = asr.transform(1e-3 * np.random.default_rng(4).standard_normal((16, 256)))
@@ -163,7 +163,7 @@ def test_every_direction_an_artifact_still_keeps_one():
 
 
 def test_transform_checks_its_input():
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     asr = ASRDenoiser().fit(_eeg(), SFREQ)
     with pytest.raises(ValueError, match="channels"):
@@ -177,7 +177,7 @@ def test_transform_checks_its_input():
 
 def test_channel_offsets_are_not_mixed():
     """Offsets as in the calibration pass through a window that is cleaned."""
-    from mne_rt.tools import ASRDenoiser
+    from mne_rt.preprocessing import ASRDenoiser
 
     offsets = np.linspace(-5e-3, 5e-3, 16)[:, None]
     asr = ASRDenoiser().fit(_eeg() + offsets, SFREQ)
@@ -192,7 +192,7 @@ def test_fit_takes_verbose(caplog):
     """The tools' fit methods take verbose= and log what they did at INFO."""
     import logging
 
-    from mne_rt.tools import ORICA, AdaptiveLMSFilter, ASRDenoiser
+    from mne_rt.preprocessing import ORICA, AdaptiveLMSFilter, ASRDenoiser
 
     rng = np.random.default_rng(0)
     X = rng.standard_normal((4, 2000))
