@@ -72,7 +72,7 @@ from mne_lsl.lsl import local_clock
 
 from mne_rt import RTStream
 from mne_rt.simulation import simulate_label_rhythm
-from mne_rt.tools import save_as_bids
+from mne_rt.io import save_as_bids
 
 # Results land in ~/mne_rt_session_results — inspect subject dir and HTML report there
 tmp = Path.home() / "mne_rt_session_results"
@@ -203,13 +203,13 @@ print(f"  [report  ] → {report_path}")
 # %%
 # Export session in BIDS format
 # ------------------------------
-# :func:`~mne_rt.tools.save_as_bids` writes a fully BIDS-compliant directory
+# :func:`~mne_rt.io.save_as_bids` writes a fully BIDS-compliant directory
 # tree: the baseline raw recording as ``*_eeg.fif``, the per-window NF feature
 # time-series as ``*_beh.tsv``, and the mandatory sidecar files
 # ``dataset_description.json`` and ``participants.tsv``.
 #
 # This is separate from :meth:`~mne_rt.RTStream.save`, which writes MNE-RT's own
-# working directory layout.  Use :func:`~mne_rt.tools.save_as_bids` when you
+# working directory layout.  Use :func:`~mne_rt.io.save_as_bids` when you
 # need to share the data with collaborators or submit it to a repository.
 
 bids_dir = tmp / "bids"

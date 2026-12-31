@@ -17,13 +17,28 @@ PREPROCESSING = {
     "RiemannianPotatoDetector": "riemannian_potato",
 }
 
+# The functions that moved to mne_rt.io, by the module they are in there.
+IO = {"save_as_bids": "bids"}
+
+# The old modules of mne_rt.tools, each now a shim of its new module.
+OLD_MODULES = {
+    **{m: f"mne_rt.preprocessing.{m}" for m in PREPROCESSING.values()},
+    "bids_io": "mne_rt.io.bids",
+}
+
+# What MNE keeps where, said in each warning.
+_WHY = {
+    "mne_rt.preprocessing": "artifact correction in mne.preprocessing",
+    "mne_rt.io": "file I/O in mne.io",
+}
+
 
 def moved(old: str, new: str, name: str):
     """``name`` from module ``new``, with a FutureWarning naming ``old``'s replacement."""
     value = getattr(importlib.import_module(new), name)  # a missing name raises, unwarned
     warn(
         f"{old}.{name} is deprecated and will be removed in 1.6: use {new}.{name}, as MNE "
-        "keeps artifact correction in mne.preprocessing.",
+        f"keeps {_WHY['.'.join(new.split('.')[:2])]}.",
         FutureWarning,
         stacklevel=3,
     )

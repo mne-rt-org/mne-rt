@@ -84,6 +84,7 @@ from mne_rt._stats import (
 from mne_rt._viewers import _first_band, _ViewerContext, _Viewers
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
+from mne_rt.io.bids import _build_bids_stem, describe_nf_columns, write_nf_beh_tsv
 from mne_rt.modalities import EdgeValues, ModalityMixin
 from mne_rt.preprocessing.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser, _CausalGEDAIWindow
 from mne_rt.preprocessing.asr import ASRDenoiser
@@ -101,7 +102,6 @@ from mne_rt.tools import (
     _compute_inv_operator,
     create_blink_template,
 )
-from mne_rt.tools.bids_io import _build_bids_stem, describe_nf_columns, write_nf_beh_tsv
 from mne_rt.tools.tools import _get_params
 from mne_rt.viz._brain_data import N_ICO5, to_display
 

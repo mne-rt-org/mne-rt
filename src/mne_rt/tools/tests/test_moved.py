@@ -1,11 +1,11 @@
-"""The names that moved from mne_rt.tools to mne_rt.preprocessing, until 1.6."""
+"""The names that moved from mne_rt.tools to mne_rt.preprocessing and mne_rt.io, until 1.6."""
 
 import importlib
 
 import pytest
 
-from mne_rt import preprocessing
-from mne_rt.tools._moved import PREPROCESSING
+from mne_rt import io, preprocessing
+from mne_rt.tools._moved import IO, PREPROCESSING
 
 
 @pytest.mark.parametrize("name, module", sorted(PREPROCESSING.items()))
@@ -67,3 +67,14 @@ def test_old_modules_are_attributes_of_tools_without_importing_them():
         "assert ns['orica'].ORICA is mne_rt.preprocessing.ORICA\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+@pytest.mark.parametrize("name, module", sorted(IO.items()))
+def test_old_io_names_warn_and_give_the_same_function(name, module):
+    import mne_rt.tools
+
+    new = getattr(io, name)
+    with pytest.warns(FutureWarning, match=f"mne_rt.io.{name}, as MNE keeps file I/O"):
+        assert getattr(mne_rt.tools, name) is new
+    with pytest.warns(FutureWarning, match=f"mne_rt.io.{module}.{name}"):
+        assert importlib.import_module("mne_rt.tools.bids_io").save_as_bids is new

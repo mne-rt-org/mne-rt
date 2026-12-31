@@ -9,7 +9,7 @@ import mne
 import numpy as np
 import pytest
 
-from mne_rt.tools.bids_io import save_as_bids
+from mne_rt.io.bids import save_as_bids
 
 
 @pytest.fixture(autouse=True)
@@ -136,7 +136,7 @@ def test_empty_nf_data_skips_tsv(tmp_path, minimal_raw):
 
 def test_write_nf_beh_tsv_without_windows_is_modality_only(tmp_path):
     """Back-compat guard: the pre-existing call shape must be unchanged."""
-    from mne_rt.tools.bids_io import write_nf_beh_tsv
+    from mne_rt.io.bids import write_nf_beh_tsv
 
     path = write_nf_beh_tsv(
         tmp_path / "x_beh.tsv", nf_data={"sensor_power": [1.0, 2.0], "hjorth": [3.0, 4.0]}
@@ -147,7 +147,7 @@ def test_write_nf_beh_tsv_without_windows_is_modality_only(tmp_path):
 
 
 def test_write_nf_beh_tsv_orders_and_pads(tmp_path):
-    from mne_rt.tools.bids_io import write_nf_beh_tsv
+    from mne_rt.io.bids import write_nf_beh_tsv
 
     path = write_nf_beh_tsv(
         tmp_path / "y_beh.tsv",
@@ -169,7 +169,7 @@ def test_write_nf_beh_tsv_orders_and_pads(tmp_path):
 
 
 def test_write_nf_beh_tsv_sidecar(tmp_path):
-    from mne_rt.tools.bids_io import write_nf_beh_tsv
+    from mne_rt.io.bids import write_nf_beh_tsv
 
     path = write_nf_beh_tsv(
         tmp_path / "z_beh.tsv",
@@ -206,12 +206,12 @@ def test_an_import_error_inside_mne_bids_is_not_hidden(
     tmp_path, minimal_raw, nf_data, real_mne_bids, monkeypatch
 ):
     """Only importing mne-bids may pick the fallback, not a writer it lacks."""
-    from mne_rt.tools import bids_io
+    from mne_rt.io import bids
 
     def _missing_writer(**_):
         raise ImportError("pybv >= 0.7.3 is required")
 
-    monkeypatch.setattr(bids_io, "_save_with_mne_bids", _missing_writer)
+    monkeypatch.setattr(bids, "_save_with_mne_bids", _missing_writer)
     with pytest.raises(ImportError, match="pybv"):
         save_as_bids(minimal_raw, nf_data, tmp_path, subject="03")
     assert not list(tmp_path.rglob("*_eeg.fif"))
