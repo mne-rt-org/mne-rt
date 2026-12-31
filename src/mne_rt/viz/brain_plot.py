@@ -36,12 +36,12 @@ except ImportError:
     _pyvistaqt_available = False
 
 from mne_rt._logging import logger, verbose
-from mne_rt.tools import setup_surface
-from mne_rt.tools.tools import (
+from mne_rt._surface import (
     _flat_points,
     _fsaverage_dir,
     _has_flat_patch,
     _surface_points,
+    setup_surface,
 )
 from mne_rt.viz import _brain_parcels, _panel, _theme
 from mne_rt.viz._brain_data import N_ICO5, to_display  # noqa: F401

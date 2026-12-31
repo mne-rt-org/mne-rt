@@ -27,7 +27,7 @@ def _prepared_modality(stream, name, params=None, n_times=None, *, instance=None
     import mne
 
     from mne_rt._modality import SessionContext, check_needs, make_modality
-    from mne_rt.tools import get_params
+    from mne_rt._params import get_params
 
     params = get_params(None, name, params or {}, instance=instance)
     modality = make_modality(stream, name, params)

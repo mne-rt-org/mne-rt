@@ -37,10 +37,10 @@ import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pandas as pd
+from mne.time_frequency import psd_array_welch
 
 from mne_rt import RTStream
 from mne_rt.protocols import ZScoreProtocol
-from mne_rt.tools import compute_bandpower
 
 sfreq = 256.0
 ch_names = ["Fp1", "Fp2", "C3", "C4", "P3", "P4", "O1", "O2"]
@@ -172,9 +172,14 @@ def alpha_power(fname):
     raw = mne.io.read_raw_fif(fname, verbose=False)
     data = raw.get_data(picks=["P3", "P4", "O1", "O2"])
     n = int(raw.info["sfreq"])
-    windows = [data[:, s : s + n] for s in range(0, data.shape[1] - n + 1, n // 2)]
-    power = [compute_bandpower(w, n, (8, 13), method="welch", relative=False) for w in windows]
-    return np.mean(power)
+    windows = np.stack([data[:, s : s + n] for s in range(0, data.shape[1] - n + 1, n // 2)])
+    # Welch with 256-sample Hann segments overlapping by half, as sensor_power.
+    n_fft = min(256, n)
+    psd, freqs = psd_array_welch(
+        windows, raw.info["sfreq"], fmin=8, fmax=13, n_fft=n_fft, n_overlap=n_fft // 2,
+        window="hann", verbose=False,
+    )
+    return np.mean(psd.sum(axis=-1) * (freqs[1] - freqs[0]))  # V²
 
 
 groups = pd.read_csv(root / "participants.tsv", sep="\t").set_index("participant_id")["group"]

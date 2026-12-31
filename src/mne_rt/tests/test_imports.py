@@ -118,7 +118,7 @@ for binding in ("PyQt6", "PySide6", "PyQt5", "PySide2"):
     sys.modules[binding] = None  # as if not installed
 import mne_rt
 from mne_rt.cli import main
-from mne_rt.tools.tools import _spectral_model
+from mne_rt._spectral import _spectral_model
 from mne_rt.viz._labels import _label_for
 assert mne_rt.RTStream and _label_for("sensor_power@alpha")
 assert "pyqtgraph" not in sys.modules and "qtpy" not in sys.modules

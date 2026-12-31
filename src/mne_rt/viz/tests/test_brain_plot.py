@@ -548,7 +548,7 @@ def test_brain_draws_the_fsaverage_of_its_subjects_dir(tmp_path, qt_app, monkeyp
     import mne
     import pyvista as pv
 
-    from mne_rt.tools import tools
+    from mne_rt import _surface as tools
 
     try:
         real = Path(mne.datasets.fetch_fsaverage(verbose=False))

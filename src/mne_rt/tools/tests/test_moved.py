@@ -1,11 +1,11 @@
-"""The names that moved from mne_rt.tools to mne_rt.preprocessing and mne_rt.io, until 1.6."""
+"""What mne_rt.tools still answers for the names that went elsewhere, until 1.6."""
 
 import importlib
 
 import pytest
 
 from mne_rt import io, preprocessing
-from mne_rt.tools._moved import IO, PREPROCESSING
+from mne_rt.tools._moved import IO, PREPROCESSING, TOOLS, TOOLS_MODULES
 
 
 @pytest.mark.parametrize("name, module", sorted(PREPROCESSING.items()))
@@ -78,3 +78,65 @@ def test_old_io_names_warn_and_give_the_same_function(name, module):
         assert getattr(mne_rt.tools, name) is new
     with pytest.warns(FutureWarning, match=f"mne_rt.io.{module}.{name}"):
         assert importlib.import_module("mne_rt.tools.bids_io").save_as_bids is new
+
+
+@pytest.mark.parametrize(
+    "name, says",
+    [
+        (
+            "compute_bandpower",
+            "internal to MNE-RT now. For band power offline, use mne.time_frequency",
+        ),
+        ("timed", "internal to MNE-RT now"),
+        ("welch", "import it from scipy.signal instead"),
+        ("make_forward_solution", "import it from mne instead"),
+        ("np", "import numpy instead"),
+        ("create_blink_template", "internal to MNE-RT now"),  # not a private path
+    ],
+)
+def test_the_old_helpers_and_re_exports_say_where_they_are(name, says):
+    """The helpers went private; the names tools.py imported from other
+    packages were re-exported by accident and are theirs."""
+    import mne_rt.tools
+
+    with pytest.warns(FutureWarning, match=says):
+        value = getattr(mne_rt.tools, name)
+    expected = (
+        importlib.import_module(TOOLS_MODULES[name])
+        if name in TOOLS_MODULES
+        else getattr(importlib.import_module(TOOLS[name]), name)
+    )
+    assert value is expected
+
+
+@pytest.mark.parametrize(
+    "module, name, says",
+    [
+        ("mne_rt.tools.tools", "compute_bandpower", "internal to MNE-RT now"),
+        ("mne_rt.tools.tools", "np", "import numpy instead"),
+        ("mne_rt.tools.microstates", "backfit", "internal to MNE-RT now"),
+    ],
+)
+def test_the_old_helper_modules_still_answer(module, name, says):
+    old = importlib.import_module(module)
+    with pytest.warns(FutureWarning, match=says):
+        assert getattr(old, name) is not None
+    assert name in dir(old)
+    with pytest.raises(AttributeError):
+        old.not_there  # noqa: B018
+
+
+@pytest.mark.parametrize("module", ["mne_rt.tools", "mne_rt.tools.tools"])
+def test_star_import_leaves_out_a_pyunlocbox_that_cannot_be_imported(module, monkeypatch):
+    """A broken pyunlocbox only turns sensor_graph's fallback off, as before."""
+    import mne_rt._graph
+
+    old = importlib.import_module(module)
+    assert "functions" in old.__all__ or not mne_rt._graph._pyunlocbox_available
+    monkeypatch.setattr(mne_rt._graph, "_pyunlocbox_available", False)
+    assert "functions" not in old.__all__
+    ns = {}
+    with pytest.warns(FutureWarning):
+        exec(f"from {module} import *", ns)
+    assert "np" in ns and "compute_bandpower" in ns
+    assert not hasattr(old, "functions")  # unbound, as when it was imported here

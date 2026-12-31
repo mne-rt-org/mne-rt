@@ -201,8 +201,8 @@ def test_build_protocol_from_args_none_or_ambiguous(parser):
 def test_surf_flat_without_flat_patches_is_refused_up_front(
     monkeypatch, surf, show_brain, has_flat, refused
 ):
+    from mne_rt import _surface as tools
     from mne_rt import cli
-    from mne_rt.tools import tools
 
     monkeypatch.setattr(tools, "_has_flat_patch", lambda *args: has_flat)
     if refused:

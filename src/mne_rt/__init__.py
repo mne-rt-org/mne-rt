@@ -112,6 +112,12 @@ def __getattr__(name: str):
         from mne_rt import viz
 
         return getattr(viz, name)
+    if name == "tools":
+        # Deprecated until 1.6, and nothing here imports it any more: loaded
+        # when used, as ``mne_rt.tools.X`` still worked after ``import mne_rt``.
+        import importlib
+
+        return importlib.import_module("mne_rt.tools")
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

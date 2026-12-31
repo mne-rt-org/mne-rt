@@ -20,11 +20,11 @@ import tempfile
 
 import matplotlib.pyplot as plt
 import numpy as np
+from mne.time_frequency import psd_array_welch
 from mne_lsl.lsl import local_clock
 
 from mne_rt import RTStream
 from mne_rt.simulation import simulate_label_rhythm
-from mne_rt.tools import compute_bandpower
 
 bursts = dict(frequency=10.0, amplitude=40.0, duration=10.0, gap_duration=20.0)
 raws = [
@@ -98,18 +98,21 @@ active[stream_time + winsize / 2 < 20] = "none"
 picks = [info["ch_names"].index(ch) for ch in ("O1", "O2")]
 starts = np.round(stream_time * sfreq).astype(int)
 segment = np.arange(int(winsize * sfreq))
+
+
+def alpha_power(x):
+    """Each row's 8-13 Hz power (V²), estimated as sensor_power does by default:
+    Welch, 256-sample Hann segments overlapping by half."""
+    n_fft = min(256, x.shape[-1])
+    psd, freqs = psd_array_welch(
+        x, sfreq, fmin=8, fmax=13, n_fft=n_fft, n_overlap=n_fft // 2, window="hann", verbose=False
+    )
+    return psd.sum(axis=-1) * (freqs[1] - freqs[0])
+
+
 electrodes = {
     ch: np.array(
-        [
-            compute_bandpower(
-                data[[k]].take(s + segment, axis=1, mode="wrap"),
-                sfreq,
-                (8, 13),
-                method="welch",  # as sensor_power's defaults
-                relative=False,
-            )[0]
-            for s in starts
-        ]
+        [alpha_power(data[[k]].take(s + segment, axis=1, mode="wrap"))[0] for s in starts]
     )
     for ch, k in zip(("O1", "O2"), picks)
 }
