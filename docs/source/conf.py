@@ -4,6 +4,7 @@ import os
 import re
 import sys
 import warnings
+from html import escape
 from unittest.mock import MagicMock
 
 # Third-party warnings with nothing to act on:
@@ -82,6 +83,25 @@ class _MockQMainWindow:
 
 sys.modules["qtpy.QtWidgets"].QMainWindow = _MockQMainWindow
 
+
+# The viewers' signals are class attributes: autodoc shows their value, which a
+# mock would print as "<MagicMock name='mock.Signal()' ...>".
+class _MockSignal:
+    """Placeholder for qtpy.QtCore.Signal during the docs build."""
+
+    def __init__(self, *types):
+        self._types = types
+
+    def __repr__(self):
+        return f"Signal({', '.join(getattr(t, '__name__', repr(t)) for t in self._types)})"
+
+
+sys.modules["qtpy.QtCore"].Signal = _MockSignal
+# BrainPlot.plotter's return type, which a mock would print the same way.
+sys.modules["pyvistaqt"].BackgroundPlotter = type(
+    "BackgroundPlotter", (), {"__module__": "pyvistaqt"}
+)
+
 # Also tell autodoc to mock them (belt-and-suspenders)
 autodoc_mock_imports = _MOCK_MODULES
 
@@ -123,14 +143,33 @@ autodoc_default_options = {
     "show-inheritance": True,
 }
 autodoc_member_order = "bysource"
-# Classes assembled from mixins: their inherited public methods are their own API,
-# and the built-in modalities' (Modality's fork, timed) theirs.
-# Not on by default, or the viewers would list every QWidget method. Not in
-# autodoc_default_options either: a default there overrides the directive's.
-from mne_rt._modality import _REGISTRY as _BUILT_IN_MODALITIES  # noqa: E402
+# A class's members inherited from a public MNE-RT base are its own API
+# (Modality's fork and timed, FeatureCombiner's contributions, BrainPlot's
+# methods on EvokedBrainPlot), and so are RTStream's from its private mixins.
+# Not on by default, or the viewers would list every QWidget method; the
+# template stops at Qt's classes. Not in autodoc_default_options either: a
+# default there overrides the directive's.
+def _with_inherited():
+    import importlib
+
+    from mne_rt._modality import _REGISTRY
+
+    classes = [*_REGISTRY.values()]
+    for name in ("mne_rt", "mne_rt.viz", "mne_rt.combiners", "mne_rt.protocols",
+                 "mne_rt.preprocessing"):
+        module = importlib.import_module(name)
+        classes += [getattr(module, n) for n in getattr(module, "__all__", ())]
+    public_base = lambda b: b.__module__.startswith("mne_rt") and not b.__name__.startswith("_")  # noqa: E731
+    return ["RTStream", *sorted({
+        c.__name__ for c in classes
+        if isinstance(c, type) and any(public_base(b) for b in c.__mro__[1:])
+    })]
+
 
 autosummary_context = {
-    "with_inherited": ["RTStream", *(c.__name__ for c in _BUILT_IN_MODALITIES.values())]
+    "with_inherited": _with_inherited(),
+    # Qt's classes (the real ones, or the build's stand-ins): not MNE-RT's API.
+    "inherited_stop": "object, QObject, QWidget, QMainWindow, _MockQMainWindow",
 }
 
 # numpydoc
@@ -349,22 +388,35 @@ _card_hints = {
     'ex_erp_plots': 'Evoked responses built up trial by trial.',
     'ex_motor_imagery_decode': 'Imagined left and right hand movement, classified live.',
     'ex_sensor_connectivity': 'Coherence against imaginary coherence when one source reaches two channels.',
+    'ex_evoked_sources_live': "An auditory response averaged live, and the epochs its sources need.",
+    'ex_custom_modality': 'A feature of your own, here the 1/f exponent, fed back as the built-in ones are.',
+    'ex_why_source_space': 'Two occipital regions that every electrode mixes, separated in source space.',
+    'ex_scp_training': 'Cued negativity and positivity, each trial from its own start, with transfer trials.',
+    'ex_comparing_protocols': 'A fixed against an adaptive threshold, the order counterbalanced across sessions.',
+    'ex_sham_controlled_study': 'Real against sham feedback over two sessions, saved in BIDS and analysed offline.',
+    '40_measure_latency': 'How long a sample takes to become feedback on your own machine.',
 }
-_card_re = re.compile(
-    r'tooltip="[^"]*">(\n\n\.\. only:: html\n\n  \.\. image:: \S*/sphx_glr_(\w+?)_thumb\.png)'
-)
+_thumb_re = re.compile(r'sphx_glr_(\w+?)_thumb\.')
+_tooltip_re = re.compile(r'tooltip="[^"]*"')
 
 
-def _short_card_hints(app, docname, source):
-    if not docname.startswith(('auto_tutorials/', 'auto_examples/')) or not docname.endswith('index'):
-        return
+def _short_card_hints(app, doctree):
+    # Every tile, on the gallery indexes and in the API pages' "Examples using"
+    # minigalleries: a tile is a raw <div tooltip="..."> and, after it, its image.
+    from docutils import nodes
 
-    def hint(match):
-        text = _card_hints.get(match.group(2))
-        return f'tooltip="{text}">{match.group(1)}' if text else match.group(0)
-
-    source[0] = _card_re.sub(hint, source[0])
-
+    tile = None
+    for node in doctree.findall(lambda n: isinstance(n, (nodes.raw, nodes.image))):
+        if isinstance(node, nodes.raw):
+            if 'sphx-glr-thumbcontainer' in node.astext() and 'tooltip=' in node.astext():
+                tile = node
+            continue
+        match = _thumb_re.search(node.get('uri', ''))
+        text = _card_hints.get(match.group(1)) if match and tile is not None else None
+        if text:
+            html = _tooltip_re.sub(f'tooltip="{escape(text, quote=True)}"', tile.astext(), count=1)
+            tile.replace(tile.children[0], nodes.Text(html))
+        tile = None
 
 
 # Qt's event handlers, overridden by the viewers: Qt calls them, users don't.
@@ -394,5 +446,5 @@ def _public_bases(app, name, obj, options, bases):
 def setup(app):
     app.connect('autodoc-process-bases', _public_bases)
     app.connect('autodoc-skip-member', _skip_qt_handlers)
-    app.connect('source-read', _short_card_hints)
+    app.connect('doctree-read', _short_card_hints)
     app.connect('build-finished', _redirect_moved_pages)

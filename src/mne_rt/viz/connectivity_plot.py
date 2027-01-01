@@ -265,6 +265,7 @@ class ConnectivityPlot(QMainWindow):
     .. versionadded:: 1.3.0
     """
 
+    #: Emitted when the window is closed, *before* Qt tears down the widget.
     closed = Signal()
 
     def __init__(
