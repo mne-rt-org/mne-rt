@@ -192,6 +192,14 @@ _FIXED = {
 def band_power(data, sfreq, band, method="welch", relative=False, method_kw=None):
     """:func:`compute_bandpower`, with ``method_kw`` the estimate's own options.
 
+    See :func:`spectrum`, which it sums over the band.
+    """
+    return _in_band(*spectrum(data, sfreq, method, method_kw), band, relative)
+
+
+def spectrum(data, sfreq, method="welch", method_kw=None):
+    """The one-sided power spectral density ``method`` estimates, and its frequencies.
+
     ``"fft"`` takes ``window`` and ``n_fft`` (no shorter than the data, which
     it would crop); ``"welch"`` and ``"periodogram"`` scipy's options, a
     ``window`` included; ``"multitaper"`` MNE's. One the method does not take
@@ -230,7 +238,7 @@ def band_power(data, sfreq, band, method="welch", relative=False, method_kw=None
         if method == "multitaper" and "window" in kw:
             raise TypeError("method='multitaper' takes no window: its tapers are DPSS.")
         fft = None
-    return _in_band(*_psd(data, sfreq, method, fft, kw), band, relative)
+    return _psd(data, sfreq, method, fft, kw)
 
 
 def _psd(data, sfreq, method, fft, kwargs):
@@ -441,6 +449,76 @@ _PSD_OWN = {
     "output",
     "normalization",
 }
+
+
+# spectral_connectivity_time's arguments the connectivity modalities set
+# themselves: the data, band and measure, and the one value per window.
+_CONNECTIVITY_OWN = frozenset(
+    {
+        "data",
+        "freqs",
+        "method",
+        "average",
+        "indices",
+        "sfreq",
+        "fmin",
+        "fmax",
+        "faverage",
+        "mode",
+        "n_cycles",
+        "n_jobs",
+        "verbose",
+    }
+)
+
+
+def check_connectivity_kw(name, method_kw, mode, method):
+    """Refuse the options a connectivity modality sets itself, and those its
+    mode or measure would ignore, before the session."""
+    kw = dict(method_kw or {})
+    own = sorted(set(kw) & _CONNECTIVITY_OWN)
+    if own:
+        raise TypeError(
+            f"{name}: method_kw {own} are set by MNE-RT (the band, measure, mode and "
+            "cycles are the modality's own parameters), not method_kw."
+        )
+    # spectral_connectivity_time drops these silently where they do not apply.
+    applies = {
+        "mt_bandwidth": mode == "multitaper",
+        "gc_n_lags": method in ("gc", "gc_tr"),
+        "rank": method in ("cacoh", "mic", "mim", "gc", "gc_tr"),
+        "n_components": method in ("cacoh", "mic"),
+    }
+    unused = sorted(k for k, ok in applies.items() if k in kw and not ok)
+    if unused:
+        raise TypeError(
+            f"{name}: method_kw {unused} do not apply to mode={mode!r} with "
+            f"method={method!r}, which would ignore them."
+        )
+    return kw
+
+
+def mne_band_power(data, sfreq, band, method, method_kw):
+    """Band power from MNE's own estimate with :meth:`mne.io.Raw.compute_psd`'s
+    options, so a window's spectrum is estimated as the baseline's was."""
+    from mne.time_frequency import psd_array_multitaper, psd_array_welch
+
+    if method == "welch":
+        n_per_seg = method_kw.get("n_per_seg")
+        if n_per_seg is not None and n_per_seg > data.shape[-1]:
+            # MNE would shorten it to the data without a word.
+            raise ValueError(
+                f"n_per_seg={n_per_seg} is longer than the data ({data.shape[-1]} samples)."
+            )
+        psd, freqs = psd_array_welch(data, sfreq, verbose="error", **method_kw)
+    elif method == "multitaper":
+        # The one-sided density of band_power's multitaper, as sensor_power's.
+        psd, freqs = psd_array_multitaper(
+            data, sfreq, normalization="full", verbose="error", **method_kw
+        )
+    else:
+        raise ValueError(f"method={method!r}: one of 'welch' and 'multitaper'.")
+    return _in_band(freqs, psd, band, False)
 
 
 def estimate_aperiodic_component(

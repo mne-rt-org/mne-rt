@@ -17,6 +17,11 @@ Enhancements
   estimate (Welch's ``nperseg``, multitaper's ``bandwidth``, …), refused before the session when the method does not
   take them; :class:`~mne_rt.modalities.Entropy` takes its spectral estimate's as ``psd_method_kw``. Welch on a window
   shorter than 256 samples no longer warns on every window.
+- :class:`~mne_rt.modalities.SpectralCentroid` takes a ``method`` and ``method_kw`` (the untapered FFT by default),
+  :class:`~mne_rt.modalities.IndividualPeakPower` estimates its windows with its ``method`` too (they were always
+  Welch, so ``method="multitaper"`` now changes them), and the
+  connectivity modalities take a ``method_kw`` for :func:`mne_connectivity.spectral_connectivity_time`, checked before
+  the session.
 - All modalities are classes, such as :class:`~mne_rt.modalities.SensorPower`, that ``modality=`` also takes. A
   band too narrow for the window's spectrum, an unknown ``entropy`` method or ``scp`` reference are refused before
   the session, instead of at its first window or, for ``scp``, not at all.

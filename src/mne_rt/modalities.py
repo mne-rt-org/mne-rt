@@ -32,10 +32,13 @@ from mne_rt._modality import Modality, register_modality
 from mne_rt._spectral import (
     band_power,
     butter_bandpass,
+    check_connectivity_kw,
     compute_instantaneous_phase,
     estimate_aperiodic_component,
+    mne_band_power,
     resolve_connectivity_method,
     resolve_n_cycles,
+    spectrum,
 )
 from mne_rt.source import SourceModel, _roi_sides, atlas_nodes, resolve_rois
 
@@ -802,14 +805,17 @@ class IndividualPeakPower(_BuiltinModality):
     ----------
     frange : tuple of float
         Where to look for the peak, ``(low, high)`` in Hz.
-    method : str
-        How the baseline's spectrum is estimated before its aperiodic
+    method : {"welch", "multitaper"}
+        How the spectrum is estimated: the baseline's, whose aperiodic
         background is fitted (specparam), as :meth:`mne.io.Raw.compute_psd`
-        takes it.
+        takes it, and each window's.
     method_kw : dict | None
-        Options for the baseline's spectrum, passed with ``method`` to
-        :meth:`mne.io.Raw.compute_psd` (``n_fft``, ``n_per_seg`` for Welch;
-        ``bandwidth`` for multitaper).
+        Options for both spectra, as :meth:`mne.io.Raw.compute_psd` takes them
+        (``n_fft``, ``n_per_seg``, ``n_overlap``, ``window`` for Welch;
+        ``bandwidth`` for multitaper). Given, each window's spectrum is MNE's
+        with them, as the baseline's; without, ``method``'s as
+        :class:`SensorPower` estimates it (scipy's Welch by default). An option the windows cannot take, such as an
+        FFT longer than them, is refused before the session.
 
         .. versionadded:: 1.4.0
 
@@ -872,11 +878,29 @@ class IndividualPeakPower(_BuiltinModality):
                 stacklevel=2,
             )
         self._band = (self.cf - self._half_width, self.cf + self._half_width)
-        _check_band(ctx, "the peak's band", self._band, "welch")
         self._sfreq = ctx.sfreq
+        self._kw = dict(self.method_kw or {})
+        if not self._kw:
+            _check_band(ctx, "the peak's band", self._band, self.method)
+            return
+        probe = np.random.default_rng(0).standard_normal((1, ctx.n_times))
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                # The estimate alone: a subclass's __call__ is not run before the session.
+                mne_band_power(probe, ctx.sfreq, self._band, self.method, self._kw)
+        except (TypeError, ValueError) as err:
+            raise type(err)(
+                f"{ctx.name}: the peak's band {[round(f, 2) for f in self._band]} Hz with "
+                f"method={self.method!r}, method_kw={self.method_kw!r} on "
+                f"{ctx.n_times}-sample windows: {err}"
+            ) from None
 
     def __call__(self, window):
-        return _band_power(window, self._sfreq, self._band, "welch")
+        if not self._kw:  # method's estimate, as sensor_power's
+            return _band_power(window, self._sfreq, self._band, self.method)
+        # With options, MNE's estimate takes them as the baseline's did.
+        return float(mne_band_power(window, self._sfreq, self._band, self.method, self._kw).mean())
 
 
 # Time domain and spectral shape
@@ -994,6 +1018,16 @@ class SpectralCentroid(_BuiltinModality):
     ----------
     frange : tuple of float
         The band, ``(low, high)`` in Hz.
+    method : {"fft", "welch", "periodogram", "multitaper"}
+        How the spectrum is estimated: ``"fft"`` is the window's untapered FFT,
+        one segment; the others as :class:`SensorPower` takes them.
+
+        .. versionadded:: 1.4.0
+    method_kw : dict | None
+        Options for that estimate, as :class:`SensorPower` takes them; ``"fft"``
+        takes none. Refused before the session when the method does not take them.
+
+        .. versionadded:: 1.4.0
 
     Notes
     -----
@@ -1002,8 +1036,8 @@ class SpectralCentroid(_BuiltinModality):
     frequency of the signal at any given moment.
 
     Given channel data :math:`x_i(t)` and its power spectrum :math:`S_i(f)`,
-    the squared magnitude of the window's FFT (untapered, one segment, so
-    :math:`1/\text{winsize}` Hz apart), the spectral centroid for channel
+    by default the squared magnitude of the window's FFT (untapered, one
+    segment, so :math:`1/\text{winsize}` Hz apart), the spectral centroid for channel
     :math:`i` is:
 
     .. math::
@@ -1028,22 +1062,47 @@ class SpectralCentroid(_BuiltinModality):
     name = "spectral_centroid"
     _nf_scale = 5.0
 
-    def __init__(self, frange=(8, 13)):
+    def __init__(self, frange=(8, 13), method="fft", method_kw=None):
         self.frange = tuple(frange)
+        self.method = method
+        self.method_kw = method_kw
 
     def prepare(self, ctx):
-        freqs = np.fft.rfftfreq(ctx.n_times, d=1.0 / ctx.sfreq)
+        self._kw = dict(self.method_kw or {})
+        self._sfreq = ctx.sfreq
+        if self.method == "fft":
+            if self._kw:
+                raise ValueError(
+                    f"{ctx.name}: method='fft' is the window's untapered FFT and takes no "
+                    "method_kw; use 'periodogram' for a tapered one."
+                )
+            freqs = np.fft.rfftfreq(ctx.n_times, d=1.0 / ctx.sfreq)
+        else:
+            probe = np.random.default_rng(0).standard_normal((1, ctx.n_times))
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    freqs, _ = spectrum(probe, ctx.sfreq, self.method, self._kw)
+            except (TypeError, ValueError) as err:
+                raise type(err)(
+                    f"{ctx.name}: method={self.method!r}, method_kw={self.method_kw!r}: {err}"
+                ) from None
         self._mask = (freqs >= self.frange[0]) & (freqs <= self.frange[1])
-        if not self._mask.any():
+        if self._mask.sum() < 2:  # one bin's centroid is its frequency, whatever the data
             raise ValueError(
-                f"{ctx.name}: frange={list(self.frange)} holds no frequency bin of "
-                f"{ctx.n_times / ctx.sfreq:g} s windows (resolution "
-                f"{ctx.sfreq / ctx.n_times:.3g} Hz): widen it or use longer windows."
+                f"{ctx.name}: frange={list(self.frange)} holds fewer than two frequency bins of "
+                f"{ctx.n_times / ctx.sfreq:g} s windows with method={self.method!r} "
+                f"(resolution {freqs[1] - freqs[0]:.3g} Hz): widen it, use longer windows "
+                "or longer segments."
             )
         self._freqs = freqs[self._mask]
 
     def __call__(self, window):
-        psd_band = (np.abs(np.fft.rfft(window, axis=1)) ** 2)[:, self._mask]
+        if self.method == "fft":
+            psd = np.abs(np.fft.rfft(window, axis=1)) ** 2
+        else:
+            psd = spectrum(window, self._sfreq, self.method, self._kw)[1]
+        psd_band = psd[:, self._mask]
         total = psd_band.sum(axis=1, keepdims=True) + 1e-300
         return float(((psd_band * self._freqs[np.newaxis, :]).sum(axis=1) / total.squeeze()).mean())
 
@@ -1829,6 +1888,41 @@ def _pair_rows(ctx, pairs) -> list:
     return [(names.index(a), names.index(b)) for a, b in pairs]
 
 
+def _connectivity_at(modality, data, indices, kw) -> np.ndarray:
+    """spectral_connectivity_time on one window's ``(n_nodes, n_times)`` data."""
+    return spectral_connectivity_time(
+        data=data[np.newaxis],
+        freqs=modality._freqs,
+        indices=indices,
+        average=False,
+        sfreq=modality._sfreq,
+        fmin=modality.frange[0],
+        fmax=modality.frange[1],
+        faverage=True,
+        mode=modality.mode,
+        method=modality._method,
+        n_cycles=modality._n_cycles,
+        **kw,
+    )
+
+
+def _checked_connectivity_kw(modality, ctx, indices) -> dict:
+    """The connectivity options, refused before the session when the function
+    does not take them: tried once on noise of a window's length, through the
+    function alone, so the modality's own state is untouched."""
+    kw = check_connectivity_kw(ctx.name, modality.method_kw, modality.mode, modality._method)
+    if kw:
+        n_nodes = int(max(np.max(indices[0]), np.max(indices[1]))) + 1
+        probe = np.random.default_rng(0).standard_normal((n_nodes, ctx.n_times))
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                _connectivity_at(modality, probe, indices, kw)
+        except (TypeError, ValueError) as err:
+            raise type(err)(f"{ctx.name}: method_kw={modality.method_kw!r}: {err}") from None
+    return kw
+
+
 class _SpectralConnectivity(_BuiltinModality):
     """What sensor_connectivity and connectivity_ratio share: the band's wavelets."""
 
@@ -1837,21 +1931,11 @@ class _SpectralConnectivity(_BuiltinModality):
         self._method, self._take_imag = resolve_connectivity_method(self.method)
         self._n_cycles = resolve_n_cycles(self._freqs, self.n_cycles, ctx.n_times / ctx.sfreq)
         self._sfreq = ctx.sfreq
+        indices = self._indices if hasattr(self, "_indices") else self._num
+        self._kw = _checked_connectivity_kw(self, ctx, indices)
 
     def _connectivity(self, window, indices) -> np.ndarray:
-        con = spectral_connectivity_time(
-            data=window[np.newaxis, :],
-            freqs=self._freqs,
-            indices=indices,
-            average=False,
-            sfreq=self._sfreq,
-            fmin=self.frange[0],
-            fmax=self.frange[1],
-            faverage=True,
-            mode=self.mode,
-            method=self._method,
-            n_cycles=self._n_cycles,
-        )
+        con = _connectivity_at(self, window, indices, self._kw)
         return _connectivity_values(con, self._take_imag)
 
 
@@ -1881,6 +1965,14 @@ class SensorConnectivity(_SpectralConnectivity):
         The Morlet wavelets' cycles. A wavelet spans ``n_cycles / freq`` seconds
         and must fit in the window: 5 cycles at 4 Hz need 1.25 s. ``"auto"``
         scales them with the window.
+    method_kw : dict | None
+        More options for :func:`mne_connectivity.spectral_connectivity_time`,
+        such as ``mt_bandwidth`` with ``mode="multitaper"``, ``padding`` or
+        ``gc_n_lags``. The band, measure, mode and cycles are this modality's
+        own parameters, not options; they, and an option the function does not
+        take, are refused before the session.
+
+        .. versionadded:: 1.4.0
 
     Notes
     -----
@@ -1901,12 +1993,14 @@ class SensorConnectivity(_SpectralConnectivity):
         method="coh",
         mode="cwt_morlet",
         n_cycles=5,
+        method_kw=None,
     ):
         self.frange = tuple(frange)
         self.channels = [tuple(pair) for pair in channels]
         self.method = method
         self.mode = mode
         self.n_cycles = n_cycles
+        self.method_kw = method_kw
 
     def prepare(self, ctx):
         rows = _pair_rows(ctx, self.channels)
@@ -1942,6 +2036,14 @@ class ConnectivityRatio(_SpectralConnectivity):
         How the spectrum is estimated.
     n_cycles : float | "auto"
         The Morlet wavelets' cycles, as :class:`SensorConnectivity` takes them.
+    method_kw : dict | None
+        More options for :func:`mne_connectivity.spectral_connectivity_time`,
+        such as ``mt_bandwidth`` with ``mode="multitaper"``, ``padding`` or
+        ``gc_n_lags``. The band, measure, mode and cycles are this modality's
+        own parameters, not options; they, and an option the function does not
+        take, are refused before the session.
+
+        .. versionadded:: 1.4.0
 
     Notes
     -----
@@ -1969,6 +2071,7 @@ class ConnectivityRatio(_SpectralConnectivity):
         method="coh",
         mode="cwt_morlet",
         n_cycles=5,
+        method_kw=None,
     ):
         self.frange = tuple(float(f) for f in frange)
         self.channels_num = tuple(channels_num)
@@ -1976,6 +2079,7 @@ class ConnectivityRatio(_SpectralConnectivity):
         self.method = method
         self.mode = mode
         self.n_cycles = n_cycles
+        self.method_kw = method_kw
 
     def prepare(self, ctx):
         (num,), (den,) = _pair_rows(ctx, [self.channels_num]), _pair_rows(ctx, [self.channels_den])
@@ -2427,6 +2531,11 @@ class SourceConnectivity(_SourceModality):
         feeds back its magnitude.
     mri_resolution : bool
         For a volume atlas, whether the ROIs are taken at the MRI's resolution.
+    method_kw : dict | None
+        More options for :func:`mne_connectivity.spectral_connectivity_time`,
+        as :class:`SensorConnectivity` takes them.
+
+        .. versionadded:: 1.4.0
 
     Notes
     -----
@@ -2489,8 +2598,10 @@ class SourceConnectivity(_SourceModality):
         n_freqs=6,
         signed=False,
         mri_resolution=True,
+        method_kw=None,
         **legacy,
     ):
+        self.method_kw = method_kw
         self.frange = tuple(frange)
         self.rois = rois
         self.pairs = None if pairs is None else [tuple(p) for p in pairs]
@@ -2540,24 +2651,13 @@ class SourceConnectivity(_SourceModality):
         self._sfreq = ctx.sfreq
         self._labels = [(roi_names[a], roi_names[b]) for a, b in zip(seeds, targets)]
         self._circle = self._circle_nodes(ctx)
+        self._kw = _checked_connectivity_kw(self, ctx, self._indices)
 
     def _resolved_params(self):
         return {"pairs": [list(p) for p in self._labels]}
 
     def __call__(self, window):
-        con = spectral_connectivity_time(
-            data=self._time_courses(window)[np.newaxis],
-            freqs=self._freqs,
-            indices=self._indices,
-            average=False,
-            sfreq=self._sfreq,
-            fmin=self.frange[0],
-            fmax=self.frange[1],
-            faverage=True,
-            mode=self.mode,
-            method=self._method,
-            n_cycles=self._n_cycles,
-        )
+        con = _connectivity_at(self, self._time_courses(window), self._indices, self._kw)
         values = _connectivity_values(con, self._take_imag)
         if not self.signed:
             # imcoh and friends are signed: the sign encodes which region leads.
