@@ -6,6 +6,21 @@ from warnings import warn
 from mne_rt._naming import split_modality
 
 
+def _containers_copied(value):
+    """Dicts and lists copied, so no entry changes another's or the caller's;
+    what they hold otherwise (a model, a sender, MNE's Info or Forward, which
+    subclass dict) is kept, not copied."""
+    if type(value) is dict:
+        return {k: _containers_copied(v) for k, v in value.items()}
+    if type(value) is list:
+        return [_containers_copied(v) for v in value]
+    return value
+
+
+# Built-in modalities' estimate options, which an instance replaces rather than merges.
+_WHOLE = frozenset({"method_kw", "psd_method_kw"})
+
+
 def get_params(config_file, modality, modality_params, instance=None):
     """Load and update parameters for a given neurofeedback (NF) modality.
 
@@ -135,10 +150,12 @@ def _get_params(config_file, modality, modality_params, instance=None):
             )
         for key, value in overrides.items():
             # Only dict-valued parameters merge; scalars and lists are replaced.
-            if isinstance(params[key], dict) and isinstance(value, dict):
-                params[key].update(value)
+            # Copied: an instance's entry must not change the base's dict, nor the caller's.
+            # An estimate's options go with its method: replaced whole.
+            if isinstance(params[key], dict) and isinstance(value, dict) and key not in _WHOLE:
+                params[key].update(_containers_copied(value))
             else:
-                params[key] = value
+                params[key] = _containers_copied(value)
 
     params = deepcopy(config[base])
     if modality_params:
