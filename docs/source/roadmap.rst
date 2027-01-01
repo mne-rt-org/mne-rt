@@ -51,7 +51,7 @@ refused rather than approximated.
     <text class="rm-sub" x="932" y="91" text-anchor="end">LSL, mock players, markers</text>
     </a>
     <path class="rm-link built" d="M456,146 H475 V126 H494"/>
-    <a href="api.html#modalities">
+    <a href="api/modalities.html">
     <rect class="rm-leaf built" x="494" y="110" width="452" height="32" rx="9"/>
     <text class="rm-mark built" x="512" y="131" text-anchor="middle">✓</text>
     <text class="rm-title small" x="528" y="131">22 features</text>
