@@ -40,10 +40,12 @@ OSCSender
 from __future__ import annotations
 
 import threading
-from typing import Sequence, Union
+from typing import Sequence
+
+from mne_rt._sender import FeedbackSender, _check_lengths
 
 
-class OSCSender:
+class OSCSender(FeedbackSender):
     """Thread-safe OSC client that broadcasts NF feature values.
 
     Sends one UDP packet per NF value (or one bundle per update cycle)
@@ -83,7 +85,11 @@ class OSCSender:
         sender = OSCSender(prefix="/nf")
 
     .. versionadded:: 1.0.0
+    .. versionchanged:: 1.4.0
+       A :class:`~mne_rt.FeedbackSender`, as :class:`~mne_rt.LSLSender` is.
     """
+
+    address_safe_names = True
 
     def __init__(
         self,
@@ -162,12 +168,7 @@ class OSCSender:
         ValueError
             If ``modalities`` and ``values`` have different lengths.
         """
-        if len(modalities) != len(values):
-            raise ValueError(
-                f"modalities and values must have the same length; "
-                f"got {len(modalities)} and {len(values)}."
-            )
-
+        _check_lengths(modalities, values)
         with self._lock:
             if self.bundle:
                 self._send_bundle(modalities, values)
@@ -212,12 +213,6 @@ class OSCSender:
             f"OSCSender(host={self.host!r}, port={self.port}, "
             f"prefix={self.prefix!r}, bundle={self.bundle})"
         )
-
-    def __enter__(self) -> "OSCSender":
-        return self
-
-    def __exit__(self, *_) -> None:
-        self.close()
 
     # Internal helpers
 

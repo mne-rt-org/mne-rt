@@ -263,21 +263,69 @@ def resolve(
     for old in ("osc_sender", "lsl_sender"):
         if deprecated.get(old) is not None:
             senders.append(deprecated[old])
+    from mne_rt._sender import FeedbackSender
+    from mne_rt.lsl_output import LSLSender, _push_replaced
     from mne_rt.monitor import SessionMonitor
 
-    osc, lsl, monitors = [], [], []
+    sends, kinds, monitors = [], set(), []
     for s in {id(s): s for s in senders}.values():  # once each
         if isinstance(s, SessionMonitor):
             monitors.append(s)
-        elif hasattr(s, "send_all"):
-            osc.append(s)
-        elif hasattr(s, "push"):
-            lsl.append(s)
+            continue
+        # A stand-in (Mock(spec=LSLSender)) passes isinstance through __class__, but
+        # its type is not the class: it is sent as 1.3 sent the class it stands in for.
+        stand_in = isinstance(s, FeedbackSender) and not issubclass(type(s), FeedbackSender)
+        if stand_in and issubclass(s.__class__, LSLSender):
+            # 1.3 called its push(); a test may check that, so it still does, warned.
+            warn(
+                "record_main sends through send_all() from 1.4: a stand-in for LSLSender is "
+                "sent through push() until 1.6, when that goes.",
+                FutureWarning,
+                stacklevel=_caller_level(),
+            )
+            s, osc_names = _PushOnly(s), False
+        elif stand_in:
+            osc_names = bool(getattr(s.__class__, "address_safe_names", False))
+        # Looked up on the class, statically, so it is what the class defines.
+        elif isinstance(s, LSLSender) and _push_replaced(s):
+            # A 1.3 subclass that overrides push(): record_main called it then.
+            warn(
+                f"{type(s).__name__}'s push replaces LSLSender.push, which is deprecated and "
+                "will be removed in 1.6: override send_all() instead.",
+                FutureWarning,
+                stacklevel=_caller_level(),
+            )
+            # Warned once here, not per window when the override calls super().push().
+            s._push_warned = True
+            s, osc_names = _PushOnly(s), False
+        elif isinstance(s, FeedbackSender):
+            if _defined(s, "send_all") is FeedbackSender.send_all and "send_all" not in vars(s):
+                # Each window would raise, and the session would run with no feedback.
+                raise TypeError(
+                    f"{type(s).__name__} does not implement send_all(), the method "
+                    "record_main sends each window's values through."
+                )
+            osc_names = bool(s.address_safe_names)
+        elif hasattr(s, "send_all"):  # 1.3 took any object with OSCSender's send_all
+            osc_names = True
+        elif hasattr(s, "push"):  # ... or with LSLSender's push
+            warn(
+                f"An output with push() but no send_all() ({type(s).__name__}) is "
+                "deprecated and will be removed in 1.6: subclass mne_rt.FeedbackSender "
+                "and implement send_all().",
+                FutureWarning,
+                stacklevel=_caller_level(),
+            )
+            s, osc_names = _PushOnly(s), False
         else:
             raise TypeError(
-                "outputs takes OSCSender, LSLSender and SessionMonitor objects; "
-                f"{type(s).__name__} is none of them."
+                "outputs takes FeedbackSender (OSCSender, LSLSender or your own) and "
+                f"SessionMonitor objects; {type(s).__name__} is none of them."
             )
+        sends.append((s, osc_names))
+        kinds.add(
+            "osc" if osc_names else "lsl" if isinstance(s, (LSLSender, _PushOnly)) else "custom"
+        )
 
     # Files
     files = _names(DEFAULT_SAVE if save is None else save, SAVE, "save")
@@ -293,8 +341,31 @@ def resolve(
         viewer_options=options,
         normalize=norm if on else None,
         track=tracked,
-        osc=osc,
-        lsl=lsl,
+        senders=sends,
+        outputs=[k for k in ("osc", "lsl", "custom") if k in kinds],
         monitors=monitors,
         save=files,
     )
+
+
+class _PushOnly:
+    """An output of 1.3's LSLSender shape, with push() and no send_all()."""
+
+    def __init__(self, sender):
+        self._sender = sender
+
+    def send_all(self, modalities, values):
+        self._sender.push(modalities, values)
+
+    def __getattr__(self, name):  # its stream_name, for the failure warning
+        return getattr(self._sender, name)
+
+
+def _defined(sender, name: str):
+    """``name`` as the sender's class defines it, or None: never a mock's stand-in."""
+    import inspect
+
+    try:
+        return inspect.getattr_static(type(sender), name)
+    except AttributeError:
+        return None

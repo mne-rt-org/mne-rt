@@ -3100,10 +3100,12 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                ``"bad_windows"`` are new.
         outputs : list | None, default None
             Where each window's NF values are sent: any number of
-            :class:`~mne_rt.osc.OSCSender` (broadcast over OSC) and
-            :class:`~mne_rt.lsl_output.LSLSender` (an LSL outlet; faster and
-            more reliable than OSC for same-machine feedback) objects; and
-            :class:`~mne_rt.monitor.SessionMonitor`, which serves the session's
+            :class:`~mne_rt.FeedbackSender` objects, as
+            :class:`~mne_rt.OSCSender` (broadcast over OSC; names made
+            address-safe), :class:`~mne_rt.LSLSender` (an LSL outlet; faster
+            and more reliable than OSC for same-machine feedback) or your own
+            subclass, each given the window's values through ``send_all``; and
+            :class:`~mne_rt.SessionMonitor`, which serves the session's
             state read-only over HTTP, for an operator outside the room.
 
             .. versionadded:: 1.4.0
@@ -3238,9 +3240,9 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
         artifact_threshold_uv = o.track.get("artifact_rate", 100.0)
         track_snr = "snr" in o.track
         snr_frange = o.track.get("snr")
-        osc_senders, lsl_senders = o.osc, o.lsl
+        senders = o.senders
         monitors = o.monitors
-        self.feedback_outputs = ["osc"] * bool(osc_senders) + ["lsl"] * bool(lsl_senders)
+        self.feedback_outputs = o.outputs
         save_raw, save_tsv = "raw" in o.save, "tsv" in o.save
         bad_channel_params = o.track.get("bad_channels")
         bad_window_params = o.track.get("bad_windows")
@@ -3600,7 +3602,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
                 "artifact correction runs on `picks` only, so they show the "
                 "uncorrected signal."
             )
-        if osc_senders:
+        if any(osc for _, osc in senders):
             if len(set(_osc_names)) != len(_osc_names):
                 _clash = sorted({n for n in _osc_names if _osc_names.count(n) > 1})
                 raise ValueError(
@@ -4109,7 +4111,6 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             marker_start_condition=_marker_start_condition,
             marker_stream=_marker_stream,
             now=_now,
-            osc_names=_osc_names,
             pick_rows=_pick_rows,
             picks_all=_picks_all,
             poll_markers=_poll_markers,
@@ -4131,14 +4132,14 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             estimate_delays=estimate_delays,
             gate_conditions=gate_conditions,
             hist_queue=hist_queue,
-            lsl_senders=lsl_senders,
             mods=mods,
             monitors=monitors,
             modalities=modalities,
             nf_queue=nf_queue,
-            osc_senders=osc_senders,
             psd_queue=psd_queue,
             raw_queue=raw_queue,
+            # Each sender with the names it sends: OSC's made address-safe.
+            senders=[(s, tuple(_osc_names) if osc else tuple(_display_mods)) for s, osc in senders],
             signal_smoothing=signal_smoothing,
             spec_queue=spec_queue,
             specs=specs,

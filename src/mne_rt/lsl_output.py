@@ -23,7 +23,7 @@ Examples
 Send alpha power into an LSL stream named ``"MNE-RT_NF"``::
 
     sender = LSLSender(stream_name="MNE-RT_NF", n_channels=1)
-    sender.push(["sensor_power"], [0.42])
+    sender.send("sensor_power", 0.42)
     sender.close()
 
 Pass to :meth:`~mne_rt.RTStream.record_main` alongside (or instead of) OSC::
@@ -36,20 +36,22 @@ from __future__ import annotations
 
 import threading
 from typing import Optional, Sequence
+from warnings import warn
 
 import numpy as np
 
 from mne_rt._logging import logger
+from mne_rt._sender import FeedbackSender, _check_lengths
 
 
-class LSLSender:
+class LSLSender(FeedbackSender):
     """Thread-safe LSL outlet that broadcasts NF feature values.
 
     Creates a single-source LSL stream with ``n_channels`` float32 channels
     (one per active NF modality).  Channel labels are published in the stream
     description, so subscribers can select a value by name rather than by
     position -- taken from ``channel_names`` if given, otherwise from the
-    modality names on the first :meth:`push` call.
+    modality names on the first :meth:`send_all` call.
 
     Parameters
     ----------
@@ -69,7 +71,7 @@ class LSLSender:
         Unique source identifier embedded in the stream info.
     channel_names : sequence of str | None, default None
         Channel labels to publish in the stream description.  When omitted,
-        they are taken from the modality names on the first :meth:`push`,
+        they are taken from the modality names on the first :meth:`send_all`,
         which rebuilds the outlet once and so briefly drops any subscriber
         that had already resolved the stream.  Pass them here when they are
         known in advance to avoid that.
@@ -84,16 +86,19 @@ class LSLSender:
     Basic usage::
 
         sender = LSLSender(stream_name="MNE-RT_NF")
-        sender.push(["sensor_power", "erd_ers"], [0.42, -1.2])
+        sender.send_all(["sensor_power", "erd_ers"], [0.42, -1.2])
         sender.close()
 
     Context-manager usage::
 
         with LSLSender() as sender:
             for value in nf_stream:
-                sender.push(["sensor_power"], [value])
+                sender.send("sensor_power", value)
 
     .. versionadded:: 1.0.0
+    .. versionchanged:: 1.4.0
+       A :class:`~mne_rt.FeedbackSender`: :meth:`send_all` and :meth:`send`
+       replace ``push`` and ``push_value``, deprecated until 1.6.
     """
 
     def __init__(
@@ -171,7 +176,7 @@ class LSLSender:
         Rebuilding drops existing subscribers, so it happens at most twice in a
         session: if the outlet has to widen, and once to publish channel names
         the first time a caller supplies them.  Later name changes are recorded
-        but do not rebuild — otherwise alternating :meth:`push_value` calls
+        but do not rebuild — otherwise alternating :meth:`send` calls
         would tear the outlet down on every sample.
         """
         grow = n > self._n_channels
@@ -187,12 +192,12 @@ class LSLSender:
 
     # Public interface
 
-    def push(
+    def send_all(
         self,
         modalities: Sequence[str],
         values: Sequence[float],
     ) -> None:
-        """Push one NF sample into the LSL outlet.
+        """Push one window's values into the LSL outlet, as one sample.
 
         Parameters
         ----------
@@ -207,12 +212,7 @@ class LSLSender:
             If ``modalities`` and ``values`` have different lengths, or if a
             value is not a number.
         """
-        if len(modalities) != len(values):
-            raise ValueError(
-                f"modalities and values must have the same length; "
-                f"got {len(modalities)} and {len(values)}."
-            )
-
+        _check_lengths(modalities, values)
         n = len(values)
         with self._lock:
             # Labels first: they are published in the StreamInfo, so the outlet
@@ -224,17 +224,28 @@ class LSLSender:
             sample[:n] = values
             self._outlet.push_sample(sample)
 
-    def push_value(self, modality: str, value: float) -> None:
-        """Push a single-channel NF value.
+    def push(self, modalities: Sequence[str], values: Sequence[float]) -> None:
+        """Deprecated: :meth:`send_all`, the name every sender has.
 
-        Parameters
-        ----------
-        modality : str
-            The modality's name, the channel's label on the first push.
-        value : float
-            Its value for this window; ``push([modality], [value])``.
+        .. deprecated:: 1.4.0
+           Will be removed in 1.6.
         """
-        self.push([modality], [value])
+        if not getattr(self, "_push_warned", False):  # record_main warned already
+            _deprecated("push", "send_all")
+        # LSLSender's own: a 1.3 subclass's send_all may be built on push().
+        LSLSender.send_all(self, modalities, values)
+
+    def push_value(self, modality: str, value: float) -> None:
+        """Deprecated: :meth:`send`, the name every sender has.
+
+        .. deprecated:: 1.4.0
+           Will be removed in 1.6.
+        """
+        _deprecated("push_value", "send")
+        if _push_replaced(self):  # a subclass's push ran in 1.3
+            self.push([modality], [value])
+        else:
+            LSLSender.send_all(self, [modality], [value])  # as push: never a subclass's
 
     def close(self) -> None:
         """Destroy the LSL outlet and release resources.
@@ -260,7 +271,7 @@ class LSLSender:
 
     @property
     def channel_labels(self) -> list[str]:
-        """Modality names from the most recent :meth:`push` call."""
+        """Modality names from the most recent :meth:`send_all` call."""
         return list(self._channel_labels)
 
     def __repr__(self) -> str:
@@ -270,8 +281,28 @@ class LSLSender:
             f"active={self._outlet is not None})"
         )
 
-    def __enter__(self) -> "LSLSender":
-        return self
 
-    def __exit__(self, *_) -> None:
-        self.close()
+# push as defined here, for record_main to tell when a subclass, a test's
+# patch or an instance attribute replaced it: 1.3 sent each window through it.
+_OWN_PUSH = LSLSender.push
+
+
+def _deprecated(old: str, new: str) -> None:
+    warn(
+        f"LSLSender.{old} is deprecated and will be removed in 1.6: use LSLSender.{new}, "
+        "as every FeedbackSender has.",
+        FutureWarning,
+        stacklevel=3,
+    )
+
+
+def _push_replaced(sender) -> bool:
+    """Whether ``sender.push`` is not LSLSender's own: overridden, patched or set."""
+    import inspect
+
+    if "push" in vars(sender):
+        return True
+    try:
+        return inspect.getattr_static(type(sender), "push") is not _OWN_PUSH
+    except AttributeError:
+        return False

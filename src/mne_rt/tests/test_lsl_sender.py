@@ -63,19 +63,33 @@ def test_defaults_and_repr():
 
 
 @pytest.mark.parametrize(
-    "push", [lambda s: s.push(["alpha_power"], [0.5]), lambda s: s.push_value("alpha_power", 0.5)]
+    "send", [lambda s: s.send_all(["alpha_power"], [0.5]), lambda s: s.send("alpha_power", 0.5)]
 )
-def test_one_value_is_pushed_as_one_sample(push):
+def test_one_value_is_pushed_as_one_sample(send):
     sender, outlet = _outlet_sender(n_channels=1)
-    push(sender)
+    send(sender)
     outlet.push_sample.assert_called_once()
+    assert outlet.push_sample.call_args[0][0][0] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        (lambda s: s.push(["alpha_power"], [0.5]), "send_all"),
+        (lambda s: s.push_value("alpha_power", 0.5), "send"),
+    ],
+)
+def test_push_and_push_value_still_push_with_a_warning(old, new):
+    sender, outlet = _outlet_sender(n_channels=1)
+    with pytest.warns(FutureWarning, match=f"removed in 1.6: use LSLSender.{new},"):
+        old(sender)
     assert outlet.push_sample.call_args[0][0][0] == pytest.approx(0.5)
 
 
 def test_push_length_mismatch_raises():
     sender, _, _ = _make_sender(n_channels=3)
     with pytest.raises(ValueError):
-        sender.push(["alpha", "beta"], [1.0, 2.0, 3.0])
+        sender.send_all(["alpha", "beta"], [1.0, 2.0, 3.0])
 
 
 def test_closing_twice_or_through_the_context_manager():
@@ -88,7 +102,7 @@ def test_closing_twice_or_through_the_context_manager():
     MockInfo, MockOutlet = _make_mock_lsl()
     with patch.object(LSLSender, "_import_lsl", staticmethod(lambda: (MockInfo, MockOutlet))):
         with LSLSender() as sender:
-            sender.push(["alpha"], [0.1])
+            sender.send_all(["alpha"], [0.1])
     assert sender._outlet is None
 
 
@@ -102,7 +116,7 @@ def test_concurrent_push_does_not_crash():
     def push_loop():
         try:
             for _ in range(50):
-                sender.push(["a", "b"], [1.0, 2.0])
+                sender.send_all(["a", "b"], [1.0, 2.0])
         except Exception as e:
             errors.append(e)
 
@@ -125,7 +139,7 @@ def test_push_publishes_channel_names():
     modality and differ only by instance label.
     """
     sender, MockInfo, _ = _make_sender(n_channels=2)
-    sender.push(["source_connectivity@theta", "source_connectivity@alpha"], [0.1, 0.2])
+    sender.send_all(["source_connectivity@theta", "source_connectivity@alpha"], [0.1, 0.2])
 
     assert sender.channel_labels == [
         "source_connectivity@theta",
@@ -139,7 +153,7 @@ def test_push_publishes_channel_names():
 
 def test_channel_names_are_padded_to_the_outlet_width():
     sender, MockInfo, _ = _make_sender(n_channels=4)
-    sender.push(["sensor_power"], [0.1])
+    sender.send_all(["sensor_power"], [0.1])
     names = MockInfo.return_value.set_channel_names.call_args[0][0]
     assert names == ["sensor_power", "ch1", "ch2", "ch3"]
 
@@ -148,30 +162,30 @@ def test_push_survives_a_backend_without_set_channel_names():
     """The pylsl fallback has no such setter; labels are never worth a crash."""
     sender, MockInfo, MockOutlet = _make_sender(n_channels=2)
     MockInfo.return_value.set_channel_names.side_effect = AttributeError("no such method")
-    sender.push(["sensor_power", "hjorth"], [0.1, 0.2])
+    sender.send_all(["sensor_power", "hjorth"], [0.1, 0.2])
     MockOutlet.return_value.push_sample.assert_called()
 
 
 def test_outlet_is_not_rebuilt_when_labels_are_unchanged():
     sender, MockInfo, _ = _make_sender(n_channels=2)
-    sender.push(["sensor_power", "hjorth"], [0.1, 0.2])
+    sender.send_all(["sensor_power", "hjorth"], [0.1, 0.2])
     n_after_first = MockInfo.call_count
-    sender.push(["sensor_power", "hjorth"], [0.3, 0.4])
+    sender.send_all(["sensor_power", "hjorth"], [0.3, 0.4])
     assert MockInfo.call_count == n_after_first
 
 
 def test_changing_labels_does_not_rebuild_the_outlet():
     """Rebuilding drops subscribers, so it must not happen per sample.
 
-    ``push_value`` passes a different single name each call, which would
+    ``send`` passes a different single name each call, which would
     otherwise tear the outlet down on every sample.
     """
     sender, MockInfo, _ = _make_sender(n_channels=2)
-    sender.push_value("sensor_power", 0.1)
+    sender.send("sensor_power", 0.1)
     n_after_first = MockInfo.call_count
     for _ in range(5):
-        sender.push_value("sensor_power", 0.2)
-        sender.push_value("hjorth", 0.3)
+        sender.send("sensor_power", 0.2)
+        sender.send("hjorth", 0.3)
     assert MockInfo.call_count == n_after_first
     assert sender.channel_labels == ["hjorth"]  # still tracked
 
@@ -184,7 +198,7 @@ def test_channel_names_given_up_front_avoid_any_rebuild():
         ["sensor_power@alpha", "sensor_power@theta"]
     )
     n_after_init = MockInfo.call_count
-    sender.push(["sensor_power@alpha", "sensor_power@theta"], [0.1, 0.2])
+    sender.send_all(["sensor_power@alpha", "sensor_power@theta"], [0.1, 0.2])
     assert MockInfo.call_count == n_after_init  # outlet never rebuilt
 
 
@@ -199,7 +213,7 @@ def test_push_sends_an_ndarray_not_a_list():
     and no session ever delivered LSL feedback.  Nothing asserted the type.
     """
     sender, _, MockOutlet = _make_sender(n_channels=2, channel_names=["a", "b"])
-    sender.push(["a", "b"], [1.0, 2.0])
+    sender.send_all(["a", "b"], [1.0, 2.0])
 
     arg = MockOutlet.return_value.push_sample.call_args[0][0]
     assert isinstance(arg, np.ndarray)
@@ -211,7 +225,7 @@ def test_push_sends_an_ndarray_not_a_list():
 def test_push_pads_the_array_without_disturbing_the_values():
     """The zero padding survives the move from list to array."""
     sender, _, MockOutlet = _make_sender(n_channels=4)
-    sender.push(["only"], [0.42])
+    sender.send_all(["only"], [0.42])
 
     arg = MockOutlet.return_value.push_sample.call_args[0][0]
     assert isinstance(arg, np.ndarray)
@@ -235,8 +249,25 @@ def test_push_reaches_a_real_lsl_outlet():
         channel_names=["alpha", "beta"],
     )
     try:
-        sender.push(["alpha", "beta"], [0.25, -0.5])
+        sender.send_all(["alpha", "beta"], [0.25, -0.5])
         # The padded path: one value into a two-channel outlet.
-        sender.push_value("alpha", 1.5)
+        sender.send("alpha", 1.5)
     finally:
         sender.close()
+
+
+def test_push_value_still_goes_through_a_subclass_s_push():
+    """1.3's push_value called self.push(), so an override saw every value."""
+    seen = []
+    sender, outlet = _outlet_sender(n_channels=1)
+
+    class _Logged(type(sender)):
+        def push(self, names, values):
+            seen.append(list(values))
+            super().push(names, values)
+
+    sender.__class__ = _Logged
+    with pytest.warns(FutureWarning):
+        sender.push_value("alpha_power", 0.5)
+    assert seen == [[0.5]]
+    assert outlet.push_sample.call_args[0][0][0] == pytest.approx(0.5)
