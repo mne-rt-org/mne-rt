@@ -73,26 +73,11 @@
 
 .. toctree::
    :hidden:
-   :caption: Getting started
 
-   get_started
    install
-   auto_tutorials/index
-   auto_examples/index
-
-.. toctree::
-   :hidden:
-   :caption: Reference
-
+   documentation/index
    api
-   visualization
-   cli
-   denoising
-   decoding
-   protocols
-   latency
    whats_new
-   roadmap
 
 .. raw:: html
 

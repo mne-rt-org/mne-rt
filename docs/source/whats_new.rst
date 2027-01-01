@@ -33,6 +33,9 @@ Enhancements
   calibrated and validated, and what its probability becomes in a session.
 - The API pages list what a class inherits from an MNE-RT base (the modalities' :meth:`~mne_rt.Modality.fork`,
   :class:`~mne_rt.viz.EvokedBrainPlot`'s methods), and their example tiles show a one-line hint.
+- A :ref:`documentation` page, as MNE-Python's, gathers the tutorials, the examples and the guides (visualisation,
+  protocols, artifact correction, decoding, latency, the command line) and a :ref:`glossary`; the navbar is Installation,
+  Documentation, API Reference and What's new.
 - Write your own neurofeedback feature as a :class:`~mne_rt.Modality` and give it to
   :meth:`~mne_rt.RTStream.record_main` beside the built-in modalities, or register it with
   :func:`~mne_rt.register_modality` to select it by name; see the
