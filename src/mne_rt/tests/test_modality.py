@@ -274,6 +274,7 @@ def test_a_built_in_instance_s_band_is_the_session_s(tmp_path, array_info):
         "frange": (4, 8),
         "method": "welch",
         "relative": False,
+        "method_kw": None,
     }
 
 

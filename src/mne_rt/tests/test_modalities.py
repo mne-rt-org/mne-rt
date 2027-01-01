@@ -876,3 +876,273 @@ def test_graph_modalities_need_three_nodes(nf_obj, monkeypatch):
     monkeypatch.setattr(type(nf_obj), "_acquired_ch_names", lambda self, **k: names[:2])
     with pytest.raises(ValueError, match="at least three"):
         _prepared(nf_obj, "sensor_graph", {"channels": [[names[0], names[1]]]})
+
+
+# method_kw: the spectral estimate's options, as MNE's compute_psd(method_kw=)
+
+
+def _with_baseline(seed=0):
+    import mne
+
+    obj = _make_dummy_modality_mixin()
+    data = _pink_eeg(4, int(20 * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, np.random.default_rng(seed))
+    obj.raw_baseline = mne.io.RawArray(data, obj.rec_info, verbose=False)
+    return obj
+
+
+_BAND_POWER = ["sensor_power", "band_ratio", "erd_ers", "laterality", "laterality_erd_ers"]
+
+
+@pytest.mark.parametrize("name", [*_BAND_POWER, "peak_alpha_freq"])
+def test_method_kw_reaches_the_estimate(name):
+    """A shorter Welch segment changes the value; the default is scipy's own."""
+    window = _pink_eeg(4, int(_DURATION_ALPHA * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.3, _RNG_ALPHA)
+    default = _prepared(_with_baseline(), name).timed(window)[0]
+    explicit = {"peak_alpha_freq": {"nperseg": 512}}.get(name, {"nperseg": 256})
+    same = _prepared(_with_baseline(), name, {"method_kw": explicit}).timed(window)[0]
+    short = _prepared(_with_baseline(), name, {"method_kw": {"nperseg": 64}}).timed(window)[0]
+    assert same == pytest.approx(default)
+    assert short != pytest.approx(default)
+
+
+@pytest.mark.parametrize("name", [*_BAND_POWER, "peak_alpha_freq"])
+def test_an_option_the_method_does_not_take_is_refused_before_the_session(name):
+    with pytest.raises(TypeError, match="method_kw"):
+        _prepared(_with_baseline(), name, {"method_kw": {"npreseg": 64}})
+
+
+def test_method_kw_reaches_a_multitaper_and_an_fft_estimate():
+    window = _pink_eeg(4, int(_DURATION_ALPHA * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, _RNG_ALPHA)
+    for method, kw in [
+        ("multitaper", {"bandwidth": 8.0}),
+        ("fft", {"window": "boxcar"}),
+        ("welch", {"window": "boxcar"}),  # compute_bandpower's own window, for FFT, once
+        ("periodogram", {"window": "hann"}),
+    ]:
+        params = {"method": method}
+        default = _prepared(_with_baseline(), "sensor_power", params).timed(window)[0]
+        given = _prepared(_with_baseline(), "sensor_power", {**params, "method_kw": kw})
+        assert given.timed(window)[0] != pytest.approx(default)
+
+
+def test_peak_alpha_freq_refuses_method_kw_with_its_fft():
+    with pytest.raises(ValueError, match="takes none"):
+        _prepared(_with_baseline(), "peak_alpha_freq", {"method": "fft", "method_kw": {"n": 8}})
+
+
+@pytest.mark.parametrize("name", ["individual_peak_power", "argmax_freq"])
+def test_method_kw_reaches_the_baseline_spectrum(name, monkeypatch):
+    import mne
+
+    seen = []
+    compute_psd = mne.io.BaseRaw.compute_psd
+
+    def spy(self, *args, **kwargs):
+        seen.append(kwargs)
+        return compute_psd(self, *args, **kwargs)
+
+    monkeypatch.setattr(mne.io.BaseRaw, "compute_psd", spy)
+    _prepared(_with_baseline(), name, {"method_kw": {"n_fft": 512}})
+    assert seen and seen[-1]["n_fft"] == 512
+
+
+def test_entropy_takes_its_spectral_estimate_s_options():
+    window = _pink_eeg(4, int(_DURATION_ALPHA * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, _RNG_ALPHA)
+    obj = _make_dummy_modality_mixin()
+    default = _prepared(obj, "entropy").timed(window)[0]
+    short = _prepared(obj, "entropy", {"psd_method_kw": {"welch_n_per_seg": 64}}).timed(window)[0]
+    assert short != pytest.approx(default)
+    with pytest.raises(ValueError, match="psd_method_kw"):
+        _prepared(obj, "entropy", {"psd_method_kw": {"bogus": 1}})
+
+
+def test_welch_on_a_short_window_does_not_warn():
+    """scipy warns on every window shorter than its 256-sample default segment."""
+    from scipy.signal import welch
+
+    from mne_rt._spectral import compute_bandpower
+
+    x = np.random.default_rng(0).standard_normal((2, 200))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ours = compute_bandpower(x, 256.0, (8, 13), method="welch", relative=False)
+    freqs, psd = welch(x, 256.0, axis=1, nperseg=200)
+    band = (freqs >= 8) & (freqs <= 13)
+    np.testing.assert_allclose(ours, psd[:, band].sum(axis=1) * (freqs[1] - freqs[0]))
+
+
+@pytest.mark.parametrize(
+    "method, kw",
+    [("fft", {"nperseg": 64}), ("welch", {"n_fft": 512}), ("multitaper", {"window": "hann"})],
+)
+def test_an_option_another_method_takes_is_refused_too(method, kw):
+    """Not dropped: each method takes only the options it uses."""
+    with pytest.raises(TypeError, match="method_kw"):
+        _prepared(_with_baseline(), "sensor_power", {"method": method, "method_kw": kw})
+
+
+def test_an_instance_s_method_kw_replaces_the_base_s():
+    """An estimate's options go with its method: an instance changing the method
+    takes its own, and the base's and the caller's dicts are left as they are."""
+    from mne_rt._params import get_params
+
+    given = {
+        "sensor_power": {"method_kw": {"nperseg": 128}},
+        "sensor_power@mt": {"method": "multitaper", "method_kw": {"bandwidth": 4.0}},
+    }
+    mt = get_params(None, "sensor_power", given, instance="sensor_power@mt")
+    base = get_params(None, "sensor_power", given)
+    assert mt["method_kw"] == {"bandwidth": 4.0}
+    assert base["method_kw"] == {"nperseg": 128}
+    mt["method_kw"]["bandwidth"] = 8.0
+    assert given["sensor_power@mt"]["method_kw"] == {"bandwidth": 4.0}
+
+
+def test_an_fft_shorter_than_the_data_is_refused_and_an_array_window_taken():
+    """n_fft would crop the window; an array window sets Welch's segment itself."""
+    window = _pink_eeg(4, int(_DURATION_ALPHA * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, _RNG_ALPHA)
+    with pytest.raises(ValueError, match="method_kw.*crop"):
+        _prepared(_with_baseline(), "sensor_power", {"method": "fft", "method_kw": {"n_fft": 256}})
+    n = window.shape[-1]
+    for name in ("sensor_power", "peak_alpha_freq"):
+        hann = _prepared(_with_baseline(), name, {"method_kw": {"window": np.hanning(n)}})
+        assert np.isfinite(hann.timed(window)[0])
+
+
+def test_compute_bandpower_keeps_1_3_s_behaviour():
+    """mne_rt.tools forwards it until 1.6: what it ignored, it still ignores."""
+    from mne_rt._spectral import compute_bandpower
+
+    x = np.random.default_rng(0).standard_normal((2, 512))
+    for method, kw in [
+        ("welch", {"n_fft": 256}),
+        ("multitaper", {"window": "boxcar"}),
+        ("periodogram", {"window": "hann"}),
+    ]:
+        plain = compute_bandpower(x, 256.0, (8, 13), method=method, relative=False)
+        given = compute_bandpower(x, 256.0, (8, 13), method=method, relative=False, **kw)
+        np.testing.assert_allclose(given, plain)
+    fft = compute_bandpower(x, 256.0, (8, 13), method="fft", relative=False)
+    np.testing.assert_allclose(
+        compute_bandpower(x, 256.0, (8, 13), method="fft", relative=False, nperseg=64), fft
+    )
+
+
+@pytest.mark.parametrize("name", ["erd_ers", "laterality_erd_ers"])
+@pytest.mark.parametrize(
+    "method, kw",
+    [("fft", {"n_fft": 512}), ("periodogram", {"window": np.hanning(512)})],
+    ids=["fft-n_fft", "periodogram-array-window"],
+)
+def test_an_option_the_baseline_cannot_take_is_refused_saying_so(name, method, kw):
+    """Fitted to the windows' length, it cannot apply to the longer baseline."""
+    with pytest.raises(ValueError, match="cannot be used on the baseline"):
+        _prepared(_with_baseline(), name, {"method": method, "method_kw": kw})
+
+
+@pytest.mark.parametrize("name", ["sensor_power", "peak_alpha_freq"])
+def test_a_welch_segment_longer_than_the_window_is_refused(name):
+    """scipy would shorten it, and warn on every window."""
+    with pytest.raises(ValueError, match="nperseg=4096 is longer"):
+        _prepared(_with_baseline(), name, {"method_kw": {"nperseg": 4096}})
+
+
+@pytest.mark.parametrize(
+    "params", [{"psd_method": "multitaper"}, {"method": "SVD"}], ids=["multitaper", "svd"]
+)
+def test_entropy_refuses_options_it_would_drop(params):
+    obj = _make_dummy_modality_mixin()
+    with pytest.raises(ValueError, match="psd_method_kw is for"):
+        _prepared(obj, "entropy", {**params, "psd_method_kw": {"welch_n_per_seg": 64}})
+
+
+@pytest.mark.parametrize(
+    "method, kw",
+    [
+        ("periodogram", {"nfft": 64}),  # would crop each window
+        ("welch", {"return_onesided": False}),  # half the power
+        ("welch", {"scaling": "spectrum"}),
+        ("multitaper", {"fmax": 40.0}),  # relative power over 0-40 Hz only
+        ("multitaper", {"normalization": "length"}),
+    ],
+)
+def test_an_option_that_would_change_the_value_s_scale_is_refused(method, kw):
+    with pytest.raises((TypeError, ValueError), match="method_kw"):
+        _prepared(_with_baseline(), "sensor_power", {"method": method, "method_kw": kw})
+
+
+@pytest.mark.parametrize(
+    "kw, match",
+    [
+        ({"welch_n_fft": 1024}, "welch_n_fft=1024 is longer"),  # windows of 512 samples
+        ({"welch_n_per_seg": 400}, "welch_n_per_seg=400"),  # n_fft 256 by default
+    ],
+)
+def test_entropy_refuses_a_length_it_would_cut(kw, match):
+    """mne-features cuts n_fft to the window, and MNE the segment to n_fft, silently."""
+    obj = _make_dummy_modality_mixin()
+    with pytest.raises(ValueError, match=match):
+        _prepared(obj, "entropy", {"psd_method_kw": kw})
+    fine = _prepared(
+        obj, "entropy", {"psd_method_kw": {"welch_n_fft": 512, "welch_n_per_seg": 400}}
+    )
+    window = _pink_eeg(4, int(_DURATION_ALPHA * _SFREQ_ALPHA), _SFREQ_ALPHA, 10.0, _RNG_ALPHA)
+    assert np.isfinite(fine.timed(window)[0])
+    # Shorter windows than mne-features' default n_fft: cut, as without options.
+    short = _prepared(obj, "entropy", {"psd_method_kw": {"welch_n_overlap": 8}}, n_times=128)
+    assert np.isfinite(short.timed(window[:, :128])[0])
+
+
+@pytest.mark.parametrize("name", ["individual_peak_power", "argmax_freq"])
+@pytest.mark.parametrize(
+    "kw",
+    [{"tmax": 5.0}, {"fmin": 2.0}, {"average": None}],
+    ids=["tmax", "fmin", "average-none"],
+)
+def test_the_baseline_spectrum_takes_only_the_estimate_s_options(name, kw):
+    """compute_psd's own arguments would fit the background on part of the baseline."""
+    with pytest.raises(TypeError, match="method_kw|average"):
+        _prepared(_with_baseline(), name, {"method_kw": kw})
+
+
+def test_another_dict_parameter_still_merges(monkeypatch):
+    """Only the estimate's options replace the base's whole; a registered
+    modality's own dict parameter merges, as before."""
+    import mne_rt._modality
+    from mne_rt._params import get_params
+
+    defaults = mne_rt._modality.modality_defaults()
+    defaults["sensor_power"]["plot_kw"] = {"color": "r", "lw": 2}
+    monkeypatch.setattr(mne_rt._modality, "modality_defaults", lambda: defaults)
+    given = {"sensor_power@a": {"plot_kw": {"lw": 3}, "method_kw": {"nperseg": 64}}}
+    params = get_params(None, "sensor_power", given, instance="sensor_power@a")
+    assert params["plot_kw"] == {"color": "r", "lw": 3}
+    assert params["method_kw"] == {"nperseg": 64}
+
+
+@pytest.mark.parametrize("name", ["individual_peak_power", "argmax_freq"])
+def test_a_baseline_segment_longer_than_its_fft_is_refused(name):
+    """MNE would cut it to n_fft, 256 by default, without a word."""
+    with pytest.raises(ValueError, match="n_per_seg=512 is longer than n_fft=256"):
+        _prepared(_with_baseline(), name, {"method_kw": {"n_per_seg": 512}})
+    _prepared(_with_baseline(), name, {"method_kw": {"n_per_seg": 512, "n_fft": 512}})
+
+
+def test_an_object_in_the_params_is_kept_not_copied(monkeypatch):
+    """A custom modality's model or sender stays the caller's own object."""
+    import threading
+
+    import mne
+
+    import mne_rt._modality
+    from mne_rt._params import get_params
+
+    defaults = mne_rt._modality.modality_defaults()
+    defaults["sensor_power"]["model"] = None
+    monkeypatch.setattr(mne_rt._modality, "modality_defaults", lambda: defaults)
+    lock = threading.Lock()  # cannot be deep-copied
+    params = get_params(None, "sensor_power", {"sensor_power": {"model": {"lock": lock}}})
+    assert params["model"]["lock"] is lock
+    info = mne.create_info(["a"], 256.0, "eeg")  # a dict subclass
+    params = get_params(None, "sensor_power", {"sensor_power": {"model": info}})
+    assert params["model"] is info

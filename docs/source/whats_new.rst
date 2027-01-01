@@ -13,6 +13,10 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- The spectral modalities take a ``method_kw``, as MNE's ``compute_psd(method_kw=)``: the options of their spectral
+  estimate (Welch's ``nperseg``, multitaper's ``bandwidth``, …), refused before the session when the method does not
+  take them; :class:`~mne_rt.modalities.Entropy` takes its spectral estimate's as ``psd_method_kw``. Welch on a window
+  shorter than 256 samples no longer warns on every window.
 - All modalities are classes, such as :class:`~mne_rt.modalities.SensorPower`, that ``modality=`` also takes. A
   band too narrow for the window's spectrum, an unknown ``entropy`` method or ``scp`` reference are refused before
   the session, instead of at its first window or, for ``scp``, not at all.

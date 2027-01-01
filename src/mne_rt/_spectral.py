@@ -136,6 +136,11 @@ def compute_bandpower(
     """
     Compute the bandpower of EEG/MEG channels using various PSD estimation methods.
 
+    1.3's helper, kept as it was for ``mne_rt.tools.compute_bandpower`` until
+    1.6: ``window`` and ``n_fft`` are for ``"fft"`` and ignored otherwise,
+    ``kwargs`` for the other methods and ignored with ``"fft"``. The
+    modalities use :func:`band_power`, which refuses what a method does not take.
+
     Parameters
     ----------
     data : ndarray, shape (n_channels, n_samples)
@@ -171,12 +176,70 @@ def compute_bandpower(
     """
     assert data.ndim == 2, "Input must be 2D: (n_channels, n_samples)"
     assert len(band) == 2 and band[0] <= band[1], "Band must be (low, high)"
+    fft = {"window": window, "n_fft": n_fft} if method == "fft" else None
+    freqs, psd = _psd(data, sfreq, method, fft, {} if method == "fft" else kwargs)
+    return _in_band(freqs, psd, band, relative)
 
-    n_channels, n_samples = data.shape
-    n_fft = n_fft or int(2 ** np.ceil(np.log2(n_samples)))
 
+_SCIPY_FIXED = {"fs", "axis", "scaling", "return_onesided"}
+_FIXED = {
+    "welch": _SCIPY_FIXED,
+    "periodogram": _SCIPY_FIXED,
+    "multitaper": {"sfreq", "fmin", "fmax", "normalization", "output"},
+}
+
+
+def band_power(data, sfreq, band, method="welch", relative=False, method_kw=None):
+    """:func:`compute_bandpower`, with ``method_kw`` the estimate's own options.
+
+    ``"fft"`` takes ``window`` and ``n_fft`` (no shorter than the data, which
+    it would crop); ``"welch"`` and ``"periodogram"`` scipy's options, a
+    ``window`` included; ``"multitaper"`` MNE's. One the method does not take
+    raises a TypeError, rather than being dropped.
+    """
+    kw = dict(method_kw or {})
+    n_samples = data.shape[1]
     if method == "fft":
-        win = get_window(window, n_samples, fftbins=True)
+        extra = sorted(set(kw) - {"window", "n_fft"})
+        if extra:
+            raise TypeError(f"method='fft' takes window and n_fft, not {extra}.")
+        if kw.get("n_fft") is not None and kw["n_fft"] < n_samples:
+            raise ValueError(
+                f"n_fft={kw['n_fft']} is shorter than the data ({n_samples} samples), "
+                "which it would crop."
+            )
+        fft, kw = {"window": kw.get("window", "hann"), "n_fft": kw.get("n_fft")}, {}
+    else:
+        if "n_fft" in kw:
+            raise TypeError(f"n_fft is for method='fft'; method={method!r} takes scipy's nfft.")
+        if method == "welch" and kw.get("nperseg") is not None and kw["nperseg"] > n_samples:
+            # scipy would shorten it, warning on every window.
+            raise ValueError(
+                f"nperseg={kw['nperseg']} is longer than the data ({n_samples} samples)."
+            )
+        if method == "periodogram" and kw.get("nfft") is not None and kw["nfft"] < n_samples:
+            raise ValueError(
+                f"nfft={kw['nfft']} is shorter than the data ({n_samples} samples), "
+                "which it would crop."
+            )
+        fixed = sorted(set(kw) & _FIXED.get(method, set()))
+        if fixed:
+            # Band power is a one-sided density over the whole spectrum: these
+            # would change its scale or grid, and so the value, without an error.
+            raise TypeError(f"method={method!r}: {fixed} are set by MNE-RT, not method_kw.")
+        if method == "multitaper" and "window" in kw:
+            raise TypeError("method='multitaper' takes no window: its tapers are DPSS.")
+        fft = None
+    return _in_band(*_psd(data, sfreq, method, fft, kw), band, relative)
+
+
+def _psd(data, sfreq, method, fft, kwargs):
+    """The spectrum ``method`` estimates: ``fft`` holds its window and n_fft."""
+    n_channels, n_samples = data.shape
+    kwargs = dict(kwargs)
+    if method == "fft":
+        n_fft = fft["n_fft"] or int(2 ** np.ceil(np.log2(n_samples)))
+        win = get_window(fft["window"] or "hann", n_samples, fftbins=True)
         data_win = data * win
         freqs = np.fft.rfftfreq(n_fft, d=1 / sfreq)
         psd = (np.abs(np.fft.rfft(data_win, n=n_fft)) ** 2) / (sfreq * np.sum(win**2))
@@ -186,6 +249,11 @@ def compute_bandpower(
         freqs, psd = periodogram(data, sfreq, axis=1, **kwargs)
 
     elif method == "welch":
+        # scipy's default segment, 256 samples, or the window if shorter: what
+        # scipy falls back to, without its warning on every short window. A
+        # window given as an array sets the segment itself.
+        if isinstance(kwargs.get("window", "hann"), (str, tuple)):
+            kwargs.setdefault("nperseg", min(256, n_samples))
         freqs, psd = welch(data, sfreq, axis=1, **kwargs)
 
     elif method == "multitaper":
@@ -194,7 +262,10 @@ def compute_bandpower(
 
     else:
         raise ValueError(f"Unsupported method '{method}'.")
+    return freqs, psd
 
+
+def _in_band(freqs, psd, band, relative):
     mask = (freqs >= band[0]) & (freqs <= band[1])
     freq_res = freqs[1] - freqs[0] if len(freqs) > 1 else 1.0
     if not mask.any():
@@ -354,7 +425,27 @@ def _spectral_model():
         return FOOOF
 
 
-def estimate_aperiodic_component(raw_baseline, picks, method, freq_range=(1, 20), verbose=None):
+_PSD_OWN = {
+    "method",
+    "fmin",
+    "fmax",
+    "tmin",
+    "tmax",
+    "picks",
+    "exclude",
+    "proj",
+    "remove_dc",
+    "reject_by_annotation",
+    "n_jobs",
+    "verbose",
+    "output",
+    "normalization",
+}
+
+
+def estimate_aperiodic_component(
+    raw_baseline, picks, method, freq_range=(1, 20), verbose=None, method_kw=None
+):
     """
     Estimate the aperiodic (1/f) component of a PSD using FOOOF.
 
@@ -379,7 +470,23 @@ def estimate_aperiodic_component(raw_baseline, picks, method, freq_range=(1, 20)
     peak_params : ndarray
             Parameters of oscillatory peaks identified in the spectrum.
     """
-    spectrum = raw_baseline.compute_psd(picks=picks, method=method, fmax=max(80, freq_range[1]))
+    kw = dict(method_kw or {})
+    own = sorted(set(kw) & _PSD_OWN)
+    if own:
+        # compute_psd's own arguments (which part of the baseline, which
+        # frequencies) and options that change the spectrum's scale or shape.
+        raise TypeError(f"{own} are set by MNE-RT, not method_kw: it takes {method!r}'s options.")
+    if method == "welch" and (kw.get("n_per_seg") or 0) > (kw.get("n_fft") or 256):
+        # MNE would cut the segment to n_fft without a word.
+        raise ValueError(
+            f"n_per_seg={kw['n_per_seg']} is longer than n_fft={kw.get('n_fft') or 256}: "
+            "set n_fft too."
+        )
+    if "average" in kw and kw["average"] is None:
+        raise TypeError("average=None gives one spectrum per segment; the fit needs one.")
+    spectrum = raw_baseline.compute_psd(
+        picks=picks, method=method, fmax=max(80, freq_range[1]), **kw
+    )
     fm = _spectral_model()(verbose=verbose)
 
     fm.fit(spectrum.freqs, spectrum.get_data().mean(axis=0), freq_range=freq_range)
