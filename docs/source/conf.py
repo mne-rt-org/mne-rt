@@ -244,6 +244,8 @@ _moved_pages = {
     'modalities.html': 'api.html',
     # Out of the API in 1.4: private helpers, reached through SessionContext.
     'generated/mne_rt.modalities.ModalityMixin.html': 'generated/mne_rt.SessionContext.html',
+    # A viewer since 1.4, in mne_rt.viz.
+    'generated/mne_rt.SessionMonitor.html': 'generated/mne_rt.viz.SessionMonitor.html',
     'auto_examples/getting_started/ex_first_session.html': 'auto_tutorials/intro/20_first_session.html',
 }
 for _category, _names in {

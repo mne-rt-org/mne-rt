@@ -10,9 +10,9 @@ import urllib.request
 import numpy as np
 import pytest
 
-from mne_rt import SessionMonitor
-from mne_rt.monitor import _is_loopback
 from mne_rt.tests._helpers import _make_array_data, _make_rt_stream
+from mne_rt.viz import SessionMonitor
+from mne_rt.viz.monitor import _is_loopback
 
 
 def _get(url, method="GET", headers=None, raw=False):
@@ -95,7 +95,7 @@ def test_the_page_holds_nothing_of_the_session_so_it_loads_without_the_token():
 
 
 def test_listening_on_every_network_gives_an_address_others_reach(monitor, monkeypatch):
-    from mne_rt import monitor as monitor_module
+    from mne_rt.viz import monitor as monitor_module
 
     # Not bound to every network here: a test has no business on it.
     monkeypatch.setattr(monitor_module, "_network_address", lambda: "192.0.2.7")
@@ -219,3 +219,47 @@ def test_the_token_is_not_logged(caplog):
         logger.setLevel(level)
     logged = " ".join(r.getMessage() for r in caplog.records)
     assert "/state" in logged and "s3cret" not in logged
+
+
+@pytest.mark.parametrize("old", ["mne_rt", "mne_rt.monitor"])
+def test_the_old_paths_still_give_it_with_a_warning(old):
+    """It moved to mne_rt.viz in 1.4, as MNE keeps its viewers in mne.viz."""
+    import importlib
+
+    module = importlib.import_module(old)
+    with pytest.warns(FutureWarning, match="use mne_rt.viz"):
+        assert module.SessionMonitor is SessionMonitor
+    with pytest.raises(AttributeError):
+        importlib.import_module("mne_rt.monitor").not_there  # noqa: B018
+
+
+def test_the_old_module_still_behaves_as_the_module(monkeypatch):
+    """After import mne_rt alone; through a star import; and patched."""
+    import subprocess
+    import sys
+
+    code = (
+        "import warnings, mne_rt\n"
+        "warnings.simplefilter('error')\n"
+        "try:\n"
+        "    mne_rt.monitor.SessionMonitor\n"
+        "except FutureWarning:\n"
+        "    pass\n"
+        "else:\n"
+        "    raise SystemExit('no warning')\n"
+        "warnings.simplefilter('ignore')\n"
+        "ns = {}\n"
+        "exec('from mne_rt.monitor import *', ns)\n"
+        "from mne_rt.viz import SessionMonitor\n"
+        "assert ns['SessionMonitor'] is SessionMonitor, sorted(ns)\n"
+        "ns = {}\n"
+        "exec('from mne_rt.viz import *', ns)\n"
+        "assert ns['SessionMonitor'] is SessionMonitor\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+    import mne_rt.monitor as old
+    from mne_rt.viz import monitor as new
+
+    monkeypatch.setattr(old, "_network_address", lambda: "192.0.2.9")
+    assert new._network_address() == "192.0.2.9"

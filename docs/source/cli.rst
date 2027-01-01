@@ -494,7 +494,7 @@ Options (inherits all ``baseline`` flags above, plus):
    * - ``--monitor``
      - —
      - Serve the session read-only, as a page at ``http://HOST:PORT/`` and
-       its state at ``/state`` (:class:`~mne_rt.SessionMonitor`), for an
+       its state at ``/state`` (:class:`~mne_rt.viz.SessionMonitor`), for an
        operator outside the room
    * - ``--monitor-host``
      - 127.0.0.1

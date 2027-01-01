@@ -1769,7 +1769,7 @@ def _cmd_run(args) -> None:
 
     monitor = None
     if getattr(args, "monitor", None) is not None:
-        from mne_rt.monitor import SessionMonitor
+        from mne_rt.viz.monitor import SessionMonitor
 
         try:
             monitor = SessionMonitor(args.monitor, host=args.monitor_host, token=args.monitor_token)

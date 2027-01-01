@@ -11,8 +11,8 @@ import warnings
 import numpy as np
 import pytest
 
-from mne_rt import SessionMonitor
 from mne_rt.tests._helpers import _CountingProtocol, _make_rt_stream
+from mne_rt.viz import SessionMonitor
 
 pytestmark = pytest.mark.usefixtures("fast_clock")
 

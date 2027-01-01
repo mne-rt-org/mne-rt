@@ -8,7 +8,7 @@ Each viewer is a window of its own. In a neurofeedback session,
 (the signal, feedback, source and operator windows) and feeds them; the
 epochs and evoked viewers are made and fed by hand, and
 :class:`~mne_rt.viz.SessionReplay` and :class:`~mne_rt.viz.RunComparison`
-read saved sessions; :class:`~mne_rt.SessionMonitor` shows the session in a
+read saved sessions; :class:`~mne_rt.viz.SessionMonitor` shows the session in a
 web browser. The live ones refresh from a timer and read from a queue, so
 none of them can hold up acquisition. Pick one by what you need to see.
 

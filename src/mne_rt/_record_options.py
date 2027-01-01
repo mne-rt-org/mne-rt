@@ -265,7 +265,7 @@ def resolve(
             senders.append(deprecated[old])
     from mne_rt._sender import FeedbackSender
     from mne_rt.lsl_output import LSLSender, _push_replaced
-    from mne_rt.monitor import SessionMonitor
+    from mne_rt.viz.monitor import SessionMonitor
 
     sends, kinds, monitors = [], set(), []
     for s in {id(s): s for s in senders}.values():  # once each
