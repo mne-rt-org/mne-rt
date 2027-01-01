@@ -87,7 +87,7 @@ from mne_rt._viewers import _first_band, _ViewerContext, _Viewers
 from mne_rt.combiners import GeometricMeanCombiner, ZScoredNormCombiner
 from mne_rt.decoding import RTDecode
 from mne_rt.io.bids import _build_bids_stem, describe_nf_columns, write_nf_beh_tsv
-from mne_rt.modalities import EdgeValues, ModalityMixin
+from mne_rt.modalities import EdgeValues, _ModalityMixin
 from mne_rt.preprocessing._blinks import create_blink_template
 from mne_rt.preprocessing.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser, _CausalGEDAIWindow
 from mne_rt.preprocessing.asr import ASRDenoiser
@@ -1252,7 +1252,7 @@ class _FreshSamples:
         return data[:, data.shape[1] - k :], np.asarray(ts)[len(ts) - k :]
 
 
-class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
+class RTStream(_ModalityMixin, _SaveMixin, _ReportMixin):
     """A real-time M/EEG session: connection, baseline, feedback loop and saving.
 
     Orchestrates LSL streaming, optional artifact rejection, parallel

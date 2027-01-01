@@ -200,12 +200,12 @@ def test_matches_pycrostates():
 def _session(ch_names, data_type="eeg", bads=()):
     import mne
 
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
 
     info = mne.create_info(list(ch_names), SFREQ, "eeg")
     info["bads"] = list(bads)
 
-    class _Session(ModalityMixin):
+    class _Session(_ModalityMixin):
         pass
 
     session = _Session()

@@ -1,10 +1,9 @@
 """The built-in neurofeedback modalities, one :class:`~mne_rt.Modality` class each.
 
 Each is registered by its name, which ``record_main(modality=...)`` takes, and
-takes its defaults from its constructor. :class:`ModalityMixin`, mixed into
-:class:`~mne_rt.RTStream`, holds what the modalities read from the stream:
-its acquired channels, its baseline, and the head model the source-space
-modalities share.
+takes its defaults from its constructor. What they read from the stream (its
+acquired channels, its baseline, and the head model the source-space ones
+share) reaches them through the session's :class:`~mne_rt.SessionContext`.
 """
 
 from __future__ import annotations
@@ -165,10 +164,10 @@ def _edge_values(value, edges, labels, metric, space, signed, nodes, sides=None)
     )
 
 
-class ModalityMixin:
+class _ModalityMixin:
     """What the stream gives the modalities: its channels and its head model.
 
-    :class:`ModalityMixin` is mixed into :class:`~mne_rt.RTStream`. Each
+    Mixed into :class:`~mne_rt.RTStream`, and not API. Each
     modality is a :class:`~mne_rt.Modality` class of its own, such as
     :class:`SensorPower`, and reaches the stream through the session's
     :class:`~mne_rt.SessionContext`; the source-space ones build their head
@@ -2817,3 +2816,16 @@ for _cls in (
 ):
     register_modality(_cls)
 del _cls
+
+
+def __getattr__(name: str):
+    if name == "ModalityMixin":
+        warnings.warn(
+            "mne_rt.modalities.ModalityMixin is deprecated and will be removed in 1.6: it "
+            "holds only RTStream's private helpers. A modality reads the stream through "
+            "mne_rt.SessionContext; one of your own subclasses mne_rt.Modality.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return _ModalityMixin
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

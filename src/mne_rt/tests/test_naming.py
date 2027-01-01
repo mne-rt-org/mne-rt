@@ -48,11 +48,11 @@ def test_split_modality_never_raises_on_junk():
 def test_plain_modality_names_are_unchanged(name):
     """Every shipped modality name survives parsing untouched, and has a class or method."""
     from mne_rt._modality import _REGISTRY
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
 
     spec = parse_modality(name)
     assert (spec.base, spec.label, spec.is_instanced) == (name, "", False)
-    assert name in _REGISTRY or callable(getattr(ModalityMixin, f"_{name}", None))
+    assert name in _REGISTRY or callable(getattr(_ModalityMixin, f"_{name}", None))
 
 
 @pytest.mark.parametrize(
