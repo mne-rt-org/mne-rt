@@ -263,7 +263,7 @@ def resolve(
     for old in ("osc_sender", "lsl_sender"):
         if deprecated.get(old) is not None:
             senders.append(deprecated[old])
-    from mne_rt.monitor import SessionMonitor
+    from mne_rt.viz.monitor import SessionMonitor
 
     osc, lsl, monitors = [], [], []
     for s in {id(s): s for s in senders}.values():  # once each

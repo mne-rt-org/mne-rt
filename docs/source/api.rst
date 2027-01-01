@@ -122,6 +122,7 @@ Visualisation
    mne_rt.viz.PSDPlot
    mne_rt.viz.SpectrogramPlot
    mne_rt.viz.OperatorPanel
+   mne_rt.viz.SessionMonitor
    mne_rt.viz.SessionReplay
    mne_rt.viz.RunComparison
    mne_rt.viz.ConnectivityPlot
@@ -201,7 +202,6 @@ Feedback output
 
    mne_rt.OSCSender
    mne_rt.LSLSender
-   mne_rt.SessionMonitor
 
 Simulation
 ----------

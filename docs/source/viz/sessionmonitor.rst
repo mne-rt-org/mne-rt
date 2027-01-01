@@ -52,7 +52,7 @@ The session in a web browser, read-only: progress, each feature with its thresho
 
    import secrets
 
-   from mne_rt import SessionMonitor
+   from mne_rt.viz import SessionMonitor
 
    token = secrets.token_urlsafe(16)
    with SessionMonitor(8765, host="0.0.0.0", token=token) as monitor:
@@ -65,4 +65,4 @@ then open ``http://<this computer>:8765/?token=...``. With the default host,
 sent unencrypted: on a network others share, anyone who sees the traffic can
 read them, token or not.
 
-See :class:`mne_rt.SessionMonitor` for the full API reference.
+See :class:`mne_rt.viz.SessionMonitor` for the full API reference.

@@ -3103,7 +3103,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             :class:`~mne_rt.osc.OSCSender` (broadcast over OSC) and
             :class:`~mne_rt.lsl_output.LSLSender` (an LSL outlet; faster and
             more reliable than OSC for same-machine feedback) objects; and
-            :class:`~mne_rt.monitor.SessionMonitor`, which serves the session's
+            :class:`~mne_rt.viz.SessionMonitor`, which serves the session's
             state read-only over HTTP, for an operator outside the room.
 
             .. versionadded:: 1.4.0

@@ -479,7 +479,7 @@ def test_replay_export_errors_are_one_line(parser, monkeypatch):
 
 def test_run_serves_the_session_state_with_monitor(monkeypatch, tmp_path):
     from mne_rt import RTStream, cli
-    from mne_rt.monitor import SessionMonitor
+    from mne_rt.viz.monitor import SessionMonitor
 
     seen = {}
 

@@ -276,6 +276,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.SessionMonitor` is in :mod:`mne_rt.viz` with the other viewers, though it needs no Qt;
+  ``mne_rt.SessionMonitor`` and ``mne_rt.monitor`` are deprecated and will be removed in 1.6.
 - ``mne_rt.tools`` is deprecated and will be removed in 1.6: what it held is in :mod:`mne_rt.preprocessing`,
   :mod:`mne_rt.io` and :mod:`mne_rt.simulation`, and its helpers (``compute_bandpower`` and the others) are internal.
   Every old name, the NumPy, MNE and SciPy ones it re-exported by accident (``np``, ``welch``, …) included, answers

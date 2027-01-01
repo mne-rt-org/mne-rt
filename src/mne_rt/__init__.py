@@ -68,7 +68,6 @@ from mne_rt.combiners import (  # noqa: F401 — public API
 )
 from mne_rt.decoding import RTDecode
 from mne_rt.lsl_output import LSLSender
-from mne_rt.monitor import SessionMonitor
 from mne_rt.osc import OSCSender
 from mne_rt.preprocessing import ORICA, GEDAIDenoiser
 from mne_rt.preprocessing.adaptive_gedai import AdaptiveMultibandGEDAIDenoiser
@@ -112,12 +111,24 @@ def __getattr__(name: str):
         from mne_rt import viz
 
         return getattr(viz, name)
-    if name == "tools":
-        # Deprecated until 1.6, and nothing here imports it any more: loaded
+    if name == "SessionMonitor":
+        from warnings import warn
+
+        from mne_rt.viz import SessionMonitor
+
+        warn(
+            "mne_rt.SessionMonitor is deprecated and will be removed in 1.6: use "
+            "mne_rt.viz.SessionMonitor, as MNE keeps its viewers in mne.viz.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return SessionMonitor
+    if name in ("tools", "monitor"):
+        # Deprecated until 1.6, and nothing here imports them any more: loaded
         # when used, as ``mne_rt.tools.X`` still worked after ``import mne_rt``.
         import importlib
 
-        return importlib.import_module("mne_rt.tools")
+        return importlib.import_module(f"mne_rt.{name}")
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -156,7 +167,6 @@ __all__ = [
     "BadChannelDetector",
     "OSCSender",
     "LSLSender",
-    "SessionMonitor",
     "FeatureCombiner",
     "WeightedSumCombiner",
     "GeometricMeanCombiner",
