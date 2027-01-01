@@ -44,12 +44,12 @@ def _make_alpha_eeg(n_ch=_N_CHANNELS_ALPHA, n_samp=_N_SAMPLES_ALPHA, sfreq=_SFRE
 
 
 def _make_dummy_modality_mixin(sfreq=_SFREQ_ALPHA, data=None, ch_names=None, data_type="eeg"):
-    """Build a minimal ModalityMixin-like object for testing prep/compute."""
+    """Build a minimal _ModalityMixin-like object for testing prep/compute."""
     import mne
 
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
 
-    class _Dummy(ModalityMixin):
+    class _Dummy(_ModalityMixin):
         pass
 
     obj = _Dummy()
@@ -73,13 +73,13 @@ def nf_obj(tmp_path):
 
     import mne
 
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
 
     # Minimal mne.Info-like object with the channel names
     ch_names = [f"EEG{i:03d}" for i in range(N_CHANNELS)]
     info = mne.create_info(ch_names=ch_names, sfreq=SFREQ, ch_types="eeg")
 
-    class _Fake(ModalityMixin):
+    class _Fake(_ModalityMixin):
         def __init__(self):
             self._sfreq = SFREQ
             self.data_type = "eeg"
@@ -597,9 +597,9 @@ def test_roi_kernel_is_built_once_per_distinct_request():
     Building it is the expensive part of source preparation, so it must be
     shared rather than repeated per instance.
     """
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
 
-    obj = ModalityMixin()
+    obj = _ModalityMixin()
     model = _CountingModel()
     rois = [_FakeROI("broca"), _FakeROI("wernicke")]
 
@@ -615,9 +615,9 @@ def test_roi_kernel_is_built_once_per_distinct_request():
 
 
 def test_roi_kernel_cache_is_per_model():
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
 
-    obj = ModalityMixin()
+    obj = _ModalityMixin()
     rois = [_FakeROI("broca")]
     model_a, model_b = _CountingModel(), _CountingModel()
     obj._get_roi_kernel(model_a, rois, True)
@@ -631,10 +631,10 @@ def test_roi_kernel_cache_distinguishes_same_named_rois():
     Keying on the name alone would hand the second instance the first one's
     kernel, silently measuring the wrong region.
     """
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
     from mne_rt.source import ROI
 
-    obj = ModalityMixin()
+    obj = _ModalityMixin()
     model = _CountingModel()
     left = [ROI(name="target", members=("Left-Hippocampus",), kind="volume")]
     right = [ROI(name="target", members=("Right-Hippocampus",), kind="volume")]
@@ -647,9 +647,9 @@ def test_roi_kernel_cache_distinguishes_same_named_rois():
 
 def test_roi_kernel_cache_holds_its_model_alive():
     """The cache must not key on an address a later model could reuse."""
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
 
-    obj = ModalityMixin()
+    obj = _ModalityMixin()
     rois = [_FakeROI("broca")]
     model = _CountingModel()
     obj._get_roi_kernel(model, rois, True)
@@ -876,3 +876,14 @@ def test_graph_modalities_need_three_nodes(nf_obj, monkeypatch):
     monkeypatch.setattr(type(nf_obj), "_acquired_ch_names", lambda self, **k: names[:2])
     with pytest.raises(ValueError, match="at least three"):
         _prepared(nf_obj, "sensor_graph", {"channels": [[names[0], names[1]]]})
+
+
+def test_modality_mixin_is_deprecated():
+    """Out of the API in 1.4: RTStream's private helpers, under a private name."""
+    from mne_rt import RTStream, modalities
+
+    with pytest.warns(FutureWarning, match="SessionContext"):
+        old = modalities.ModalityMixin
+    assert old is modalities._ModalityMixin and issubclass(RTStream, old)
+    with pytest.raises(AttributeError):
+        modalities.NotThere  # noqa: B018

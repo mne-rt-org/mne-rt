@@ -214,15 +214,6 @@ Simulation
    mne_rt.simulation.simulate_label_rhythm
    mne_rt.simulation.simulate_nf_session
 
-Tools & utilities
------------------
-
-.. autosummary::
-   :toctree: generated/
-   :nosignatures:
-
-   mne_rt.modalities.ModalityMixin
-
 File I/O
 --------
 

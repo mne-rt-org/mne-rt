@@ -276,6 +276,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- ``mne_rt.modalities.ModalityMixin`` is out of the API: it held only :class:`~mne_rt.RTStream`'s private helpers,
+  which a modality reads through :class:`~mne_rt.SessionContext`. The name is deprecated and will be removed in 1.6.
 - :class:`~mne_rt.OSCSender` and :class:`~mne_rt.LSLSender` share one interface, :class:`~mne_rt.FeedbackSender`
   (``send``, ``send_all``, ``close``), which a new transport subclasses to go in ``record_main(outputs=)``;
   it gets the names as they are, or OSC's address-safe ones with ``address_safe_names = True``.
