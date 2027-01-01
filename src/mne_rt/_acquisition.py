@@ -298,14 +298,17 @@ class _AcquisitionLoop:
                 # Each marker counts once, in the first window ending at or after it.
                 # `sess.markers` is in time order.
                 _n_win_markers = _n_in_span = 0
+                _win_labels = set()
                 if _t_end > 0.0:
                     while (
                         sess.n_counted < len(sess.markers)
                         and sess.markers[sess.n_counted][0] <= _t_end
                     ):
+                        _t_m, _c_m = sess.markers[sess.n_counted]
                         # Those from setup or a dropped window are counted, but are no
                         # sign of a fast trial rate.
-                        _n_in_span += sess.markers[sess.n_counted][0] >= _onset
+                        _n_in_span += _t_m >= _onset
+                        _win_labels.add(_marker_labels.get(_c_m, str(_c_m)))
                         sess.n_counted += 1
                         _n_win_markers += 1
                 if _n_in_span > 1 and not sess.marker_warned:
@@ -318,8 +321,13 @@ class _AcquisitionLoop:
                     )
                 sess.op_condition = _condition
                 if _n_win_markers:
-                    sess.trial_pending.update(_trial_mods)
-                    sess.trial_armed.update(dict.fromkeys(_trial_mods, sess.n_total_windows))
+                    _started = [
+                        m
+                        for m, _tm in _trial_mods.items()
+                        if _tm is None or not _win_labels.isdisjoint(_tm)
+                    ]
+                    sess.trial_pending.update(_started)
+                    sess.trial_armed.update(dict.fromkeys(_started, sess.n_total_windows))
                 # The protocols judging this window: a per-condition entry picks its own.
                 _active = {m: _protocol_for(p, _condition) for m, p in _proto_map.items()}
                 _in_gate = gate_conditions is None or _condition in gate_conditions

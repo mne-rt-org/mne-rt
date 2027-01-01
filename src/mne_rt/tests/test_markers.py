@@ -592,6 +592,74 @@ def test_scp_trial_baseline_is_the_shift_since_the_latest_marker(tmp_path, array
         np.testing.assert_allclose(trial[start:end], level[start:end] - level[start], atol=1e-12)
 
 
+@pytest.mark.real_time
+@pytest.mark.parametrize(
+    ("marker_id", "trial_markers", "codes", "onsets"),
+    [
+        (_MARKER_ID, ["speech"], [1, 2, 1], [3.0, 6.0, 9.0]),
+        (None, [1], [1, 2, 1], [3.0, 6.0, 9.0]),
+        (_MARKER_ID, [1], [1, 2, 1, 2], [3.0, 6.0, 9.0, 9.0]),
+    ],
+    ids=["names", "codes", "code_with_map_and_same_window"],
+)
+def test_scp_trial_markers_only_reset_on_chosen_markers(
+    tmp_path, array_info, marker_id, trial_markers, codes, onsets
+):
+    nf = _gated_session(
+        tmp_path,
+        array_info,
+        codes=codes,
+        onsets=onsets,
+        duration=12.0,
+        marker_id=marker_id,
+        modality=["scp@level", "scp@all", "scp@trial"],
+        modality_params={
+            "scp@all": {"baseline": "trial"},
+            "scp@trial": {"baseline": "trial", "trial_markers": trial_markers},
+        },
+        signal_smoothing=1.0,
+    )
+
+    level = np.asarray(nf.nf_data["scp@level"])
+    all_trial = np.asarray(nf.nf_data["scp@all"])
+    trial = np.asarray(nf.nf_data["scp@trial"])
+    win_markers = [k for k, n in enumerate(nf.window_marker_counts) if n]
+    assert len(win_markers) == 3  # the response marker is still recorded
+    assert sum(nf.window_marker_counts) == len(codes)
+    # scp@all resets on every marker window; scp@trial skips the response-only one.
+    assert all_trial[win_markers[1]] == 0.0
+    assert trial[win_markers[1]] != 0.0
+    starts = [0, win_markers[0], win_markers[2]]
+    for start, end in zip(starts, starts[1:] + [len(level)]):
+        assert trial[start] == 0.0
+        np.testing.assert_allclose(trial[start:end], level[start:end] - level[start], atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("marker_id", "trial_markers", "match"),
+    [
+        (_MARKER_ID, ["speach"], "never reset the trial reference"),
+        (None, ["speech"], "no marker_id map"),
+    ],
+)
+def test_scp_trial_markers_refuses_unmatched_markers(
+    tmp_path, array_info, marker_id, trial_markers, match
+):
+    nf = _make_rt_stream(tmp_path, montage="easycap-M1")
+    nf.connect_to_array(_make_array_data(array_info), array_info, n_repeat=np.inf)
+    nf.connect_marker_array(codes=[1], onsets=[0.0], marker_id=marker_id)
+    try:
+        with pytest.raises(ValueError, match=match):
+            nf.record_main(
+                duration=1.0,
+                modality="scp",
+                modality_params={"scp": {"baseline": "trial", "trial_markers": trial_markers}},
+                viewers=[],
+            )
+    finally:
+        nf._disconnect()
+
+
 def test_a_late_trial_reference_is_reported(tmp_path, array_info, fast_clock):
     """A trial's first windows without a value move its reference later, and its
     shifts with it: that must not pass for a shift from the cue."""

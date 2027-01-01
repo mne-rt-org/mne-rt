@@ -177,6 +177,7 @@ class Modality:
     # viewer can draw.
     _nf_scale = 1.0
     _nf_per_trial = False
+    _nf_trial_markers = None
     _nf_edge_values = False
 
     def _nf_for_session(self, ctx: SessionContext) -> None:
@@ -295,6 +296,10 @@ class _MixinModality(Modality):
     @property
     def _nf_per_trial(self):
         return getattr(self._builtin, "_nf_per_trial", False)
+
+    @property
+    def _nf_trial_markers(self):
+        return getattr(self._builtin, "trial_markers", None)
 
     def _nf_for_session(self, ctx: SessionContext) -> None:
         cls = _REGISTRY.get(self.name)

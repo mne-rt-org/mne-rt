@@ -33,6 +33,7 @@ import queue as _queue
 import threading
 import time
 import uuid
+from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Optional, Sequence, Union
@@ -311,18 +312,24 @@ def _condition_label(key: Any, labels: dict) -> Optional[str]:
 
 
 def _resolve_conditions(
-    keys, labels: dict, what: str, where: str = "", *, unique: bool = False
+    keys,
+    labels: dict,
+    what: str,
+    where: str = "",
+    *,
+    unique: bool = False,
+    effect: str = "mute its feedback",
 ) -> list:
     """Each key's window label (:func:`_condition_label`), refusing a key no window
-    can carry, which would mute its feedback in silence, and, when ``unique``, two
+    can carry, which would ``effect`` in silence, and, when ``unique``, two
     keys for one label."""
     resolved = [_condition_label(k, labels) for k in keys]
     bad = [k for k, label in zip(keys, resolved) if label is None]
     if bad and labels:
         raise ValueError(
             f"{what} {bad}{where} are not in the marker stream's marker_id map, whose labels "
-            f"are {sorted(set(labels.values()))}, nor marker codes. A condition that "
-            "never matches would mute its feedback silently."
+            f"are {sorted(set(labels.values()))}, nor marker codes. A value that "
+            f"never matches would {effect} silently."
         )
     if bad:
         raise ValueError(
@@ -3478,9 +3485,11 @@ class RTStream(_ModalityMixin, _SaveMixin, _ReportMixin):
                 self.mod_params_dict[s.name].update(resolved())
         # Not the last instance's params, for anything that reads it at window time.
         self.params = None
-        # Reported as their shift since the latest marker: the reference is the first
-        # value after it, so each trial starts from 0.
-        _trial_mods = {s.name for s, m in zip(specs, modalities) if m._nf_per_trial}
+        # Reported as their shift since the latest (matching) marker: the reference
+        # is the first value after it, so each trial starts from 0.
+        _trial_mods = {
+            s.name: m._nf_trial_markers for s, m in zip(specs, modalities) if m._nf_per_trial
+        }
         if _trial_mods and getattr(self, "marker_stream", None) is None:
             self.executor.shutdown(wait=False)
             raise RuntimeError(
@@ -3488,6 +3497,33 @@ class RTStream(_ModalityMixin, _SaveMixin, _ReportMixin):
                 "a marker stream. Call connect_marker_stream() (or connect_marker_array()) "
                 "first."
             )
+        _marker_labels = getattr(self, "_marker_labels", {}) or {}
+        for _name, _tm in list(_trial_mods.items()):
+            if _tm is not None:
+                try:
+                    if isinstance(_tm, (str, bytes, Mapping)) or not isinstance(_tm, Iterable):
+                        raise ValueError(
+                            "scp's trial_markers must be a non-empty iterable of marker "
+                            "names or codes."
+                        )
+                    _tm = list(_tm)
+                    if not _tm:
+                        raise ValueError(
+                            "scp's trial_markers must be a non-empty iterable of marker "
+                            "names or codes."
+                        )
+                    _trial_mods[_name] = set(
+                        _resolve_conditions(
+                            _tm,
+                            _marker_labels,
+                            "trial_markers",
+                            f" for {_name!r}",
+                            effect="never reset the trial reference",
+                        )
+                    )
+                except ValueError:
+                    self.executor.shutdown(wait=False)
+                    raise
         # Waiting for a trial's reference: the session's start counts as a trial start.
         sess.trial_pending = set(_trial_mods)
         # Computed after the session, which it must neither delay nor change.
