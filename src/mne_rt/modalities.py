@@ -9,6 +9,8 @@ share) reaches them through the session's :class:`~mne_rt.SessionContext`.
 from __future__ import annotations
 
 import contextlib
+import functools
+import inspect
 import warnings
 from pathlib import Path
 from warnings import warn
@@ -28,7 +30,7 @@ from scipy.signal import butter, sosfiltfilt, welch
 from mne_rt import _microstates as microstate_tools
 from mne_rt._graph import learn_graph
 from mne_rt._logging import logger
-from mne_rt._modality import Modality, register_modality
+from mne_rt._modality import Modality, _outside_stacklevel, register_modality
 from mne_rt._spectral import (
     band_power,
     butter_bandpass,
@@ -2405,6 +2407,37 @@ class _SourceModality(_BuiltinModality):
         )
 
 
+def _one_of(old: str, new: str):
+    """Refuse a renamed parameter given under both names: which was meant is
+    unknown, the new one's default included. The signature stays the method's,
+    whose defaults are the modality's."""
+
+    def decorate(init):
+        position = list(inspect.signature(init).parameters).index(new)
+
+        @functools.wraps(init)
+        def wrapper(self, *args, **kwargs):
+            if old in kwargs and (new in kwargs or len(args) >= position):
+                raise ValueError(
+                    f"{type(self).__name__}: {old!r} and {new!r} are the same parameter; "
+                    f"give {new!r}."
+                )
+            init(self, *args, **kwargs)
+
+        return wrapper
+
+    return decorate
+
+
+def _warn_method_renamed():
+    warn(
+        "source_power's `method` is now `inverse_method`, as in source_connectivity and "
+        "source_graph; `method` will be removed in 1.6.",
+        FutureWarning,
+        stacklevel=_outside_stacklevel(),
+    )
+
+
 class SourcePower(_SourceModality):
     r"""Band power averaged over source-space ROIs.
 
@@ -2424,8 +2457,12 @@ class SourcePower(_SourceModality):
         :func:`mne_rt.list_rois`.
     atlas : str | None
         The atlas the ROIs are read from. ``None`` uses the session's.
-    method : {"dSPM", "MNE", "sLORETA", "eLORETA", "LCMV"}
-        The inverse method.
+    inverse_method : {"dSPM", "MNE", "sLORETA", "eLORETA", "LCMV"}
+        The inverse method, as :class:`SourceConnectivity` and
+        :class:`SourceGraph` name it.
+
+        .. versionchanged:: 1.4.0
+           Was ``method``, which still works, with a FutureWarning, until 1.6.
     mri_resolution : bool
         For a volume atlas, whether the ROIs are taken at the MRI's resolution.
 
@@ -2459,24 +2496,39 @@ class SourcePower(_SourceModality):
     name = "source_power"
     _nf_scale = 3e-2
 
+    @_one_of("method", "inverse_method")
     def __init__(
         self,
         frange=(8, 13),
         rois=("pericalcarine-lh",),
         atlas=None,
-        method="dSPM",
+        inverse_method="dSPM",
         mri_resolution=True,
         **legacy,
     ):
+        if "method" in legacy:
+            inverse_method = legacy.pop("method")
+            _warn_method_renamed()
         self.frange = tuple(frange)
         self.rois = rois
         self.atlas = atlas
-        self.method = method
+        self.inverse_method = inverse_method
         self.mri_resolution = mri_resolution
         self._take_legacy(legacy)
 
+    @property
+    def method(self):
+        """Deprecated: :attr:`inverse_method`."""
+        _warn_method_renamed()
+        return self.inverse_method
+
+    @method.setter
+    def method(self, value):
+        _warn_method_renamed()
+        self.inverse_method = value
+
     def prepare(self, ctx):
-        self._prepare_source(ctx, self.method, "source method")
+        self._prepare_source(ctx, self.inverse_method, "inverse_method")
         freqs = np.fft.rfftfreq(ctx.n_times, d=1 / ctx.sfreq)
         self._band = np.flatnonzero((self.frange[0] <= freqs) & (freqs <= self.frange[1]))
         if len(self.frange) != 2 or not self.frange[0] < self.frange[1] or not len(self._band):

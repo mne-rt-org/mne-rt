@@ -49,9 +49,8 @@ data = raws[0].get_data() + raws[1].get_data()  # each brings its own sensor noi
 # forward model of ``fsaverage`` for the session's montage. A baseline
 # without the activity of interest gives the cleanest noise estimate, so it
 # is recorded during the first 20 s, before the bursts. The inverse, dSPM by
-# default (``method`` in ``source_power``, ``inverse_method`` in the
-# others), is then fixed for the session, as are the rows of it for each
-# region, so each window costs one matrix product.
+# default (``inverse_method``), is then fixed for the session, as are the
+# rows of it for each region, so each window costs one matrix product.
 
 nf = RTStream(
     subject_id="01",

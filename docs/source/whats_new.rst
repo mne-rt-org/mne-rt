@@ -285,6 +285,9 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :class:`~mne_rt.modalities.SourcePower`'s ``method`` is now ``inverse_method``, as in
+  :class:`~mne_rt.modalities.SourceConnectivity` and :class:`~mne_rt.modalities.SourceGraph`; ``method`` still works,
+  with a FutureWarning, until 1.6. A session's saved parameters name it ``inverse_method``.
 - ``mne_rt.modalities.ModalityMixin`` is out of the API: it held only :class:`~mne_rt.RTStream`'s private helpers,
   which a modality reads through :class:`~mne_rt.SessionContext`. The name is deprecated and will be removed in 1.6.
 - :class:`~mne_rt.viz.SessionMonitor` is in :mod:`mne_rt.viz` with the other viewers, though it needs no Qt;
