@@ -1140,3 +1140,16 @@ def test_a_volume_atlas_circle_runs_front_to_back(fsaverage_volume_model):
     assert nodes.index("ctx-lh-frontalpole") < nodes.index("ctx-lh-lateraloccipital")
     assert not any("White-Matter" in n or "Ventricle" in n for n in nodes)
     assert "Left-VentralDC" in nodes  # the ventral diencephalon: grey matter
+
+
+def test_source_connectivity_refuses_its_own_arguments_as_options(tmp_path, stub_source):
+    """As sensor_connectivity's (whose tests try the options on a window too)."""
+    base = {
+        "rois": ["Broca", "Wernicke"],
+        "atlas": "aparc+aseg",
+        "method": "coh",
+        "inverse_method": "LCMV",
+    }
+    for kw in ({"fmax": 30.0}, {"mode": "multitaper"}):
+        with pytest.raises(TypeError, match="method_kw"):
+            _prep_source(_modality_obj(tmp_path, {**base, "method_kw": kw}), "source_connectivity")

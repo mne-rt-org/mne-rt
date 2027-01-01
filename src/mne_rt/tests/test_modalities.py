@@ -1157,3 +1157,126 @@ def test_an_object_in_the_params_is_kept_not_copied(monkeypatch):
     info = mne.create_info(["a"], 256.0, "eeg")  # a dict subclass
     params = get_params(None, "sensor_power", {"sensor_power": {"model": info}})
     assert params["model"] is info
+
+
+# API 8b: spectral_centroid's method, individual_peak_power's windows, connectivity's options
+
+
+def test_spectral_centroid_takes_a_method():
+    """A boxcar periodogram is the untapered FFT; Welch's segments shift the value."""
+    window = _pink_eeg(4, _N_SAMPLES_ALPHA, _SFREQ_ALPHA, 10.0, _RNG_ALPHA)
+    obj = _make_dummy_modality_mixin()
+    fft = _prepared(obj, "spectral_centroid").timed(window)[0]
+    flat = {"method": "periodogram", "method_kw": {"window": "boxcar"}}
+    assert _prepared(obj, "spectral_centroid", flat).timed(window)[0] == pytest.approx(fft)
+    welch = _prepared(obj, "spectral_centroid", {"method": "welch"}).timed(window)[0]
+    assert 8 <= welch <= 13 and welch != pytest.approx(fft)
+
+
+@pytest.mark.parametrize(
+    "params, error",
+    [
+        ({"method_kw": {"window": "hann"}}, ValueError),  # the FFT takes none
+        ({"method": "welch", "method_kw": {"npreseg": 64}}, TypeError),
+        ({"method": "welch", "method_kw": {"nperseg": 4096}}, ValueError),
+        ({"method": "wavelet"}, ValueError),
+        ({"frange": (8, 8.4)}, ValueError),  # one bin: a constant value
+    ],
+    ids=["fft-kw", "unknown-key", "long-segment", "unknown-method", "one-bin"],
+)
+def test_spectral_centroid_refuses_what_its_method_does_not_take(params, error):
+    with pytest.raises(error, match="spectral_centroid"):
+        _prepared(_make_dummy_modality_mixin(), "spectral_centroid", params)
+
+
+@pytest.mark.parametrize(
+    "method, kw",
+    [
+        ("welch", None),
+        ("multitaper", None),
+        ("welch", {"n_fft": 128}),
+        ("multitaper", {"bandwidth": 4.0}),
+    ],
+)
+def test_individual_peak_power_s_windows_use_its_method(method, kw):
+    """With options, each window's spectrum is MNE's, as the baseline's."""
+    from mne.time_frequency import psd_array_multitaper, psd_array_welch
+
+    from mne_rt._spectral import band_power
+
+    window = _pink_eeg(4, _N_SAMPLES_ALPHA, _SFREQ_ALPHA, 10.0, _RNG_ALPHA)
+    mod = _prepared(_with_baseline(), "individual_peak_power", {"method": method, "method_kw": kw})
+    if kw is None:
+        expected = band_power(window, _SFREQ_ALPHA, mod._band, method).mean()
+    else:
+        if method == "welch":
+            psd, freqs = psd_array_welch(window, _SFREQ_ALPHA, verbose="error", **kw)
+        else:
+            psd, freqs = psd_array_multitaper(
+                window, _SFREQ_ALPHA, normalization="full", verbose="error", **kw
+            )
+        band = (freqs >= mod._band[0]) & (freqs <= mod._band[1])
+        expected = (psd[:, band].sum(axis=1) * (freqs[1] - freqs[0])).mean()
+    assert mod.timed(window)[0] == pytest.approx(expected)
+
+
+def test_individual_peak_power_refuses_an_fft_longer_than_its_windows():
+    """The 20 s baseline takes it; the 2 s windows cannot."""
+    kw = {"n_per_seg": 1024, "n_fft": 1024}
+    with pytest.raises(ValueError, match="method_kw"):
+        _prepared(_with_baseline(), "individual_peak_power", {"method_kw": kw})
+
+
+def test_connectivity_refuses_options_its_mode_or_measure_would_ignore(nf_obj):
+    params = {"channels": _connectivity_channels(nf_obj)}
+    for extra in ({"method_kw": {"mt_bandwidth": 6.0}}, {"method_kw": {"gc_n_lags": 10}}):
+        with pytest.raises(TypeError, match="ignore them"):
+            _prepared(nf_obj, "sensor_connectivity", {**params, **extra})
+
+
+def test_the_connectivity_check_leaves_the_modality_alone(nf_obj, monkeypatch):
+    """It tries the function alone: a subclass's __call__ is not run before the session."""
+    from mne_rt.modalities import SensorConnectivity
+
+    calls = []
+    monkeypatch.setattr(SensorConnectivity, "__call__", lambda self, w: calls.append(w))
+    params = {"channels": _connectivity_channels(nf_obj), "method_kw": {"padding": 0.0}}
+    _prepared(nf_obj, "sensor_connectivity", params)
+    assert calls == []
+
+
+def test_connectivity_takes_mne_connectivity_s_options(nf_obj):
+    params = {"channels": _connectivity_channels(nf_obj), "mode": "multitaper"}
+    plain = _prepared(nf_obj, "sensor_connectivity", params).timed(DATA)[0]
+    wide = {**params, "method_kw": {"mt_bandwidth": 6.0}}
+    given = _prepared(nf_obj, "sensor_connectivity", wide)
+    assert given._kw == {"mt_bandwidth": 6.0}
+    assert given.timed(DATA)[0] != pytest.approx(plain)
+
+
+@pytest.mark.parametrize("name", ["sensor_connectivity", "connectivity_ratio"])
+@pytest.mark.parametrize(
+    "kw, error",
+    [({"fmin": 4.0}, TypeError), ({"faverage": False}, TypeError), ({"bogus": 1}, TypeError)],
+    ids=["own-band", "own-faverage", "unknown"],
+)
+def test_connectivity_refuses_options_before_the_session(nf_obj, name, kw, error):
+    """The band and the one value per window are the modality's own."""
+    names = nf_obj.rec_info["ch_names"]
+    pairs = (
+        {"channels": _connectivity_channels(nf_obj)}
+        if name == "sensor_connectivity"
+        else {"channels_num": names[:2], "channels_den": names[2:4]}
+    )
+    with pytest.raises(error, match="method_kw"):
+        _prepared(nf_obj, name, {**pairs, "method_kw": kw})
+
+
+def test_the_peak_power_check_leaves_the_modality_alone(monkeypatch):
+    """It tries the estimate alone: a subclass's __call__ is not run before the session."""
+    from mne_rt.modalities import IndividualPeakPower
+
+    calls = []
+    monkeypatch.setattr(IndividualPeakPower, "__call__", lambda self, w: calls.append(w))
+    _prepared(_with_baseline(), "individual_peak_power", {"method_kw": {"n_fft": 256}})
+    assert calls == []
