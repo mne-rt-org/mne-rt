@@ -314,12 +314,29 @@ class _MixinModality(Modality):
         self._kwargs: dict = {}
 
     def prepare(self, ctx: SessionContext) -> None:
-        # The prep methods read their parameters from `stream.params`.
-        self._stream.params = ctx.params
+        # The prep methods read their parameters from `stream.params`, the
+        # session's own (what they write there, the report reads), under the
+        # names 1.3's had: a renamed one under its old name too, while they run.
+        from mne_rt._params import _RENAMED
+
+        params = ctx.params
+        renames = {
+            old: new
+            for old, new in _RENAMED.get(self.name, {}).items()
+            if new in params and old not in params
+        }
+        seeded = {old: params[new] for old, new in renames.items()}
+        params.update(seeded)
+        self._stream.params = params
         try:
             self._kwargs = self._prep() if callable(self._prep) else {}
         finally:
             self._stream.params = None
+            for old, new in renames.items():
+                # What the prep wrote, under either name, is what it worked out.
+                value = params.pop(old, seeded[old])
+                if value is not seeded[old]:
+                    params[new] = value
 
     def __call__(self, window):
         return self._fn(window, **self._kwargs)[0]

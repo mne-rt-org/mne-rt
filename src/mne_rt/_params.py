@@ -17,6 +17,30 @@ def _containers_copied(value):
     return value
 
 
+# Parameters renamed in 1.4, by modality: the old name still works until 1.6.
+_RENAMED = {"source_power": {"method": "inverse_method"}}
+
+
+def _renamed(base, entry):
+    """``entry`` with a renamed parameter's old name replaced, with a FutureWarning."""
+    renames = _RENAMED.get(base, {})
+    old = [k for k in entry if k in renames]
+    if not old:
+        return entry
+    from mne_rt._modality import _outside_stacklevel
+
+    for key in old:
+        new = renames[key]
+        if new in entry:
+            raise ValueError(f"{base}: {key!r} and {new!r} are the same parameter; give {new!r}.")
+        warn(
+            f"{base}'s `{key}` is now `{new}`; `{key}` will be removed in 1.6.",
+            FutureWarning,
+            stacklevel=_outside_stacklevel(),
+        )
+    return {renames.get(k, k): v for k, v in entry.items()}
+
+
 # Built-in modalities' estimate options, which an instance replaces rather than merges.
 _WHOLE = frozenset({"method_kw", "psd_method_kw"})
 
@@ -123,6 +147,7 @@ def _get_params(config_file, modality, modality_params, instance=None):
         }
         for name, entry in entries.items():
             if isinstance(entry, dict):
+                entries[name] = entry = _renamed(split_modality(name)[0], entry)
                 for key in unset.get(name, ()):
                     entry.setdefault(key, None)
         config.update(entries)
@@ -142,6 +167,7 @@ def _get_params(config_file, modality, modality_params, instance=None):
         raise ValueError(f"Unknown modality {base!r}{named}, must be one of {list(config)}")
 
     def _merge(params, overrides, named_as):
+        overrides = _renamed(base, overrides)
         unknown = set(overrides) - set(params)
         if unknown:
             raise ValueError(

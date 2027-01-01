@@ -145,9 +145,9 @@ METHODS = (
 #: Source-space methods on fsaverage, as (label, modality, parameters).
 SOURCE_METHODS = [
     ("source_power (dSPM)", "source_power", {}),
-    ("source_power (MNE)", "source_power", {"method": "MNE"}),
-    ("source_power (sLORETA)", "source_power", {"method": "sLORETA"}),
-    ("source_power (eLORETA)", "source_power", {"method": "eLORETA"}),
+    ("source_power (MNE)", "source_power", {"inverse_method": "MNE"}),
+    ("source_power (sLORETA)", "source_power", {"inverse_method": "sLORETA"}),
+    ("source_power (eLORETA)", "source_power", {"inverse_method": "eLORETA"}),
     ("source_connectivity", "source_connectivity", {}),
     ("source_graph", "source_graph", {}),
 ]
