@@ -36,7 +36,7 @@ Tests run headless: the root `conftest.py` sets `QT_QPA_PLATFORM=offscreen`.
 | `src/mne_rt/_viewers.py` | the windows `record_main` opens: one `_Kind` each in `_KINDS` (opening, queue, timer, closing) |
 | `src/mne_rt/_saving.py`, `_report.py` | `RTStream.save`, `load_nf_data` and `create_report`, as mixins |
 | `src/mne_rt/_modality.py` | the `Modality` contract the loop runs (`needs`, `prepare`, a window), its registry, and the deprecated adapter for `_<name>` methods |
-| `src/mne_rt/modalities.py` | one `Modality` class per neurofeedback modality, its defaults in `__init__`; `ModalityMixin`, what they read from the stream |
+| `src/mne_rt/modalities.py` | one `Modality` class per neurofeedback modality, its defaults in `__init__`; `_ModalityMixin`, what they read from the stream |
 | `src/mne_rt/protocols/` | adaptive feedback protocols (`evaluate`, `reset`) |
 | `src/mne_rt/preprocessing/` | artifact correction (ASR, LMS, GEDAI, ORICA, Maxwell) and bad channels, as MNE's `mne.preprocessing` |
 | `src/mne_rt/io/` | `save_as_bids` and the BIDS files `RTStream.save` writes, as MNE's `mne.io` |

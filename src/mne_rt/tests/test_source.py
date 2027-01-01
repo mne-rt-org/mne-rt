@@ -457,12 +457,12 @@ def test_multi_label_roi_equals_mean_over_all_its_sources(fsaverage_volume_model
 
 
 def _modality_obj(tmp_path, params, **attrs):
-    """A minimal ModalityMixin carrying just what the source preps read."""
+    """A minimal _ModalityMixin carrying just what the source preps read."""
     import mne
 
-    from mne_rt.modalities import ModalityMixin
+    from mne_rt.modalities import _ModalityMixin
 
-    class _Fake(ModalityMixin):
+    class _Fake(_ModalityMixin):
         pass
 
     obj = _Fake()
@@ -529,7 +529,7 @@ def stub_source(monkeypatch):
     import mne_rt.modalities as modalities
 
     model = _StubModel()
-    monkeypatch.setattr(modalities.ModalityMixin, "_get_source_model", lambda self, **kw: model)
+    monkeypatch.setattr(modalities._ModalityMixin, "_get_source_model", lambda self, **kw: model)
     monkeypatch.setattr(
         modalities,
         "resolve_rois",
@@ -633,7 +633,7 @@ def test_phase_metric_refused_on_a_magnitude_estimate(tmp_path, monkeypatch):
     import mne_rt.modalities as modalities
 
     model = _StubModel(supports_kernel=False)
-    monkeypatch.setattr(modalities.ModalityMixin, "_get_source_model", lambda self, **kw: model)
+    monkeypatch.setattr(modalities._ModalityMixin, "_get_source_model", lambda self, **kw: model)
     monkeypatch.setattr(
         modalities,
         "resolve_rois",
@@ -1050,7 +1050,7 @@ def test_two_bands_share_one_source_model_and_kernel(tmp_path, monkeypatch):
         return real_roi_kernel(rois, mri_resolution=mri_resolution)
 
     model.roi_kernel = _counting_roi_kernel
-    monkeypatch.setattr(modalities.ModalityMixin, "_get_source_model", _fake_get_model)
+    monkeypatch.setattr(modalities._ModalityMixin, "_get_source_model", _fake_get_model)
     monkeypatch.setattr(
         modalities,
         "resolve_rois",
