@@ -25,6 +25,9 @@ PSDPlot
 SpectrogramPlot
     Live spectrogram: each window's spectrum as a scrolling column, in dB or
     relative to the baseline's (Qt + pyqtgraph).
+SessionMonitor
+    The session's state, read-only in a browser over HTTP, for an operator
+    outside the room (no Qt needed).
 SessionReplay
     Scrub or play through a saved session: raw data, features, rewards,
     markers and operator events in step.
@@ -70,6 +73,7 @@ _VIEWERS = {
     "PSDPlot": "psd_plot",
     "SpectrogramPlot": "spectrogram_plot",
     "RawPlot": "raw_plot",
+    "SessionMonitor": "monitor",
     "SessionReplay": "session_replay",
     "RunComparison": "run_comparison",
     "TFRPlot": "tfr_plot",
@@ -152,6 +156,7 @@ __all__ = [
     "PSDPlot",
     "SpectrogramPlot",
     "OperatorPanel",
+    "SessionMonitor",
     "SessionReplay",
     "RunComparison",
     "TopoPlot",

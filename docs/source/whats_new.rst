@@ -276,6 +276,8 @@ Bug fixes
 API changes
 ^^^^^^^^^^^
 
+- :class:`~mne_rt.viz.SessionMonitor` is in :mod:`mne_rt.viz` with the other viewers, though it needs no Qt;
+  ``mne_rt.SessionMonitor`` and ``mne_rt.monitor`` are deprecated and will be removed in 1.6.
 - :class:`~mne_rt.OSCSender` and :class:`~mne_rt.LSLSender` share one interface, :class:`~mne_rt.FeedbackSender`
   (``send``, ``send_all``, ``close``), which a new transport subclasses to go in ``record_main(outputs=)``;
   it gets the names as they are, or OSC's address-safe ones with ``address_safe_names = True``.

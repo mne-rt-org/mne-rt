@@ -3105,7 +3105,7 @@ class RTStream(ModalityMixin, _SaveMixin, _ReportMixin):
             address-safe), :class:`~mne_rt.LSLSender` (an LSL outlet; faster
             and more reliable than OSC for same-machine feedback) or your own
             subclass, each given the window's values through ``send_all``; and
-            :class:`~mne_rt.SessionMonitor`, which serves the session's
+            :class:`~mne_rt.viz.SessionMonitor`, which serves the session's
             state read-only over HTTP, for an operator outside the room.
 
             .. versionadded:: 1.4.0
