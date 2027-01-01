@@ -31,6 +31,8 @@ Enhancements
   section navigation; links to the old page's sections still lead to them.
 - The :ref:`decoding` page explains what a decoder computes (common spatial patterns, with its formula), how it is
   calibrated and validated, and what its probability becomes in a session.
+- The API pages list what a class inherits from an MNE-RT base (the modalities' :meth:`~mne_rt.Modality.fork`,
+  :class:`~mne_rt.viz.EvokedBrainPlot`'s methods), and their example tiles show a one-line hint.
 - Write your own neurofeedback feature as a :class:`~mne_rt.Modality` and give it to
   :meth:`~mne_rt.RTStream.record_main` beside the built-in modalities, or register it with
   :func:`~mne_rt.register_modality` to select it by name; see the

@@ -4,7 +4,7 @@
 
 .. autoclass:: {{ objname }}
 {%- if objname in with_inherited %}
-   :inherited-members:
+   :inherited-members: {{ inherited_stop }}
 {%- endif %}
 
    {% block methods %}
