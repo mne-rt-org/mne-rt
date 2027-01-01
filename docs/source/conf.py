@@ -241,7 +241,7 @@ sphinx_gallery_conf = {
 # Pages that moved, old path -> new path. Each old page sends visitors on.
 _moved_pages = {
     'tutorial.html': 'auto_tutorials/intro/10_overview.html',
-    'modalities.html': 'api.html',
+    'modalities.html': 'api/modalities.html',
     # Out of the API in 1.4: private helpers, reached through SessionContext.
     'generated/mne_rt.modalities.ModalityMixin.html': 'generated/mne_rt.SessionContext.html',
     # A viewer since 1.4, in mne_rt.viz.
@@ -286,7 +286,7 @@ def _old_modality_anchors():
     # underscores) and its title's.
     moved = {f'#modality-{k}': page[n] for n in page for k in {n, n.replace('_', '-')}}
     moved.update({f'#{title}': page[n] for title, n in _old_modality_titles.items()})
-    moved['#your-own-modality'] = moved['#custom-modalities'] = 'api.html#custom-modalities'
+    moved['#your-own-modality'] = moved['#custom-modalities'] = 'api/modalities.html#custom-modalities'
     return moved
 
 
