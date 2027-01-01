@@ -914,26 +914,39 @@ def test_instanced_names_round_trip_through_save(tmp_path, array_info):
 
 
 def test_osc_addresses_are_sanitised_and_distinct(tmp_path, array_info):
-    """'@' must not reach an OSC address, and the two must stay distinct."""
+    """'@' must not reach an OSC address, and the two must stay distinct; any
+    other FeedbackSender gets the names as they are, in the same session."""
+    from mne_rt import FeedbackSender
 
-    class _FakeOSC:
+    class _FakeOSC:  # 1.3's OSCSender shape, an object with send_all
         def __init__(self):
             self.sent = []
 
         def send_all(self, modalities, values):
             self.sent.append(list(modalities))
+            modalities.append("ts")  # a list, as 1.3 passed, and its own
 
-    sender = _FakeOSC()
-    _run_instanced(
+    class _Own(FeedbackSender):
+        def __init__(self):
+            self.sent = []
+
+        def send_all(self, modalities, values):
+            self.sent.append(list(modalities))
+            modalities.append("ts")  # the loop's own names are not changed by it
+
+    sender, own = _FakeOSC(), _Own()
+    nf = _run_instanced(
         tmp_path,
         array_info,
         ["sensor_power@alpha", "sensor_power@theta"],
-        outputs=[sender],
+        outputs=[sender, own],
     )
-    assert sender.sent
+    assert sender.sent and len(own.sent) == len(sender.sent)
     for names in sender.sent:
         assert names == ["sensor_power_alpha", "sensor_power_theta"]
         assert not any("@" in n for n in names)
+    assert all(names == ["sensor_power@alpha", "sensor_power@theta"] for names in own.sent)
+    assert nf.feedback_outputs == ["osc", "custom"]
 
 
 def test_per_instance_delays_are_recorded(tmp_path, array_info):
@@ -1562,10 +1575,25 @@ def test_each_failing_output_is_reported(tmp_path, array_info, monkeypatch):
         )
     finally:
         nf.save()
-    failures = [m for m in logged if "OSC send to" in m]
-    assert sorted(failures) == ["OSC send to a failed; continuing without it."] + [
-        "OSC send to b failed; continuing without it."
+    failures = [m for m in logged if "Sending feedback to" in m]
+    assert sorted(failures) == ["Sending feedback to a failed; continuing without it."] + [
+        "Sending feedback to b failed; continuing without it."
     ]
+
+
+def test_a_sender_that_cannot_be_named_is_still_dropped_alone():
+    """The failure warning names the sender in an except block: it must not raise."""
+    from mne_rt._acquisition import _sender_label
+
+    class _Unnamed:
+        @property
+        def target(self):
+            raise AttributeError("no _host")
+
+        def __repr__(self):
+            raise AttributeError("no stream_name")
+
+    assert _sender_label(_Unnamed()) == "_Unnamed"
 
 
 def test_the_psd_viewer_gets_the_windows_the_band_and_the_baseline(tmp_path, monkeypatch):

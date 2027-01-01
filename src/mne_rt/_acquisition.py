@@ -81,7 +81,6 @@ class _AcquisitionLoop:
     marker_start_condition: Any
     marker_stream: Any
     now: Any
-    osc_names: Any
     pick_rows: Any
     picks_all: Any
     poll_markers: Any
@@ -103,14 +102,13 @@ class _AcquisitionLoop:
     estimate_delays: Any
     gate_conditions: Any
     hist_queue: Any
-    lsl_senders: Any
     mods: Any
     monitors: Any
     modalities: Any
     nf_queue: Any
-    osc_senders: Any
     psd_queue: Any
     raw_queue: Any
+    senders: Any
     signal_smoothing: Any
     spec_queue: Any
     specs: Any
@@ -138,7 +136,6 @@ class _AcquisitionLoop:
         _marker_start_condition = self.marker_start_condition
         _marker_stream = self.marker_stream
         _now = self.now
-        _osc_names = self.osc_names
         _pick_rows = self.pick_rows
         _picks_all = self.picks_all
         _poll_markers = self.poll_markers
@@ -160,12 +157,11 @@ class _AcquisitionLoop:
         estimate_delays = self.estimate_delays
         gate_conditions = self.gate_conditions
         hist_queue = self.hist_queue
-        lsl_senders = self.lsl_senders
         mods = self.mods
         monitors = self.monitors
         modalities = self.modalities
         nf_queue = self.nf_queue
-        osc_senders = self.osc_senders
+        senders = self.senders
         psd_queue = self.psd_queue
         raw_queue = self.raw_queue
         signal_smoothing = self.signal_smoothing
@@ -605,29 +601,18 @@ class _AcquisitionLoop:
                 _send = _feedback_on and not _rejected
                 if _track_latency and _t_end > 0.0:
                     sess.lat_read.append(_t_read - _t_end + _stamp_lead)
-                for osc_sender in osc_senders if _send else ():
+                for sender, names in senders if _send else ():
                     try:
-                        osc_sender.send_all(_osc_names, _vals)
+                        # A new list each: a sender may change it, as 1.3's could.
+                        sender.send_all(list(names), _vals)
                     except Exception:
                         # Feedback must never take acquisition down, but silence is worse:
                         # report the first failure.
-                        if id(osc_sender) not in sess.send_warned:
-                            sess.send_warned.add(id(osc_sender))
+                        if id(sender) not in sess.send_warned:
+                            sess.send_warned.add(id(sender))
                             logger.warning(
-                                "OSC send to %s failed; continuing without it.",
-                                getattr(osc_sender, "target", osc_sender),
-                                exc_info=True,
-                            )
-
-                for lsl_sender in lsl_senders if _send else ():
-                    try:
-                        lsl_sender.push(_display_mods, _vals)
-                    except Exception:
-                        if id(lsl_sender) not in sess.send_warned:
-                            sess.send_warned.add(id(lsl_sender))
-                            logger.warning(
-                                "LSL push to %r failed; continuing without it.",
-                                getattr(lsl_sender, "stream_name", lsl_sender),
+                                "Sending feedback to %s failed; continuing without it.",
+                                _sender_label(sender),
                                 exc_info=True,
                             )
 
@@ -677,3 +662,15 @@ class _AcquisitionLoop:
             # interrupt included, leaves its final state.
             for _m in monitors:
                 _m._detach()
+
+
+def _sender_label(sender) -> str:
+    """How the failure warning names a sender: its address or its stream."""
+    try:  # in an except block of the send loop: it must not raise
+        for attr in ("target", "stream_name"):
+            value = getattr(sender, attr, None)
+            if value is not None:
+                return str(value)
+        return repr(sender)
+    except Exception:
+        return type(sender).__name__

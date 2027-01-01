@@ -200,6 +200,7 @@ Feedback output
    :toctree: generated/
    :nosignatures:
 
+   mne_rt.FeedbackSender
    mne_rt.OSCSender
    mne_rt.LSLSender
 
