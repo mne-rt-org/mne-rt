@@ -110,7 +110,7 @@ autodoc_mock_imports = _MOCK_MODULES
 project = 'MNE-RT'
 copyright = '2024-2027, Payam S. Shabestari'
 author = 'Payam S. Shabestari'
-release = '1.3.1'
+release = '1.4.0'
 
 # General configuration
 
