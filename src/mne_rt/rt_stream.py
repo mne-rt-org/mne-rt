@@ -2925,7 +2925,7 @@ class RTStream(_ModalityMixin, _SaveMixin, _ReportMixin):
             per-modality traces are kept, not replaced.
 
             Combining features whose units differ by orders of magnitude (band
-            power in V²/Hz against a dimensionless laterality index, say)
+            power in V² against a dimensionless laterality index, say)
             requires ``normalize=True``; otherwise the largest-scale
             feature dominates, and a warning is issued.
             See :mod:`mne_rt.combiners`.
@@ -3553,7 +3553,7 @@ class RTStream(_ModalityMixin, _SaveMixin, _ReportMixin):
             elif not zscore_normalize:
                 warn(
                     f"{type(combiner).__name__} blends its features in their native units. "
-                    "If they differ in scale — band power is ~1e-11 V²/Hz while a laterality "
+                    "If they differ in scale — band power is ~1e-11 V² while a laterality "
                     "index is ~1 — the largest one dominates the combined value. Pass "
                     "normalize=True, or use ZScoredNormCombiner, if that applies "
                     "to the modalities you are combining.",

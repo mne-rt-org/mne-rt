@@ -36,24 +36,37 @@ class TestWeightedSumCombiner:
             pytest.param({"a": 0.6, "b": 0.4}, {"a": 1.0, "b": 1.0}, 1.0, id="normalised"),
             pytest.param({"a": 3.0, "b": 1.0}, {"a": 2.0, "b": 0.0}, 1.5, id="asymmetric"),
             pytest.param({"a": 1.0, "b": 1.0}, {"a": 4.0}, 4.0, id="missing_skipped"),
+            # A negative weight subtracts its feature; the sizes divide.
+            pytest.param({"a": 1.0, "b": -1.0}, {"a": 3.0, "b": 1.0}, 1.0, id="weights_cancel"),
+            pytest.param({"a": 0.4, "b": -0.6}, {"a": 1.0, "b": 0.0}, 0.4, id="negative_sum"),
+            pytest.param({"a": 1.0, "b": -0.5}, {"a": 2.0, "b": 1.0}, 1.0, id="docstring"),
         ],
     )
     def test_weighted_mean(self, weights, values, expected):
-        """Σ wᵢ xᵢ / Σ wᵢ over the features present."""
+        """Σ wᵢ xᵢ / Σ |wᵢ| over the features present."""
         assert math.isclose(WeightedSumCombiner(weights=weights).combine(values), expected)
 
     @pytest.mark.parametrize(
-        "weights, values",
+        "weights, values, why",
         [
-            pytest.param({"x": 1.0, "y": 1.0}, {"a": 1.0}, id="all_missing"),
-            pytest.param({"a": 1.0, "b": -1.0}, {"a": 3.0, "b": 3.0}, id="weights_cancel"),
+            pytest.param({"x": 1.0, "y": 1.0}, {"a": 1.0}, "none of", id="all_missing"),
+            pytest.param({"a": 0.0, "x": 1.0}, {"a": 3.0}, "all zero", id="zero_weights"),
         ],
     )
-    def test_no_weight_to_divide_by_warns_and_gives_zero(self, weights, values):
+    def test_no_weight_to_divide_by_warns_and_gives_zero(self, weights, values, why):
         c = WeightedSumCombiner(weights=weights)
         assert set(c.features) == set(weights)
-        with pytest.warns(RuntimeWarning):
+        with pytest.warns(RuntimeWarning, match=why):
             assert c.combine(values) == 0.0
+        assert c.contributions(values) is None
+
+    def test_a_feature_with_a_negative_weight_pulls_the_value_down(self):
+        """Its rise lowers the value, whatever the weights sum to."""
+        for weights in ({"a": 1.0, "b": -1.0}, {"a": 0.4, "b": -0.6}, {"a": 1.0, "b": -0.2}):
+            c = WeightedSumCombiner(weights=weights)
+            low, high = c.combine({"a": 1.0, "b": 0.0}), c.combine({"a": 1.0, "b": 1.0})
+            assert high < low
+            assert c.combine({"a": 2.0, "b": 0.0}) > low  # and the other still pushes up
 
 
 # GeometricMeanCombiner

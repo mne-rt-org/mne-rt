@@ -147,15 +147,18 @@ class FeatureCombiner:
 
 
 class WeightedSumCombiner(FeatureCombiner):
-    """Weighted linear combination of feature values.
+    r"""Weighted linear combination of feature values.
 
-    Computes the weight-normalised linear blend::
+    Computes the weight-normalised linear blend:
 
-        mixed = Σ(wᵢ · xᵢ) / Σ(wᵢ)
+    .. math::
 
-    where the sum runs only over features present in *values*.  Normalising by
-    the sum of active weights means the result is unaffected by how many
-    features are missing in a given window.
+        m = \frac{\sum_i w_i \, x_i}{\sum_i \lvert w_i \rvert}
+
+    where the sums run only over the features present in *values*.  Normalising by
+    the sum of the active weights' sizes means the result is unaffected by how
+    many features are missing in a given window, and a negative weight
+    subtracts its feature without changing the sign of the others.
 
     Parameters
     ----------
@@ -168,7 +171,12 @@ class WeightedSumCombiner(FeatureCombiner):
     Notes
     -----
     Returns ``0.0`` if none of the specified features are present in *values*,
-    with a :mod:`warnings` message.
+    or all of theirs are zero, with a :mod:`warnings` message.
+
+    .. versionchanged:: 1.4.0
+        Divided by the sum of the weights' absolute values, no longer by their
+        sum: weights summing to zero gave ``0.0``, and weights summing below
+        zero flipped the combined value's sign.
 
     Examples
     --------
@@ -187,6 +195,8 @@ class WeightedSumCombiner(FeatureCombiner):
         combiner = WeightedSumCombiner(
             weights={"sensor_power": 1.0, "entropy": -0.5}
         )
+        mixed = combiner.combine({"sensor_power": 2.0, "entropy": 1.0})
+        # mixed = (1.0*2.0 - 0.5*1.0) / 1.5 = 1.0
     """
 
     def __init__(self, weights: dict[str, float]) -> None:
@@ -206,26 +216,24 @@ class WeightedSumCombiner(FeatureCombiner):
         -------
         mixed : float
         """
-        total_weight = 0.0
-        weighted_sum = 0.0
-        for feat, w in self.weights.items():
-            if feat in values:
-                weighted_sum += w * values[feat]
-                total_weight += w
-
+        present = {f: w for f, w in self.weights.items() if f in values}
+        # The weights' sizes: a signed sum cancels, or turns negative and flips
+        # the value, when a weight subtracts its feature.
+        total_weight = sum(abs(w) for w in present.values())
         if total_weight == 0.0:
+            why = (
+                f"none of the specified features ({list(self.weights)}) were present in values"
+                if not present
+                else f"the weights of the present features ({list(present)}) are all zero"
+            )
             warnings.warn(
-                f"{type(self).__name__}: none of the specified features "
-                f"({list(self.weights)}) were present in values — returning 0.0.",
-                RuntimeWarning,
-                stacklevel=2,
+                f"{type(self).__name__}: {why} — returning 0.0.", RuntimeWarning, stacklevel=2
             )
             return 0.0
-
-        return weighted_sum / total_weight
+        return sum(w * values[f] for f, w in present.items()) / total_weight
 
     def contributions(self, values: dict[str, float]) -> Optional[dict[str, float]]:
-        """Each feature's ``weight * value / sum(weights)``.
+        """Each feature's ``weight * value / sum(abs(weights))``.
 
         Parameters
         ----------
@@ -239,20 +247,23 @@ class WeightedSumCombiner(FeatureCombiner):
             ``None`` when no weighted feature is present.
         """
         present = {f: w for f, w in self.weights.items() if f in values}
-        total = sum(present.values())
+        total = sum(abs(w) for w in present.values())
         if total == 0.0:
             return None
         return {f: w * values[f] / total for f, w in present.items()}
 
 
 class GeometricMeanCombiner(FeatureCombiner):
-    """Geometric mean of (positive) feature values.
+    r"""Geometric mean of (positive) feature values.
 
-    Computes the weighted geometric mean::
+    Computes the weighted geometric mean:
 
-        mixed = exp( Σ(wᵢ · log(max(xᵢ, floor))) / Σ(wᵢ) )
+    .. math::
 
-    with uniform weights ``wᵢ = 1`` when *weights* is ``None``.  Input values
+        m = \exp\left(\frac{\sum_i w_i \log \max(x_i, f)}{\sum_i w_i}\right)
+
+    with :math:`f` the *floor*, and uniform weights :math:`w_i = 1` when
+    *weights* is ``None``.  Input values
     are clipped to *floor* before the log transform so that zero or negative
     inputs do not cause ``NaN`` or ``−inf``.
 
@@ -369,15 +380,17 @@ class GeometricMeanCombiner(FeatureCombiner):
 
 
 class ZScoredNormCombiner(FeatureCombiner):
-    """Euclidean norm after online z-score normalisation of each feature.
+    r"""Euclidean norm after online z-score normalisation of each feature.
 
     Each feature stream is independently normalised using the mean and standard
-    deviation estimated from the first *warmup* windows::
+    deviation estimated from the first *warmup* windows:
 
-        zᵢ = (xᵢ − μᵢ) / σᵢ
-        mixed = ‖z‖ / √n  =  sqrt(Σ zᵢ²) / sqrt(n)
+    .. math::
 
-    Dividing by ``√n`` keeps the output near **1** when all features hover at
+        z_i = \frac{x_i - \mu_i}{\sigma_i}, \qquad
+        m = \frac{\lVert z \rVert}{\sqrt{n}} = \sqrt{\frac{1}{n} \sum_{i=1}^{n} z_i^2}
+
+    Dividing by :math:`\sqrt{n}` keeps the output near **1** when all features hover at
     their baseline mean, and it grows when *any* feature deviates — making it
     a natural "how different from baseline are we?" score.
 
@@ -521,10 +534,12 @@ class ZScoredNormCombiner(FeatureCombiner):
 
 
 class LearnedCombiner(FeatureCombiner):
-    """Data-driven combination via a fitted sklearn-compatible estimator.
+    r"""Data-driven combination via a fitted sklearn-compatible estimator.
 
-    Assembles the feature vector ``[x₁, x₂, …, xₙ]`` (in *features* order),
-    calls ``estimator.predict([[x₁, …, xₙ]])``, and returns the scalar result.
+    Assembles the feature vector :math:`x = (x_1, \ldots, x_n)` (in *features*
+    order) and returns the fitted model's prediction, :math:`m = f(x)`: for a
+    linear model, :math:`m = \beta_0 + \sum_i \beta_i x_i`, whose terms
+    :meth:`contributions` returns.
     Any ``sklearn``-style regressor works out of the box.  For classifiers,
     wrap ``predict_proba`` in a small adapter so the interface matches.
 

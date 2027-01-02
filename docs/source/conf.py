@@ -388,6 +388,7 @@ _card_hints = {
     'ex_erp_plots': 'Evoked responses built up trial by trial.',
     'ex_motor_imagery_decode': 'Imagined left and right hand movement, classified live.',
     'ex_sensor_connectivity': 'Coherence against imaginary coherence when one source reaches two channels.',
+    'ex_combining_features': 'Two features, one feedback value: three combiners on the same windows.',
     'ex_evoked_sources_live': "An auditory response averaged live, and the epochs its sources need.",
     'ex_custom_modality': 'A feature of your own, here the 1/f exponent, fed back as the built-in ones are.',
     'ex_why_source_space': 'Two occipital regions that every electrode mixes, separated in source space.',
