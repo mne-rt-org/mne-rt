@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Real-time M/EEG signal processing, from amplifier to 3-D brain display</strong>
+  <strong>Real-time M/EEG in Python, from the amplifier to the feedback</strong>
 </p>
 
 <p align="center">
@@ -19,38 +19,48 @@
 </p>
 
 <p align="center">
-  <a href="https://mne-rt-org.github.io/mne-rt/dev/get_started.html">Get started</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/stable/install.html">Install</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/stable/tutorial.html">Tutorials</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/stable/auto_examples/index.html">Examples</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/stable/visualization.html">Live viewers</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/stable/api.html">API</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/stable/whats_new.html">What's new</a>
+  <a href="https://mne-rt-org.github.io/mne-rt/dev/get_started.html"><strong>Get started</strong></a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/dev/install.html">Installation</a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/dev/documentation/index.html">Documentation</a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/dev/api.html">API Reference</a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/dev/whats_new.html">What's new</a>
 </p>
 
 ---
 
-**MNE-RT** is a Python framework for closed-loop **neurofeedback, BCI and
-real-time monitoring** with M/EEG. Built on [MNE-Python](https://mne.tools),
+**MNE-RT** is an open-source Python library for real-time M/EEG signal
+processing and analysis, built on [MNE-Python](https://mne.tools),
 [MNE-LSL](https://mne.tools/mne-lsl) and
-[MNE-Connectivity](https://mne.tools/mne-connectivity), it covers the whole loop
-in one API: acquisition, online artifact correction, neural features in sensor
-and source space, adaptive feedback, live displays and BIDS-compatible saving.
+[MNE-Connectivity](https://mne.tools/mne-connectivity). It covers the whole
+real-time pipeline, from the amplifier to a 3-D brain display, in one API made
+for neurofeedback, BCI, and clinical or basic-science monitoring.
 
 | | |
 |---|---|
-| **22 neural feature modalities** | band power, ERD/ERS, laterality, Hjorth, microstates, CFC, connectivity, graph Laplacian, … in sensor and source space |
-| **10 adaptive protocols** | z-score, threshold, percentile, staircase, operant, RL, sham, multi-band, cross-session transfer |
-| **5 online artifact correctors** | ASR, adaptive LMS, GEDAI, ORICA, real-time Maxwell/SSS (MEG) |
-| **10 live viewers** | raw, NF signal, epochs, topomap, 3-D brain, butterfly, ERP comparison, ERP sensor grid, TFR, connectivity |
-| **Feedback output** | OSC (Max/MSP, SuperCollider) and LSL (PsychoPy, OpenViBE, BCI2000) |
-| **No hardware needed** | a mock mode replays a recording through LSL, for the whole pipeline |
+| [**Neurofeedback**](https://mne-rt-org.github.io/mne-rt/dev/auto_tutorials/features/index.html) | 22 features in sensor or source space, rewarded by adaptive or sham protocols and sent over OSC or LSL |
+| [**BCI and decoding**](https://mne-rt-org.github.io/mne-rt/dev/decoding.html) | a classifier trained on calibration epochs with MNE and scikit-learn, queried every window, and epochs averaged live as they arrive |
+| [**Artifact correction**](https://mne-rt-org.github.io/mne-rt/dev/denoising.html) | ASR, online ICA, adaptive LMS, GEDAI and Maxwell filtering as data arrive, with bad channels and bad windows flagged |
+| [**Monitoring and quality**](https://mne-rt-org.github.io/mne-rt/dev/viz/operatorpanel.html) | each channel's quality, the session's state, pauses, marks and notes; and read-only, in a browser elsewhere |
+| [**Studies and replay**](https://mne-rt-org.github.io/mne-rt/dev/auto_examples/index.html#study-design) | blocks, sham and transfer runs, saved in BIDS; any session replayed window by window, and a subject's runs compared |
+| [**Live viewers**](https://mne-rt-org.github.io/mne-rt/dev/visualization.html) | sixteen windows, from raw traces and evoked responses to the 3-D brain and the spectrum over time |
+
+**A session, end to end.** The participant's EEG or MEG reaches MNE-RT over
+LSL. Once, before the loop, the baseline finds the bad channels and fits the
+artifact models, the source kernel and the protocol's reference. Then every
+window is cleaned, its features extracted and combined, and judged by the
+protocol; the feedback goes over OSC or LSL to PsychoPy, Unity or Max, and the
+task's markers come back over LSL. The live viewers and the operator panel show
+the session as it runs, and every window is saved in BIDS, to be replayed and
+compared after the session. See [how a session runs](https://mne-rt-org.github.io/mne-rt/dev/documentation/session.html).
+
+No amplifier is needed to try it: a recording played back over LSL stands in
+for one, through the whole pipeline.
 
 ## Installation
 
 ```bash
 pip install "mne-rt[pyqt6]"          # or: conda install -c conda-forge mne-rt pyqt6
-mne-rt demo                          # a 2-minute mock neurofeedback session
+mne-rt demo                          # a 2-minute session on a played-back recording
 ```
 
 <details>
@@ -79,31 +89,42 @@ cd mne-rt && pip install -e ".[dev,pyqt6]"
 from mne_rt import RTStream
 from mne_rt.protocols import ZScoreProtocol
 
-nf = RTStream(subject_id="sub01", session="01", subjects_dir="/data/subjects",
-              montage="easycap-M1")
-nf.connect_to_lsl(mock_lsl=True)    # a live LSL stream, or a replayed file
-nf.record_baseline(duration=120)    # bad channels, ICA, noise covariance
+nf = RTStream(
+    "01",                          # the participant
+    session="01",
+    subjects_dir="nf_data",        # where everything is saved
+    montage="easycap-M1",
+    bandpass_freq=(1.0, 40.0),     # applied to the stream as it arrives
+    notch_freq=50.0,
+)
+nf.connect_to_lsl(mock_lsl=True)   # an amplifier: stream_name="MyAmp"
+nf.record_baseline(baseline_duration=60)
+nf.find_bad_channels()             # leaves them out of the session
 nf.record_main(
     duration=300,
-    modality=["sensor_power", "erd_ers"],
+    modality="sensor_power",       # alpha power, 8 to 13 Hz
     protocol=ZScoreProtocol(direction="up", zscore_threshold=0.5),
-    viewers=["nf", "raw", "topo"],
 )
-nf.save()                           # BIDS-compatible JSON + TSV
 ```
 
+Every half second, the alpha power of the last second is computed and
+rewarded when it is half a standard deviation above its running mean. The
+session is saved under `subjects_dir` in BIDS; `nf.create_report()` makes its
+HTML report. [Get started](https://mne-rt-org.github.io/mne-rt/dev/get_started.html) goes through it step by step.
+
 <details>
-<summary>The same from the command line</summary>
+<summary>From the command line</summary>
 
 ```bash
 mne-rt demo --duration 60 --modality sensor_power erd_ers
-mne-rt baseline --subject sub01 --subjects-dir /data --session 01
-mne-rt run --subject sub01 --subjects-dir /data --duration 600 \
-           --modality sensor_power erd_ers --artifact-correction asr \
-           --topo --brain
+mne-rt baseline --subject 01 --session 01 --subjects-dir nf_data --mock --duration 60
+mne-rt run --subject 01 --session 01 --subjects-dir nf_data --mock --duration 300 \
+           --modality sensor_power --zscore-threshold 0.5
 ```
 
-See the [CLI reference](https://mne-rt-org.github.io/mne-rt/stable/cli.html).
+A similar session, without the band-pass, the notch or the bad-channel search,
+which the command line does not offer yet. With an amplifier, pass
+`--stream-name` in place of `--mock`. See the [command line reference](https://mne-rt-org.github.io/mne-rt/dev/cli.html).
 
 </details>
 
@@ -130,6 +151,12 @@ bugs to [GitHub Issues](https://github.com/mne-rt-org/mne-rt/issues) (see
 [SUPPORT.md](https://github.com/mne-rt-org/mne-rt/blob/main/SUPPORT.md) for what to include). Contributions are welcome: see
 [CONTRIBUTING.md](https://github.com/mne-rt-org/mne-rt/blob/main/CONTRIBUTING.md) and our [Code of Conduct](https://github.com/mne-rt-org/mne-rt/blob/main/CODE_OF_CONDUCT.md).
 
+## Citing
+
+If MNE-RT helped your research, please cite it as [the documentation
+says](https://mne-rt-org.github.io/mne-rt/dev/documentation/citing.html); GitHub's "Cite this repository" reads the
+same from [CITATION.cff](https://github.com/mne-rt-org/mne-rt/blob/main/CITATION.cff).
+
 ## Acknowledgements
 
 <p align="center">
@@ -140,7 +167,7 @@ bugs to [GitHub Issues](https://github.com/mne-rt-org/mne-rt/issues) (see
 
 ## License
 
-[BSD 3-Clause](https://github.com/mne-rt-org/mne-rt/blob/main/LICENSE) © 2024–2026 Payam S. Shabestari
+[BSD 3-Clause](https://github.com/mne-rt-org/mne-rt/blob/main/LICENSE) © 2024–2027 Payam S. Shabestari
 
 <details>
 <summary>Note on the optional <code>gedai</code> dependency</summary>
