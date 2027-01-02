@@ -19,11 +19,11 @@
 </p>
 
 <p align="center">
-  <a href="https://mne-rt-org.github.io/mne-rt/dev/get_started.html"><strong>Get started</strong></a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/dev/install.html">Installation</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/dev/documentation/index.html">Documentation</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/dev/api.html">API Reference</a> ·
-  <a href="https://mne-rt-org.github.io/mne-rt/dev/whats_new.html">What's new</a>
+  <a href="https://mne-rt-org.github.io/mne-rt/stable/get_started.html"><strong>Get started</strong></a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/stable/install.html">Installation</a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/stable/documentation/index.html">Documentation</a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/stable/api.html">API Reference</a> ·
+  <a href="https://mne-rt-org.github.io/mne-rt/stable/whats_new.html">What's new</a>
 </p>
 
 ---
@@ -37,12 +37,12 @@ for neurofeedback, BCI, and clinical or basic-science monitoring.
 
 | | |
 |---|---|
-| [**Neurofeedback**](https://mne-rt-org.github.io/mne-rt/dev/auto_tutorials/features/index.html) | 22 features in sensor or source space, rewarded by adaptive or sham protocols and sent over OSC or LSL |
-| [**BCI and decoding**](https://mne-rt-org.github.io/mne-rt/dev/decoding.html) | a classifier trained on calibration epochs with MNE and scikit-learn, queried every window, and epochs averaged live as they arrive |
-| [**Artifact correction**](https://mne-rt-org.github.io/mne-rt/dev/denoising.html) | ASR, online ICA, adaptive LMS, GEDAI and Maxwell filtering as data arrive, with bad channels and bad windows flagged |
-| [**Monitoring and quality**](https://mne-rt-org.github.io/mne-rt/dev/viz/operatorpanel.html) | each channel's quality, the session's state, pauses, marks and notes; and read-only, in a browser elsewhere |
-| [**Studies and replay**](https://mne-rt-org.github.io/mne-rt/dev/auto_examples/index.html#study-design) | blocks, sham and transfer runs, saved in BIDS; any session replayed window by window, and a subject's runs compared |
-| [**Live viewers**](https://mne-rt-org.github.io/mne-rt/dev/visualization.html) | sixteen windows, from raw traces and evoked responses to the 3-D brain and the spectrum over time |
+| [**Neurofeedback**](https://mne-rt-org.github.io/mne-rt/stable/auto_tutorials/features/index.html) | 22 features in sensor or source space, rewarded by adaptive or sham protocols and sent over OSC or LSL |
+| [**BCI and decoding**](https://mne-rt-org.github.io/mne-rt/stable/decoding.html) | a classifier trained on calibration epochs with MNE and scikit-learn, queried every window, and epochs averaged live as they arrive |
+| [**Artifact correction**](https://mne-rt-org.github.io/mne-rt/stable/denoising.html) | ASR, online ICA, adaptive LMS, GEDAI and Maxwell filtering as data arrive, with bad channels and bad windows flagged |
+| [**Monitoring and quality**](https://mne-rt-org.github.io/mne-rt/stable/viz/operatorpanel.html) | each channel's quality, the session's state, pauses, marks and notes; and read-only, in a browser elsewhere |
+| [**Studies and replay**](https://mne-rt-org.github.io/mne-rt/stable/auto_examples/index.html#study-design) | blocks, sham and transfer runs, saved in BIDS; any session replayed window by window, and a subject's runs compared |
+| [**Live viewers**](https://mne-rt-org.github.io/mne-rt/stable/visualization.html) | sixteen windows, from raw traces and evoked responses to the 3-D brain and the spectrum over time |
 
 **A session, end to end.** The participant's EEG or MEG reaches MNE-RT over
 LSL. Once, before the loop, the baseline finds the bad channels and fits the
@@ -51,7 +51,7 @@ window is cleaned, its features extracted and combined, and judged by the
 protocol; the feedback goes over OSC or LSL to PsychoPy, Unity or Max, and the
 task's markers come back over LSL. The live viewers and the operator panel show
 the session as it runs, and every window is saved in BIDS, to be replayed and
-compared after the session. See [how a session runs](https://mne-rt-org.github.io/mne-rt/dev/documentation/session.html).
+compared after the session. See [how a session runs](https://mne-rt-org.github.io/mne-rt/stable/documentation/session.html).
 
 No amplifier is needed to try it: a recording played back over LSL stands in
 for one, through the whole pipeline.
@@ -110,7 +110,7 @@ nf.record_main(
 Every half second, the alpha power of the last second is computed and
 rewarded when it is half a standard deviation above its running mean. The
 session is saved under `subjects_dir` in BIDS; `nf.create_report()` makes its
-HTML report. [Get started](https://mne-rt-org.github.io/mne-rt/dev/get_started.html) goes through it step by step.
+HTML report. [Get started](https://mne-rt-org.github.io/mne-rt/stable/get_started.html) goes through it step by step.
 
 <details>
 <summary>From the command line</summary>
@@ -124,7 +124,7 @@ mne-rt run --subject 01 --session 01 --subjects-dir nf_data --mock --duration 30
 
 A similar session, without the band-pass, the notch or the bad-channel search,
 which the command line does not offer yet. With an amplifier, pass
-`--stream-name` in place of `--mock`. See the [command line reference](https://mne-rt-org.github.io/mne-rt/dev/cli.html).
+`--stream-name` in place of `--mock`. See the [command line reference](https://mne-rt-org.github.io/mne-rt/stable/cli.html).
 
 </details>
 
@@ -154,7 +154,7 @@ bugs to [GitHub Issues](https://github.com/mne-rt-org/mne-rt/issues) (see
 ## Citing
 
 If MNE-RT helped your research, please cite it as [the documentation
-says](https://mne-rt-org.github.io/mne-rt/dev/documentation/citing.html); GitHub's "Cite this repository" reads the
+says](https://mne-rt-org.github.io/mne-rt/stable/documentation/citing.html); GitHub's "Cite this repository" reads the
 same from [CITATION.cff](https://github.com/mne-rt-org/mne-rt/blob/main/CITATION.cff).
 
 ## Acknowledgements
