@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.ErdErs
+=========================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: ErdErs
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~ErdErs.__init__
+      ~ErdErs.fork
+      ~ErdErs.prepare
+      ~ErdErs.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~ErdErs.name
+      ~ErdErs.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.ErdErs
+   :add-heading: Examples using ``ErdErs``

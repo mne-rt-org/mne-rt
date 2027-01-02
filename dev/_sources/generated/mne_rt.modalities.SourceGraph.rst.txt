@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.SourceGraph
+==============================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: SourceGraph
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SourceGraph.__init__
+      ~SourceGraph.fork
+      ~SourceGraph.prepare
+      ~SourceGraph.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SourceGraph.name
+      ~SourceGraph.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.SourceGraph
+   :add-heading: Examples using ``SourceGraph``

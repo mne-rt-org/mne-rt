@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.Hjorth
+=========================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: Hjorth
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~Hjorth.__init__
+      ~Hjorth.fork
+      ~Hjorth.prepare
+      ~Hjorth.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~Hjorth.name
+      ~Hjorth.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.Hjorth
+   :add-heading: Examples using ``Hjorth``

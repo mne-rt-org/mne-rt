@@ -1,0 +1,35 @@
+﻿mne\_rt.Modality
+================
+
+.. currentmodule:: mne_rt
+
+.. autoclass:: Modality
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~Modality.__init__
+      ~Modality.fork
+      ~Modality.prepare
+      ~Modality.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~Modality.name
+      ~Modality.needs
+   
+   
+
+.. minigallery:: mne_rt.Modality
+   :add-heading: Examples using ``Modality``

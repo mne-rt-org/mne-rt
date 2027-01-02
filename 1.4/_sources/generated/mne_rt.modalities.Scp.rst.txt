@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.Scp
+======================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: Scp
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~Scp.__init__
+      ~Scp.fork
+      ~Scp.prepare
+      ~Scp.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~Scp.name
+      ~Scp.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.Scp
+   :add-heading: Examples using ``Scp``

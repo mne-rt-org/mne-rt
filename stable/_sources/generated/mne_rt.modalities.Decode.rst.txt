@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.Decode
+=========================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: Decode
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~Decode.__init__
+      ~Decode.fork
+      ~Decode.prepare
+      ~Decode.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~Decode.name
+      ~Decode.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.Decode
+   :add-heading: Examples using ``Decode``

@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.ArgmaxFreq
+=============================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: ArgmaxFreq
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~ArgmaxFreq.__init__
+      ~ArgmaxFreq.fork
+      ~ArgmaxFreq.prepare
+      ~ArgmaxFreq.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~ArgmaxFreq.name
+      ~ArgmaxFreq.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.ArgmaxFreq
+   :add-heading: Examples using ``ArgmaxFreq``

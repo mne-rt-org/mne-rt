@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.SensorPower
+==============================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: SensorPower
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SensorPower.__init__
+      ~SensorPower.fork
+      ~SensorPower.prepare
+      ~SensorPower.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SensorPower.name
+      ~SensorPower.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.SensorPower
+   :add-heading: Examples using ``SensorPower``

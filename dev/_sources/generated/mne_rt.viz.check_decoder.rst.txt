@@ -1,0 +1,9 @@
+﻿mne\_rt.viz.check\_decoder
+==========================
+
+.. currentmodule:: mne_rt.viz
+
+.. autofunction:: check_decoder
+
+.. minigallery:: mne_rt.viz.check_decoder
+   :add-heading: Examples using ``check_decoder``

@@ -1,0 +1,35 @@
+﻿mne\_rt.viz.NFPlot
+==================
+
+.. currentmodule:: mne_rt.viz
+
+.. autoclass:: NFPlot
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~NFPlot.__init__
+      ~NFPlot.add_window
+      ~NFPlot.history
+      ~NFPlot.push
+      ~NFPlot.set_feedback_paused
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~NFPlot.closed
+   
+   
+
+.. minigallery:: mne_rt.viz.NFPlot
+   :add-heading: Examples using ``NFPlot``

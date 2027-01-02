@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.PeakAlphaFreq
+================================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: PeakAlphaFreq
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~PeakAlphaFreq.__init__
+      ~PeakAlphaFreq.fork
+      ~PeakAlphaFreq.prepare
+      ~PeakAlphaFreq.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~PeakAlphaFreq.name
+      ~PeakAlphaFreq.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.PeakAlphaFreq
+   :add-heading: Examples using ``PeakAlphaFreq``

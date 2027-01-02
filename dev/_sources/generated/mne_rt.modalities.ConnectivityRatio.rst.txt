@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.ConnectivityRatio
+====================================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: ConnectivityRatio
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~ConnectivityRatio.__init__
+      ~ConnectivityRatio.fork
+      ~ConnectivityRatio.prepare
+      ~ConnectivityRatio.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~ConnectivityRatio.name
+      ~ConnectivityRatio.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.ConnectivityRatio
+   :add-heading: Examples using ``ConnectivityRatio``

@@ -1,0 +1,44 @@
+﻿mne\_rt.viz.SessionReplay
+=========================
+
+.. currentmodule:: mne_rt.viz
+
+.. autoclass:: SessionReplay
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SessionReplay.__init__
+      ~SessionReplay.add_note
+      ~SessionReplay.export
+      ~SessionReplay.pause
+      ~SessionReplay.play
+      ~SessionReplay.remove_note
+      ~SessionReplay.scale_raw
+      ~SessionReplay.seek
+      ~SessionReplay.set_raw_channels
+      ~SessionReplay.show_all
+      ~SessionReplay.step
+      ~SessionReplay.window_at
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SessionReplay.closed
+      ~SessionReplay.debrief
+      ~SessionReplay.time
+   
+   
+
+.. minigallery:: mne_rt.viz.SessionReplay
+   :add-heading: Examples using ``SessionReplay``

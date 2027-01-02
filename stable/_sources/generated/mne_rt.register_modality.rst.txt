@@ -1,0 +1,9 @@
+﻿mne\_rt.register\_modality
+==========================
+
+.. currentmodule:: mne_rt
+
+.. autofunction:: register_modality
+
+.. minigallery:: mne_rt.register_modality
+   :add-heading: Examples using ``register_modality``

@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.SensorConnectivity
+=====================================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: SensorConnectivity
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SensorConnectivity.__init__
+      ~SensorConnectivity.fork
+      ~SensorConnectivity.prepare
+      ~SensorConnectivity.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SensorConnectivity.name
+      ~SensorConnectivity.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.SensorConnectivity
+   :add-heading: Examples using ``SensorConnectivity``

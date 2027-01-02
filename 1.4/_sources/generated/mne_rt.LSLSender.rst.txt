@@ -1,0 +1,39 @@
+﻿mne\_rt.LSLSender
+=================
+
+.. currentmodule:: mne_rt
+
+.. autoclass:: LSLSender
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~LSLSender.__init__
+      ~LSLSender.close
+      ~LSLSender.push
+      ~LSLSender.push_value
+      ~LSLSender.send
+      ~LSLSender.send_all
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~LSLSender.address_safe_names
+      ~LSLSender.channel_labels
+      ~LSLSender.n_channels
+   
+   
+
+.. minigallery:: mne_rt.LSLSender
+   :add-heading: Examples using ``LSLSender``

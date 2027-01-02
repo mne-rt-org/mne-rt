@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.CfcSensor
+============================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: CfcSensor
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~CfcSensor.__init__
+      ~CfcSensor.fork
+      ~CfcSensor.prepare
+      ~CfcSensor.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~CfcSensor.name
+      ~CfcSensor.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.CfcSensor
+   :add-heading: Examples using ``CfcSensor``

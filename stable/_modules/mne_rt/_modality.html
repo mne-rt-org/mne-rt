@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>mne_rt._modality &#8212; MNE-RT</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  
+  <link href="../../_static/styles/theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=0337e031" />
+  
+  
+  <script defer src="../../_static/scripts/fontawesome.js?digest=366ec14ee10bffa6bf17"></script>
+  
+  <link rel=preload as=script href="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
+<link rel=preload as=script href="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
+
+    <script src="../../_static/documentation_options.js?v=0ed52906"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/mne_rt/_modality';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.26.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://mne-rt-org.github.io/mne-rt/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.4';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  
+  <dialog id="pst-search-dialog" tabindex="-1">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../../_static/mne_rt_logo.png" class="logo__image only-light" alt="MNE-RT - Home"/>
+    <img src="../../_static/mne_rt_logo_dark.png" class="logo__image only-dark pst-js-only" alt="MNE-RT - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../documentation/index.html">
+    Documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API Reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../whats_new.html">
+    What’s new
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Documentation version: Choose version"
+  >
+    Choose version  <!-- this text may get changed later by JavaScript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by JavaScript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../documentation/index.html">
+    Documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API Reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../whats_new.html">
+    What’s new
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Documentation version: Choose version"
+  >
+    Choose version  <!-- this text may get changed later by JavaScript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by JavaScript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Module code</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">mne_rt._modality</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <h1>Source code for mne_rt._modality</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""A neurofeedback modality as an object: what it needs, its preparation, its window.</span>
+
+<span class="sd">:class:`Modality` is the contract the session loop runs: :meth:`~Modality.prepare`</span>
+<span class="sd">once, before the session, with a :class:`SessionContext`; then one call per</span>
+<span class="sd">analysis window, bounded in cost. The built-in modalities are classes in</span>
+<span class="sd">:mod:`mne_rt.modalities`, registered here by name. A ``_&lt;name&gt;`` method on the</span>
+<span class="sd">stream still runs through :class:`_MixinModality`, deprecated until 1.6.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">inspect</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">warnings</span><span class="w"> </span><span class="kn">import</span> <span class="n">warn</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt._logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">logger</span><span class="p">,</span> <span class="n">verbose</span>
+
+<span class="c1"># What a modality can declare it needs; checked once, before the session.</span>
+<span class="n">_NEEDS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"baseline"</span><span class="p">:</span> <span class="s2">"a baseline recording: call record_baseline() first"</span><span class="p">,</span>
+    <span class="s2">"marker_stream"</span><span class="p">:</span> <span class="s2">"a marker stream: call connect_marker_stream() (or connect_marker_array()) first"</span><span class="p">,</span>
+<span class="p">}</span>
+
+
+<div class="viewcode-block" id="SessionContext">
+<a class="viewcode-back" href="../../generated/mne_rt.SessionContext.html#mne_rt.modalities.SessionContext">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">SessionContext</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a modality is prepared with, before the session.</span>
+
+<span class="sd">    The session makes one for each of its modalities, once, after checking the</span>
+<span class="sd">    modality's :attr:`Modality.needs` and before calling</span>
+<span class="sd">    :meth:`Modality.prepare` with it; each block of</span>
+<span class="sd">    :meth:`~mne_rt.RTStream.run_blocks` makes its own. Its attributes cannot be</span>
+<span class="sd">    set, and it is not made by hand.</span>
+
+<span class="sd">    .. versionadded:: 1.4.0</span>
+
+<span class="sd">    Attributes</span>
+<span class="sd">    ----------</span>
+<span class="sd">    name : str</span>
+<span class="sd">        The modality's name in this session, its instance label included</span>
+<span class="sd">        (``"sensor_power@alpha"``). Two instances of one modality in a session</span>
+<span class="sd">        each get their own context, told apart by it; it is also the name the</span>
+<span class="sd">        values are plotted, sent and saved under.</span>
+<span class="sd">    base : str</span>
+<span class="sd">        The name without the label (``"sensor_power"``): the registered modality</span>
+<span class="sd">        it runs.</span>
+<span class="sd">    params : dict</span>
+<span class="sd">        The parameters this run uses. For a name, the class's defaults updated</span>
+<span class="sd">        with the session's ``modality_params`` for it; for an instance given to</span>
+<span class="sd">        ``record_main``, its constructor's parameters as the instance holds them,</span>
+<span class="sd">        in attributes of the same names. It is the session's own record, which</span>
+<span class="sd">        its report and viewers read: read it, and keep any value worked out</span>
+<span class="sd">        from it on the modality instead of in it.</span>
+<span class="sd">    sfreq : float</span>
+<span class="sd">        The sampling rate of the windows, in Hz.</span>
+<span class="sd">    info : mne.Info</span>
+<span class="sd">        The windows' channels, in the order of their rows: the recording's info</span>
+<span class="sd">        without its bad channels, cut to ``picks``. Its channel names, types and</span>
+<span class="sd">        (with a montage) positions are those of the rows a window holds, so</span>
+<span class="sd">        index rows by ``info["ch_names"].index(name)`` and refuse, here, a</span>
+<span class="sd">        channel the modality needs that is not there. Read the baseline's</span>
+<span class="sd">        matching rows as ``stream.raw_baseline.get_data(picks=info["ch_names"])``.</span>
+<span class="sd">    n_times : int</span>
+<span class="sd">        Samples per analysis window, ``ceil(winsize * sfreq)``; every window has</span>
+<span class="sd">        this many columns. Refuse a filter, spectrum or band too long for it in</span>
+<span class="sd">        :meth:`Modality.prepare`, before the session, rather than compute it on</span>
+<span class="sd">        too few samples.</span>
+<span class="sd">    picks : list | None</span>
+<span class="sd">        The channels analysed, as ``record_main``'s ``picks``; ``None`` is every</span>
+<span class="sd">        good channel. ``info`` is already cut to them.</span>
+<span class="sd">    stream : RTStream</span>
+<span class="sd">        The session itself, for what the context does not carry: its baseline,</span>
+<span class="sd">        ``stream.raw_baseline`` (:class:`mne.io.Raw`, every good channel, there</span>
+<span class="sd">        when ``needs`` has ``"baseline"``), its ``data_type`` (``"eeg"`` or</span>
+<span class="sd">        ``"meg"``) and its head model. Read it in :meth:`Modality.prepare`</span>
+<span class="sd">        only: windows are computed on worker threads while the stream records.</span>
+
+<span class="sd">    See Also</span>
+<span class="sd">    --------</span>
+<span class="sd">    Modality.prepare</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    A modality fitted on the baseline, on its own channels::</span>
+
+<span class="sd">        needs = ("baseline",)  # else raw_baseline may be None</span>
+
+<span class="sd">        def prepare(self, ctx):</span>
+<span class="sd">            names = ctx.info["ch_names"]</span>
+<span class="sd">            if "Cz" not in names:</span>
+<span class="sd">                raise ValueError(f"{ctx.name} needs Cz, which is bad or not picked.")</span>
+<span class="sd">            self._row = names.index("Cz")</span>
+<span class="sd">            baseline = ctx.stream.raw_baseline.get_data(picks=["Cz"])[0]</span>
+<span class="sd">            self._mean, self._std = baseline.mean(), baseline.std()</span>
+<span class="sd">    """</span>
+
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">base</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">params</span><span class="p">:</span> <span class="nb">dict</span>
+    <span class="n">sfreq</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">info</span><span class="p">:</span> <span class="n">Any</span>
+    <span class="n">n_times</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">picks</span><span class="p">:</span> <span class="n">Any</span>
+    <span class="n">stream</span><span class="p">:</span> <span class="n">Any</span></div>
+
+
+
+<div class="viewcode-block" id="Modality">
+<a class="viewcode-back" href="../../generated/mne_rt.Modality.html#mne_rt.modalities.Modality">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Modality</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A neurofeedback feature of your own, run by :meth:`RTStream.record_main`.</span>
+
+<span class="sd">    Subclass it, set :attr:`name`, take the parameters in ``__init__`` (each</span>
+<span class="sd">    with a default), and implement :meth:`__call__`. Give an instance to</span>
+<span class="sd">    ``record_main(modality=...)``, alone or in a list with built-in names; its</span>
+<span class="sd">    values are smoothed, z-scored, judged by a protocol, sent, shown and saved</span>
+<span class="sd">    under its name, as a built-in's are.</span>
+
+<span class="sd">    The session calls :meth:`prepare` once, before its first window, and then</span>
+<span class="sd">    :meth:`__call__` on each window, on a worker thread. Whatever can be</span>
+<span class="sd">    computed ahead (filters, channel indices, a projection) belongs in</span>
+<span class="sd">    :meth:`prepare`, so that each window's cost stays bounded; and a setup that</span>
+<span class="sd">    cannot work is refused there, before the session, not at its first window.</span>
+
+<span class="sd">    .. versionadded:: 1.4.0</span>
+
+<span class="sd">    Attributes</span>
+<span class="sd">    ----------</span>
+<span class="sd">    name : str</span>
+<span class="sd">        The name the session lists it under: its plot trace, protocol key,</span>
+<span class="sd">        output address and saved column. A plain name (letters, digits,</span>
+<span class="sd">        underscores), optionally with an instance label (``"my_feature@left"``),</span>
+<span class="sd">        neither a built-in modality's nor one the saved files use (``snr_db``,</span>
+<span class="sd">        ``reward_*``, ``rewarded_*``, ``threshold_*``).</span>
+<span class="sd">    needs : tuple of str</span>
+<span class="sd">        What the session must have before it starts: ``"baseline"`` (a</span>
+<span class="sd">        baseline recording) and ``"marker_stream"``. Checked before</span>
+<span class="sd">        :meth:`prepare`, with an error saying what to call first.</span>
+
+<span class="sd">    See Also</span>
+<span class="sd">    --------</span>
+<span class="sd">    register_modality</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    The window's line length on chosen channels::</span>
+
+<span class="sd">        import numpy as np</span>
+<span class="sd">        from mne_rt import Modality</span>
+
+<span class="sd">        class LineLength(Modality):</span>
+<span class="sd">            name = "line_length"</span>
+
+<span class="sd">            def __init__(self, channels=("Cz",)):</span>
+<span class="sd">                self.channels = channels</span>
+
+<span class="sd">            def prepare(self, ctx):</span>
+<span class="sd">                names = ctx.info["ch_names"]</span>
+<span class="sd">                missing = [ch for ch in self.channels if ch not in names]</span>
+<span class="sd">                if missing:</span>
+<span class="sd">                    raise ValueError(f"No channels {missing} in the session.")</span>
+<span class="sd">                self._rows = [names.index(ch) for ch in self.channels]</span>
+
+<span class="sd">            def __call__(self, window):</span>
+<span class="sd">                return float(np.abs(np.diff(window[self._rows])).sum(-1).mean())</span>
+
+<span class="sd">        nf.record_main(duration=60, modality=LineLength(channels=["C3", "C4"]))</span>
+<span class="sd">    """</span>
+
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">needs</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="c1"># Your code's failure on one window is that window's nan; a built-in's ends the run.</span>
+    <span class="n">_lenient</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="c1"># What the session reads from a modality, rather than from its name. Private</span>
+    <span class="c1"># for now, and prefixed so a subclass's own attributes do not collide: NFPlot's</span>
+    <span class="c1"># y-range for a value, whether each trial is reported as its shift since the</span>
+    <span class="c1"># trial's marker, and whether the value is an EdgeValues the connectivity</span>
+    <span class="c1"># viewer can draw.</span>
+    <span class="n">_nf_scale</span> <span class="o">=</span> <span class="mf">1.0</span>
+    <span class="n">_nf_per_trial</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">_nf_edge_values</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_nf_for_session</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">SessionContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># Sets the traits that depend on the session, and refuses what cannot run:</span>
+        <span class="c1"># called by the session before prepare, so a subclass's prepare cannot skip it.</span>
+        <span class="k">pass</span>
+
+<div class="viewcode-block" id="Modality.prepare">
+<a class="viewcode-back" href="../../generated/mne_rt.Modality.html#mne_rt.modalities.Modality.prepare">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">prepare</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">SessionContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Precompute, and refuse what cannot work, before the session.</span>
+
+<span class="sd">        Each session runs on its own copy (:meth:`fork`) of the instance given,</span>
+<span class="sd">        prepared afresh: set here whatever state :meth:`__call__` keeps.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        ctx : SessionContext</span>
+<span class="sd">            The session's sampling rate, window length and channels. Index</span>
+<span class="sd">            windows' rows by ``ctx.info["ch_names"]``: bad channels are not in</span>
+<span class="sd">            them, and ``picks`` cuts them.</span>
+<span class="sd">        """</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">window</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Compute one window's value.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        window : ndarray, shape (n_channels, n_times)</span>
+<span class="sd">            The window, filtered and corrected as the session's settings say,</span>
+<span class="sd">            its rows as ``ctx.info["ch_names"]``. Read-only: the session's</span>
+<span class="sd">            other modalities read the same array at the same time.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        value : float</span>
+<span class="sd">            The feature. A window where it raises is recorded as ``nan``,</span>
+<span class="sd">            and logged, and the session goes on.</span>
+<span class="sd">        """</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span>
+
+<div class="viewcode-block" id="Modality.timed">
+<a class="viewcode-back" href="../../generated/mne_rt.Modality.html#mne_rt.modalities.Modality.timed">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">timed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">window</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Compute one window's value, and time it.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        window : ndarray, shape (n_channels, n_times)</span>
+<span class="sd">            As :meth:`__call__` takes it.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        value : float</span>
+<span class="sd">            :meth:`__call__`'s value, or ``nan`` where it raised (logged). The</span>
+<span class="sd">            error of a built-in modality, or of a subclass of one, is raised</span>
+<span class="sd">            instead, and ends the session.</span>
+<span class="sd">        seconds : float</span>
+<span class="sd">            The time it took, saved as the modality's delay.</span>
+<span class="sd">        """</span>
+        <span class="n">view</span> <span class="o">=</span> <span class="n">window</span><span class="o">.</span><span class="n">view</span><span class="p">()</span>
+        <span class="n">view</span><span class="o">.</span><span class="n">flags</span><span class="o">.</span><span class="n">writeable</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1"># the other modalities read the same array</span>
+        <span class="n">tic</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lenient</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="p">(</span><span class="n">view</span><span class="p">),</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">tic</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="bp">self</span><span class="p">(</span><span class="n">view</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+            <span class="c1"># One window it cannot compute does not end the participant's session.</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_failed"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_failed</span> <span class="o">=</span> <span class="kc">True</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                    <span class="s2">"Modality </span><span class="si">%r</span><span class="s2"> failed on a window, recorded as nan; later failures are "</span>
+                    <span class="s2">"logged at debug level."</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+                    <span class="n">exc_info</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"Modality </span><span class="si">%r</span><span class="s2"> failed on a window."</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">value</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">tic</span></div>
+
+
+<div class="viewcode-block" id="Modality.fork">
+<a class="viewcode-back" href="../../generated/mne_rt.Modality.html#mne_rt.modalities.Modality.fork">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">fork</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Modality"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return a copy to run apart from the session.</span>
+
+<span class="sd">        Each session runs on a copy of the instance given, and after the</span>
+<span class="sd">        session its feature is computed on the baseline's windows on another,</span>
+<span class="sd">        so that no run starts from another's state. The copy is shallow:</span>
+<span class="sd">        override this where a mutable attribute set in ``__init__`` changes</span>
+<span class="sd">        in place.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        modality : Modality</span>
+<span class="sd">            The copy.</span>
+<span class="sd">        """</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">copy</span>
+
+        <span class="k">return</span> <span class="n">copy</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span></div>
+</div>
+
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_MixinModality</span><span class="p">(</span><span class="n">Modality</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A modality written as ``_&lt;name&gt;`` and ``_&lt;name&gt;_prep`` methods of the stream.</span>
+
+<span class="sd">    Deprecated, removed in 1.6: a method set on the instance in a built-in's place,</span>
+<span class="sd">    or a subclass's own modality, still runs, as it did before the modalities were</span>
+<span class="sd">    classes.</span>
+<span class="sd">    """</span>
+
+    <span class="c1"># A stand-in for a built-in is shown, and refused, as the built-in would be with</span>
+    <span class="c1"># its parameters: the class is made from them, and asked (its prepare is not run).</span>
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_nf_scale</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_builtin</span><span class="p">,</span> <span class="s2">"_nf_scale"</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_nf_edge_values</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_builtin</span><span class="p">,</span> <span class="s2">"_nf_edge_values"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_nf_per_trial</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_builtin</span><span class="p">,</span> <span class="s2">"_nf_per_trial"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_nf_for_session</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">SessionContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">cls</span> <span class="o">=</span> <span class="n">_REGISTRY</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_builtin</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="bp">cls</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">cls</span><span class="p">(</span><span class="o">**</span><span class="n">ctx</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_builtin</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_builtin</span><span class="o">.</span><span class="n">_nf_for_session</span><span class="p">(</span><span class="n">ctx</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stream</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">fn</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">fn</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Modality '</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">' is not implemented."</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">base</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stream</span> <span class="o">=</span> <span class="n">stream</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_builtin</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_fn</span> <span class="o">=</span> <span class="n">fn</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_prep</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">_prep"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_kwargs</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">prepare</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">SessionContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># The prep methods read their parameters from `stream.params`, the</span>
+        <span class="c1"># session's own (what they write there, the report reads), under the</span>
+        <span class="c1"># names 1.3's had: a renamed one under its old name too, while they run.</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt._params</span><span class="w"> </span><span class="kn">import</span> <span class="n">_RENAMED</span>
+
+        <span class="n">params</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">params</span>
+        <span class="n">renames</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">old</span><span class="p">:</span> <span class="n">new</span>
+            <span class="k">for</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span> <span class="ow">in</span> <span class="n">_RENAMED</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">new</span> <span class="ow">in</span> <span class="n">params</span> <span class="ow">and</span> <span class="n">old</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">params</span>
+        <span class="p">}</span>
+        <span class="n">seeded</span> <span class="o">=</span> <span class="p">{</span><span class="n">old</span><span class="p">:</span> <span class="n">params</span><span class="p">[</span><span class="n">new</span><span class="p">]</span> <span class="k">for</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span> <span class="ow">in</span> <span class="n">renames</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+        <span class="n">params</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">seeded</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stream</span><span class="o">.</span><span class="n">params</span> <span class="o">=</span> <span class="n">params</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_kwargs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prep</span><span class="p">()</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_prep</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_stream</span><span class="o">.</span><span class="n">params</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">for</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span> <span class="ow">in</span> <span class="n">renames</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="c1"># What the prep wrote, under either name, is what it worked out.</span>
+                <span class="n">value</span> <span class="o">=</span> <span class="n">params</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="n">seeded</span><span class="p">[</span><span class="n">old</span><span class="p">])</span>
+                <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">seeded</span><span class="p">[</span><span class="n">old</span><span class="p">]:</span>
+                    <span class="n">params</span><span class="p">[</span><span class="n">new</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">window</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fn</span><span class="p">(</span><span class="n">window</span><span class="p">,</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">_kwargs</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">timed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">window</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+        <span class="c1"># The methods are @timed: their own measure, as the loop always used.</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fn</span><span class="p">(</span><span class="n">window</span><span class="p">,</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">_kwargs</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">fork</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"_MixinModality"</span><span class="p">:</span>
+        <span class="c1"># A prep's state cells (lists) are copied: the session keeps its own.</span>
+        <span class="n">twin</span> <span class="o">=</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">fork</span><span class="p">()</span>
+        <span class="n">twin</span><span class="o">.</span><span class="n">_kwargs</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+        <span class="k">return</span> <span class="n">twin</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_name</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``name``'s base, refused when no feature may take it."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">mne_rt._naming</span><span class="w"> </span><span class="kn">import</span> <span class="n">RESERVED_COLUMNS</span><span class="p">,</span> <span class="n">RESERVED_PREFIXES</span><span class="p">,</span> <span class="n">parse_modality</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">name</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> has no name: set its `name`, as sessions refer to it by it."</span><span class="p">)</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">parse_modality</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">base</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">base</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"_"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">isalnum</span><span class="p">()</span> <span class="ow">or</span> <span class="n">base</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"_"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">.name must be a plain name, got </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">base</span> <span class="ow">in</span> <span class="n">RESERVED_COLUMNS</span> <span class="ow">or</span> <span class="n">base</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">RESERVED_PREFIXES</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> is named </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">, a name the saved files use for "</span>
+            <span class="s2">"'snr_db', 'reward_*', 'rewarded_*' or 'threshold_*': give it another."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">base</span>
+
+
+<span class="c1"># The modalities, by name: the built-ins, and those registered with register_modality.</span>
+<span class="n">_REGISTRY</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_defaults_of</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The parameters ``cls`` takes and their defaults, from its signature."""</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">inspect</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="fm">__init__</span><span class="p">)</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">values</span><span class="p">())[</span><span class="mi">1</span><span class="p">:]:</span>
+        <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">kind</span> <span class="ow">in</span> <span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">VAR_POSITIONAL</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">VAR_KEYWORD</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">default</span> <span class="ow">is</span> <span class="n">p</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">'s parameter </span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> has no default: a modality "</span>
+                <span class="s2">"must run with its defaults, and be changed through modality_params."</span>
+            <span class="p">)</span>
+        <span class="n">out</span><span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">_as_lists</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">default</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_as_lists</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A tuple default, nested ones too, as the lists users pass in modality_params."""</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">_as_lists</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">value</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">value</span>
+
+
+<div class="viewcode-block" id="register_modality">
+<a class="viewcode-back" href="../../generated/mne_rt.register_modality.html#mne_rt.modalities.register_modality">[docs]</a>
+<span class="nd">@verbose</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">register_modality</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">type</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Make a :class:`Modality` subclass selectable by its name.</span>
+
+<span class="sd">    Once registered, ``modality="&lt;name&gt;"`` makes an instance with the</span>
+<span class="sd">    constructor's defaults, and ``modality_params`` changes them, per instance</span>
+<span class="sd">    label too (``{"&lt;name&gt;@slow": {...}}``), as for the built-in modalities, and</span>
+<span class="sd">    :meth:`RTStream.run_blocks` blocks can name it.</span>
+
+<span class="sd">    .. versionadded:: 1.4.0</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    cls : type</span>
+<span class="sd">        The subclass. Each ``__init__`` parameter must have a default.</span>
+<span class="sd">    verbose : bool or str or None, default None</span>
+<span class="sd">        The log level, as :func:`mne_rt.set_log_level` takes it; ``None``</span>
+<span class="sd">        keeps the current one.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    cls : type</span>
+<span class="sd">        ``cls`` itself, so that this works as a class decorator.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    ::</span>
+
+<span class="sd">        @register_modality</span>
+<span class="sd">        class LineLength(Modality):</span>
+<span class="sd">            name = "line_length"</span>
+<span class="sd">            ...</span>
+
+<span class="sd">        nf.record_main(</span>
+<span class="sd">            duration=60,</span>
+<span class="sd">            modality=["line_length@left", "line_length@right"],</span>
+<span class="sd">            modality_params={</span>
+<span class="sd">                "line_length@left": {"channels": ["C3"]},</span>
+<span class="sd">                "line_length@right": {"channels": ["C4"]},</span>
+<span class="sd">            },</span>
+<span class="sd">        )</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="nb">type</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">issubclass</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">Modality</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"A modality must subclass Modality, got </span><span class="si">{</span><span class="bp">cls</span><span class="si">!r}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">name</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"@"</span> <span class="ow">in</span> <span class="n">name</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">.name must be a plain name, got </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="n">_check_name</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">_REGISTRY</span> <span class="ow">and</span> <span class="n">_REGISTRY</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">cls</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"A modality named </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> exists already."</span><span class="p">)</span>
+    <span class="n">unknown</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="n">needs</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">_NEEDS</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">.needs has </span><span class="si">{</span><span class="n">unknown</span><span class="si">}</span><span class="s2">; known: </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">_NEEDS</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="n">_defaults_of</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>  <span class="c1"># refused here, not when a session starts</span>
+    <span class="n">_REGISTRY</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="bp">cls</span>
+    <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"Registered modality </span><span class="si">%r</span><span class="s2"> (</span><span class="si">%s</span><span class="s2">)."</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__qualname__</span><span class="p">)</span>
+    <span class="k">return</span> <span class="bp">cls</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">registered_defaults</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Each registered modality's parameters and defaults, by name."""</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">_defaults_of</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="bp">cls</span> <span class="ow">in</span> <span class="n">_REGISTRY</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">modality_defaults</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Every modality's parameters and defaults, by name."""</span>
+    <span class="k">return</span> <span class="n">registered_defaults</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_defined_outside</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">attr</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a class of ``stream``'s outside MNE-RT's own code defines ``attr``."""</span>
+    <span class="k">for</span> <span class="n">klass</span> <span class="ow">in</span> <span class="nb">type</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span><span class="o">.</span><span class="vm">__mro__</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">attr</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">(</span><span class="n">klass</span><span class="p">):</span>
+            <span class="n">module</span> <span class="o">=</span> <span class="n">klass</span><span class="o">.</span><span class="vm">__module__</span>
+            <span class="k">return</span> <span class="ow">not</span> <span class="n">module</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"mne_rt."</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">".tests"</span> <span class="ow">in</span> <span class="n">module</span>
+    <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_outside_stacklevel</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The stacklevel of the first caller outside MNE-RT, for warn() from its caller."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+
+    <span class="n">root</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">))</span> <span class="o">+</span> <span class="n">os</span><span class="o">.</span><span class="n">sep</span>
+    <span class="n">tests</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">sep</span> <span class="o">+</span> <span class="s2">"tests"</span> <span class="o">+</span> <span class="n">os</span><span class="o">.</span><span class="n">sep</span>
+    <span class="n">frame</span><span class="p">,</span> <span class="n">level</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">_getframe</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="mi">1</span>
+    <span class="k">while</span> <span class="n">frame</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">frame</span><span class="o">.</span><span class="n">f_code</span><span class="o">.</span><span class="n">co_filename</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="ow">or</span> <span class="n">tests</span> <span class="ow">in</span> <span class="n">path</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span> <span class="p">:]:</span>
+            <span class="k">return</span> <span class="n">level</span>
+        <span class="n">frame</span><span class="p">,</span> <span class="n">level</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">f_back</span><span class="p">,</span> <span class="n">level</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">level</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">make_modality</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Modality</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The modality ``base`` names: a registered class, else the stream's methods.</span>
+
+<span class="sd">    A ``_&lt;base&gt;`` method set on the stream instance still runs in its place, as it</span>
+<span class="sd">    did in place of the mixin's method; both are deprecated.</span>
+<span class="sd">    """</span>
+    <span class="bp">cls</span> <span class="o">=</span> <span class="n">_REGISTRY</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">base</span><span class="p">)</span>
+    <span class="k">if</span> <span class="bp">cls</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">"</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">(</span><span class="n">stream</span><span class="p">):</span>
+        <span class="n">modality</span> <span class="o">=</span> <span class="n">_MixinModality</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">base</span><span class="p">)</span>  <span class="c1"># refused if there is no such method</span>
+        <span class="n">warn</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Modality </span><span class="si">{</span><span class="n">base</span><span class="si">!r}</span><span class="s2"> runs the stream's `_</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">` method. Modalities written "</span>
+            <span class="s2">"as methods of the stream are deprecated and will be removed in 1.6: "</span>
+            <span class="s2">"subclass mne_rt.Modality (or the built-in it replaces) and give an "</span>
+            <span class="s2">"instance to modality=, or register it with mne_rt.register_modality."</span><span class="p">,</span>
+            <span class="ne">FutureWarning</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="n">_outside_stacklevel</span><span class="p">(),</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">modality</span>
+    <span class="k">for</span> <span class="n">attr</span> <span class="ow">in</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">_prep"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">_defined_outside</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">attr</span><span class="p">):</span>
+            <span class="c1"># The class runs neither, and its kwargs no longer exist: refused, not ignored.</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">attr</span><span class="si">}</span><span class="s2"> replaces the </span><span class="si">{</span><span class="n">base</span><span class="si">!r}</span><span class="s2"> modality, which is "</span>
+                <span class="sa">f</span><span class="s2">"now the class </span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__module__</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__qualname__</span><span class="si">}</span><span class="s2">: subclass it and give "</span>
+                <span class="s2">"an instance to modality= instead."</span>
+            <span class="p">)</span>
+    <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="o">**</span><span class="n">params</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_params_of</span><span class="p">(</span><span class="n">modality</span><span class="p">:</span> <span class="n">Modality</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""An instance's constructor parameters, as it holds them in attributes."""</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">inspect</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">modality</span><span class="p">)</span><span class="o">.</span><span class="fm">__init__</span><span class="p">)</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">values</span><span class="p">())[</span><span class="mi">1</span><span class="p">:]:</span>
+        <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">VAR_POSITIONAL</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">VAR_KEYWORD</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">modality</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="p">):</span>
+            <span class="n">out</span><span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">modality</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">check_needs</span><span class="p">(</span><span class="n">modality</span><span class="p">:</span> <span class="n">Modality</span><span class="p">,</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">SessionContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Refuse, before the session, a modality whose needs the session lacks."""</span>
+    <span class="n">stream</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">stream</span>
+    <span class="n">have</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"baseline"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="s2">"raw_baseline"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="s2">"marker_stream"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="s2">"marker_stream"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">need</span> <span class="k">for</span> <span class="n">need</span> <span class="ow">in</span> <span class="n">modality</span><span class="o">.</span><span class="n">needs</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">have</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">need</span><span class="p">,</span> <span class="kc">False</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Modality </span><span class="si">{</span><span class="n">ctx</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> needs "</span> <span class="o">+</span> <span class="s2">"; and "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_NEEDS</span><span class="p">[</span><span class="n">m</span><span class="p">]</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">missing</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"."</span>
+        <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">prepared</span><span class="p">(</span>
+    <span class="n">stream</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">params_by_name</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">picks</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">instances</span><span class="o">=</span><span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The session's modalities, each checked and prepared, in the order of ``specs``.</span>
+
+<span class="sd">    ``instances`` maps a name to a :class:`Modality` given as it is, to run as given.</span>
+<span class="sd">    """</span>
+    <span class="n">instances</span> <span class="o">=</span> <span class="n">instances</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="c1"># The window's rows: bads are left out of the acquired data, and picks cut it.</span>
+    <span class="n">acquired</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="s2">"_acquired_info"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">info</span> <span class="o">=</span> <span class="n">acquired</span><span class="p">()</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">acquired</span><span class="p">)</span> <span class="k">else</span> <span class="n">stream</span><span class="o">.</span><span class="n">rec_info</span>
+    <span class="n">n_times</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="s2">"window_size_s"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">specs</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">s</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">:</span>
+            <span class="c1"># The session's own copy: the object given stays as it was, for the next run.</span>
+            <span class="n">modality</span> <span class="o">=</span> <span class="n">instances</span><span class="p">[</span><span class="n">s</span><span class="o">.</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">fork</span><span class="p">()</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">modality</span> <span class="o">=</span> <span class="n">make_modality</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">base</span><span class="p">,</span> <span class="n">params_by_name</span><span class="p">[</span><span class="n">s</span><span class="o">.</span><span class="n">name</span><span class="p">])</span>
+        <span class="n">ctx</span> <span class="o">=</span> <span class="n">SessionContext</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">s</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+            <span class="n">base</span><span class="o">=</span><span class="n">s</span><span class="o">.</span><span class="n">base</span><span class="p">,</span>
+            <span class="n">params</span><span class="o">=</span><span class="n">params_by_name</span><span class="p">[</span><span class="n">s</span><span class="o">.</span><span class="n">name</span><span class="p">],</span>
+            <span class="n">sfreq</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"sfreq"</span><span class="p">]),</span>
+            <span class="n">info</span><span class="o">=</span><span class="n">info</span><span class="p">,</span>
+            <span class="n">n_times</span><span class="o">=</span><span class="n">n_times</span><span class="p">,</span>
+            <span class="n">picks</span><span class="o">=</span><span class="n">picks</span><span class="p">,</span>
+            <span class="n">stream</span><span class="o">=</span><span class="n">stream</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">check_needs</span><span class="p">(</span><span class="n">modality</span><span class="p">,</span> <span class="n">ctx</span><span class="p">)</span>
+        <span class="n">modality</span><span class="o">.</span><span class="n">_nf_for_session</span><span class="p">(</span><span class="n">ctx</span><span class="p">)</span>
+        <span class="n">modality</span><span class="o">.</span><span class="n">prepare</span><span class="p">(</span><span class="n">ctx</span><span class="p">)</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">modality</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_instances</span><span class="p">(</span><span class="n">given</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">modality_params</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Refuse, before the session, a ``modality=`` entry that cannot run as given."""</span>
+    <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">given</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">Modality</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"`modality` takes names and Modality instances, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">m</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">m</span><span class="si">!r}</span><span class="s2">."</span>
+            <span class="p">)</span>
+        <span class="n">what</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">m</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+        <span class="c1"># A built-in's name would bring that modality's special handling with it.</span>
+        <span class="n">base</span> <span class="o">=</span> <span class="n">_check_name</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">what</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">_REGISTRY</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">m</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="nb">type</span><span class="p">(</span><span class="n">m</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> is named </span><span class="si">{</span><span class="n">m</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2">, a modality's name already: give it its own."</span>
+            <span class="p">)</span>
+        <span class="n">unknown</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">needs</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">_NEEDS</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">.needs has </span><span class="si">{</span><span class="n">unknown</span><span class="si">}</span><span class="s2">; known: </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">_NEEDS</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">modality_params</span> <span class="ow">and</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">modality_params</span> <span class="ow">or</span> <span class="n">base</span> <span class="ow">in</span> <span class="n">modality_params</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">m</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is given as an instance: pass its parameters to its "</span>
+                <span class="s2">"constructor, not in `modality_params`."</span>
+            <span class="p">)</span>
+</pre></div>
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  
+  <script defer src="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2024-2027, Payam S. Shabestari.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.26.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

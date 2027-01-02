@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.SpectralCentroid
+===================================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: SpectralCentroid
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SpectralCentroid.__init__
+      ~SpectralCentroid.fork
+      ~SpectralCentroid.prepare
+      ~SpectralCentroid.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SpectralCentroid.name
+      ~SpectralCentroid.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.SpectralCentroid
+   :add-heading: Examples using ``SpectralCentroid``

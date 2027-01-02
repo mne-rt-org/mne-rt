@@ -1,0 +1,9 @@
+﻿mne\_rt.simulation.simulate\_label\_rhythm
+==========================================
+
+.. currentmodule:: mne_rt.simulation
+
+.. autofunction:: simulate_label_rhythm
+
+.. minigallery:: mne_rt.simulation.simulate_label_rhythm
+   :add-heading: Examples using ``simulate_label_rhythm``

@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.BandRatio
+============================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: BandRatio
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~BandRatio.__init__
+      ~BandRatio.fork
+      ~BandRatio.prepare
+      ~BandRatio.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~BandRatio.name
+      ~BandRatio.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.BandRatio
+   :add-heading: Examples using ``BandRatio``

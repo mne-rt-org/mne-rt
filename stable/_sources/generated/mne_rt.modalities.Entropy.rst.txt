@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.Entropy
+==========================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: Entropy
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~Entropy.__init__
+      ~Entropy.fork
+      ~Entropy.prepare
+      ~Entropy.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~Entropy.name
+      ~Entropy.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.Entropy
+   :add-heading: Examples using ``Entropy``

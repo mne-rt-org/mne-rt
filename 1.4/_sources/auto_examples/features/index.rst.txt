@@ -1,0 +1,104 @@
+
+
+.. _sphx_glr_auto_examples_features:
+
+Features
+--------
+
+What a feature measures, and what it can mistake for the brain.
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A protocol judges one value per window, but a training goal can involve more than one feature: more alpha and more beta against theta, say. A FeatureCombiner reduces the features to one value, each window, which is then judged, sent and saved as one more trace. This example runs a session with two features and compares three combiners on the same windows: a weighted sum, a distance from the baseline, and weights learned from labelled windows.">
+
+.. only:: html
+
+  .. image:: /auto_examples/features/images/thumb/sphx_glr_ex_combining_features_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/features/ex_combining_features`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Combining features into one feedback value</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="When the feature you want to train is not one of the built-in modalities, write it as a Modality and give it to record_main. This example tracks the aperiodic exponent, the slope of the spectrum&#x27;s 1/f background, which steepens with sleepiness and anaesthesia and flattens with age.">
+
+.. only:: html
+
+  .. image:: /auto_examples/features/images/thumb/sphx_glr_ex_custom_modality_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/features/ex_custom_modality`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">A modality of your own</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Two scalp channels can look coupled only because they pick up the same source. This example tracks C3-C4 alpha coherence and imaginary coherence live, on a stream that alternates between no coupling, one source seen by both channels, and a true interaction with a delay.">
+
+.. only:: html
+
+  .. image:: /auto_examples/features/images/thumb/sphx_glr_ex_sensor_connectivity_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/features/ex_sensor_connectivity`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Coherence and volume conduction</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Alpha from the left and the right occipital cortex, in turns: each scalp electrode picks up both, while source power separates them.">
+
+.. only:: html
+
+  .. image:: /auto_examples/features/images/thumb/sphx_glr_ex_why_source_space_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/features/ex_why_source_space`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Electrodes or regions</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_examples/features/ex_combining_features
+   /auto_examples/features/ex_custom_modality
+   /auto_examples/features/ex_sensor_connectivity
+   /auto_examples/features/ex_why_source_space
+

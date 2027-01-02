@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.Laterality
+=============================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: Laterality
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~Laterality.__init__
+      ~Laterality.fork
+      ~Laterality.prepare
+      ~Laterality.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~Laterality.name
+      ~Laterality.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.Laterality
+   :add-heading: Examples using ``Laterality``

@@ -1,0 +1,37 @@
+﻿mne\_rt.modalities.SourcePower
+==============================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: SourcePower
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SourcePower.__init__
+      ~SourcePower.fork
+      ~SourcePower.prepare
+      ~SourcePower.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SourcePower.method
+      ~SourcePower.name
+      ~SourcePower.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.SourcePower
+   :add-heading: Examples using ``SourcePower``

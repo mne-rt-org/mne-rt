@@ -1,0 +1,57 @@
+﻿mne\_rt.viz.RunComparison
+=========================
+
+.. currentmodule:: mne_rt.viz
+
+.. autoclass:: RunComparison
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~RunComparison.__init__
+      ~RunComparison.baseline_notes
+      ~RunComparison.block_average
+      ~RunComparison.effects
+      ~RunComparison.from_subject
+      ~RunComparison.learning_curve
+      ~RunComparison.offsets
+      ~RunComparison.open_run
+      ~RunComparison.reward_rates
+      ~RunComparison.save_figure
+      ~RunComparison.save_table
+      ~RunComparison.seek
+      ~RunComparison.set_align
+      ~RunComparison.set_conditions
+      ~RunComparison.set_layout
+      ~RunComparison.set_modality
+      ~RunComparison.set_reference
+      ~RunComparison.show_all
+      ~RunComparison.table
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~RunComparison.align
+      ~RunComparison.labels
+      ~RunComparison.layout
+      ~RunComparison.modality
+      ~RunComparison.reference
+      ~RunComparison.rest
+      ~RunComparison.task
+      ~RunComparison.time
+      ~RunComparison.transfer
+   
+   
+
+.. minigallery:: mne_rt.viz.RunComparison
+   :add-heading: Examples using ``RunComparison``

@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>How a session runs &#8212; MNE-RT</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  
+  <link href="../_static/styles/theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=0337e031" />
+  
+  
+  <script defer src="../_static/scripts/fontawesome.js?digest=366ec14ee10bffa6bf17"></script>
+  
+  <link rel=preload as=script href="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
+<link rel=preload as=script href="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
+
+    <script src="../_static/documentation_options.js?v=48c8187c"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'documentation/session';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.26.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://mne-rt-org.github.io/mne-rt/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Visualisation" href="../visualization.html" />
+    <link rel="prev" title="A sham-controlled study over two sessions" href="../auto_examples/studies/ex_sham_controlled_study.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  
+  <dialog id="pst-search-dialog" tabindex="-1">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../_static/mne_rt_logo.png" class="logo__image only-light" alt="MNE-RT - Home"/>
+    <img src="../_static/mne_rt_logo_dark.png" class="logo__image only-dark pst-js-only" alt="MNE-RT - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API Reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../whats_new.html">
+    What’s new
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Documentation version: Choose version"
+  >
+    Choose version  <!-- this text may get changed later by JavaScript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by JavaScript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../install.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API Reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../whats_new.html">
+    What’s new
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Documentation version: Choose version"
+  >
+    Choose version  <!-- this text may get changed later by JavaScript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by JavaScript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/mne-rt-org/mne-rt" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><p aria-level="2" class="caption" role="heading"><span class="caption-text">Learning</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../get_started.html">Get started</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../auto_tutorials/index.html">Tutorials</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_tutorials/intro/index.html">Introduction</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/intro/10_overview.html">How a session works</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/intro/20_first_session.html">Your first session</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/intro/30_after_the_session.html">After the session</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/intro/40_measure_latency.html">Measure your own latency</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_tutorials/features/index.html">Real-time features</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/features/10_band_power.html">Band power</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/features/20_spectral_peak.html">Spectral peak</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/features/30_time_domain.html">Time domain</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/features/40_microstates.html">Microstates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/features/50_connectivity.html">Connectivity</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/features/60_source_space.html">Source space</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_tutorials/protocols/index.html">Feedback protocols</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/protocols/10_rewarding_a_level.html">Rewarding a level</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/protocols/20_adaptive_difficulty.html">Adaptive difficulty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/protocols/30_schedules_and_controls.html">Two bands, schedules and sham</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_tutorials/artifacts/index.html">Artifact correction</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/artifacts/10_bad_channels_and_windows.html">Bad channels and bad windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/artifacts/20_eye_blinks.html">Eye blinks: LMS and ORICA</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/artifacts/30_bursts_asr.html">Bursts: Artifact Subspace Reconstruction</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_tutorials/decoding/index.html">Decoding</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/decoding/10_fit_and_validate.html">Fitting and validating a decoder</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_tutorials/decoding/20_decoding_live.html">Decoding live</a></li>
+</ul>
+</details></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../auto_examples/index.html">Examples</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_examples/neurofeedback/index.html">Neurofeedback</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/neurofeedback/ex_alpha_laterality_nf.html">Alpha laterality neurofeedback</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/neurofeedback/ex_complete_nf_session.html">A complete neurofeedback session</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/neurofeedback/ex_motor_imagery_nf.html">Motor imagery neurofeedback</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/neurofeedback/ex_scp_training.html">Slow cortical potential training</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_examples/features/index.html">Features</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/features/ex_combining_features.html">Combining features into one feedback value</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/features/ex_custom_modality.html">A modality of your own</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/features/ex_sensor_connectivity.html">Coherence and volume conduction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/features/ex_why_source_space.html">Electrodes or regions</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_examples/artifacts/index.html">Signal quality and artifacts</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/artifacts/ex_artifact_comparison.html">Comparing artifact correction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/artifacts/ex_bad_channel_detection.html">Detecting bad channels</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/artifacts/ex_maxwell_realtime.html">Maxwell filtering for MEG</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_examples/epochs/index.html">Epochs and ERPs</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/epochs/ex_erp_plots.html">Building up an ERP</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/epochs/ex_evoked_sources_live.html">Evoked sources, epoch by epoch</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_examples/decoding/index.html">Decoding and BCI</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/decoding/ex_motor_imagery_decode.html">Decoding motor imagery</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auto_examples/studies/index.html">Study design</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/studies/ex_comparing_protocols.html">Comparing two protocols in a crossover design</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auto_examples/studies/ex_sham_controlled_study.html">A sham-controlled study over two sessions</a></li>
+</ul>
+</details></li>
+</ul>
+</details></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">How a session runs</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../visualization.html">Visualisation</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../viz/rawplot.html">RawPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/psdplot.html">PSDPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/spectrogramplot.html">SpectrogramPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/nfplot.html">NFPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/topomapplot.html">TopomapPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/brainplot.html">BrainPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/connectivityplot.html">ConnectivityPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/evokedbrainplot.html">EvokedBrainPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/epochplot.html">EpochPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/butterflyplot.html">ButterflyPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/compareevoked.html">CompareEvoked</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/topoplot.html">TopoPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/tfrplot.html">TFRPlot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/operatorpanel.html">OperatorPanel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/sessionmonitor.html">SessionMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/sessionreplay.html">SessionReplay</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../viz/runcomparison.html">RunComparison</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1"><a class="reference internal" href="../protocols.html">NF Protocols</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../denoising.html">Artifact Correction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../decoding.html">Decoding</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../latency.html">Latency</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../cli.html">CLI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">The project</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="citing.html">Citing MNE-RT</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Documentation</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">How a session runs</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="how-a-session-runs">
+<span id="id1"></span><h1>How a session runs<a class="headerlink" href="#how-a-session-runs" title="Link to this heading">#</a></h1>
+<p>What <a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.record_main" title="mne_rt.RTStream.record_main"><code class="xref py py-meth docutils literal notranslate"><span class="pre">record_main()</span></code></a> does, from the call to the saved
+files. The rule behind each step: whatever can be computed before the session
+is, so that each <a class="reference internal" href="glossary.html#term-window"><span class="xref std std-term">window</span></a> costs little and always about the same; and
+what cannot be computed exactly in time is refused, not approximated.</p>
+<section id="before-the-first-window">
+<h2>Before the first window<a class="headerlink" href="#before-the-first-window" title="Link to this heading">#</a></h2>
+<p>A session usually starts with a <a class="reference internal" href="glossary.html#term-baseline"><span class="xref std std-term">baseline</span></a>
+(<a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.record_baseline" title="mne_rt.RTStream.record_baseline"><code class="xref py py-meth docutils literal notranslate"><span class="pre">record_baseline()</span></code></a>), and, for the artifact corrections
+that learn from clean data, a fit on it: <a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.fit_asr" title="mne_rt.RTStream.fit_asr"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fit_asr()</span></code></a>,
+<a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.fit_gedai" title="mne_rt.RTStream.fit_gedai"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fit_gedai()</span></code></a>, and
+<a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.get_blink_template" title="mne_rt.RTStream.get_blink_template"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_blink_template()</span></code></a> for ORICA and single-band GEDAI.
+<code class="docutils literal notranslate"><span class="pre">track={&quot;bad_windows&quot;:</span> <span class="pre">True}</span></code> fits its Riemannian potato on the baseline
+too. Maxwell filtering needs no baseline: <a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.fit_maxwell" title="mne_rt.RTStream.fit_maxwell"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fit_maxwell()</span></code></a>
+computes it from the sensors’ geometry.</p>
+<p><a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.record_main" title="mne_rt.RTStream.record_main"><code class="xref py py-meth docutils literal notranslate"><span class="pre">record_main()</span></code></a> then checks everything it was given,
+before it opens a window or starts a thread, so a mistake stops the session
+before it begins rather than on its first window:</p>
+<ul class="simple">
+<li><p>each <a class="reference internal" href="glossary.html#term-modality"><span class="xref std std-term">modality</span></a>’s <a class="reference internal" href="../generated/mne_rt.Modality.html#mne_rt.Modality.needs" title="mne_rt.Modality.needs"><code class="xref py py-attr docutils literal notranslate"><span class="pre">needs</span></code></a> (a baseline, a
+<a class="reference internal" href="glossary.html#term-marker-stream"><span class="xref std std-term">marker stream</span></a>), with an error saying what to call first;</p></li>
+<li><p>each <a class="reference internal" href="glossary.html#term-protocol"><span class="xref std std-term">protocol</span></a> and the modality or <a class="reference internal" href="glossary.html#term-condition"><span class="xref std std-term">condition</span></a> it is keyed by;</p></li>
+<li><p>the artifact correction’s fit.</p></li>
+</ul>
+<p>Each modality is then prepared once (<a class="reference internal" href="../generated/mne_rt.Modality.html#mne_rt.Modality.prepare" title="mne_rt.Modality.prepare"><code class="xref py py-meth docutils literal notranslate"><span class="pre">prepare()</span></code></a>), with a
+<a class="reference internal" href="../generated/mne_rt.SessionContext.html#mne_rt.SessionContext" title="mne_rt.SessionContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">SessionContext</span></code></a> describing the session: the sampling rate, the
+channels, the window’s length in samples, the stream (and through it the
+baseline). Whatever does not depend on the window’s data is computed here: a
+source modality’s inverse operator, reduced to one matrix from the channels to
+its regions; a spectral modality’s check that its band holds at least one
+frequency bin at this window length; the options a method is given
+(<code class="docutils literal notranslate"><span class="pre">method_kw</span></code>), tried on noise so that an option the method would refuse
+fails now.</p>
+</section>
+<section id="two-threads">
+<span id="session-two-threads"></span><h2>Two threads<a class="headerlink" href="#two-threads" title="Link to this heading">#</a></h2>
+<p>The session runs on two threads, so that drawing does not delay the feedback:</p>
+<ul class="simple">
+<li><p>the <strong>acquisition thread</strong> reads each window and does everything in
+<a class="reference internal" href="#session-one-window"><span class="std std-ref">one window</span></a>, below. The modalities run in
+parallel in a pool of threads, one each;</p></li>
+<li><p>the <strong>main thread</strong> runs Qt: the viewers refresh from timers and read what
+the acquisition thread put in their queues. A viewer that falls behind skips
+frames; the acquisition thread never waits for it.</p></li>
+</ul>
+<p>One exception: the brain viewer’s source values are computed in the
+modalities’ pool, so with <code class="docutils literal notranslate"><span class="pre">viewers=&quot;brain&quot;</span></code> a window’s features can wait for
+the previous window’s brain values.</p>
+</section>
+<section id="one-window">
+<span id="session-one-window"></span><h2>One window<a class="headerlink" href="#one-window" title="Link to this heading">#</a></h2>
+<p>Every <a class="reference internal" href="glossary.html#term-hop"><span class="xref std std-term">hop</span></a>, half a window, the acquisition thread does the following,
+in this order:</p>
+<ol class="arabic simple">
+<li><p><strong>Wait</strong> half a window after the last one ended, passing new samples to the
+raw viewer and reading the marker stream meanwhile.</p></li>
+<li><p><strong>Read</strong> the newest <code class="docutils literal notranslate"><span class="pre">winsize</span></code> seconds. With <code class="docutils literal notranslate"><span class="pre">winsize</span></code> longer than the
+stream’s buffer, the window is short: it is dropped, with a warning. Before
+the buffer has filled (a run started right after connecting, with no
+baseline), the window’s start is zeros: it is computed all the same, and
+saved with no onset while its last sample has no timestamp. Multiband
+GEDAI is the exception: it skips windows, silently, until it holds a
+whole cleaned one (step 5).</p></li>
+<li><p><strong>Label</strong> it: its condition is the newest marker at or before its last
+sample. The <a class="reference internal" href="glossary.html#term-gate"><span class="xref std std-term">gate</span></a> and the operator’s pause decide whether its
+feedback is given.</p></li>
+<li><p><strong>Check its quality</strong>: bad channels (<code class="docutils literal notranslate"><span class="pre">track={&quot;bad_channels&quot;:</span> <span class="pre">...}</span></code>),
+the artifact rate, and whether the Riemannian potato rejects it, on the
+uncorrected data the detectors were fitted on.</p></li>
+<li><p><strong>Correct its artifacts</strong> (<code class="docutils literal notranslate"><span class="pre">artifact_correction=</span></code>). Multiband GEDAI
+cleans every sample once, as it arrives, so it runs right after the read
+and hands back a delayed window: step 4 checks that window’s uncorrected
+samples, and step 5 passes on its cleaned version. Until it has cleaned a
+whole window, there is none, and the window is skipped.</p></li>
+<li><p><strong>Compute the features</strong>: each modality’s value, in parallel.</p></li>
+<li><p><strong>Normalise and smooth</strong> each value: the z-score once its warm-up is over
+(<a class="reference internal" href="glossary.html#term-normalisation"><span class="xref std std-term">normalisation</span></a>), then the exponential moving average
+(<a class="reference internal" href="glossary.html#term-signal-smoothing"><span class="xref std std-term">signal smoothing</span></a>). A value that is not finite is saved as n/a and
+kept out of both, and out of the protocol: folded into their state, one
+NaN would make every later value NaN.</p></li>
+<li><p><strong>Combine</strong> them, with a <a class="reference internal" href="glossary.html#term-combiner"><span class="xref std std-term">combiner</span></a>.</p></li>
+<li><p><strong>Judge</strong> each value with its protocol, or the protocol of the window’s
+condition, if the feedback is on and the value’s z-score warm-up is over
+(with <code class="docutils literal notranslate"><span class="pre">normalize</span></code>). The combined value is judged once every part is
+normalised and the combiner has warmed up.</p></li>
+<li><p><strong>Send</strong> the values to each <a class="reference internal" href="glossary.html#term-feedback-sender"><span class="xref std std-term">feedback sender</span></a>, if the feedback is
+on, and to the NF window (as a gap while paused).</p></li>
+<li><p><strong>Record</strong> the window: from here it is in the session’s data, whatever
+happens next. The topomap, PSD, spectrogram and brain viewers get it last.</p></li>
+</ol>
+<p>A window the potato rejects is still recorded, with its raw data, and still
+reaches the topomap, PSD, spectrogram and brain viewers; but its features are
+not computed (each is saved as n/a), nothing is judged or sent, and the NF
+window gets nothing for it.</p>
+</section>
+<section id="clocks">
+<h2>Clocks<a class="headerlink" href="#clocks" title="Link to this heading">#</a></h2>
+<p>A window’s time is the stream’s timestamp of its last sample, and its onset is
+counted back from there; <code class="xref py py-attr docutils literal notranslate"><span class="pre">window_onsets</span></code> keeps them.
+Each hop is counted from the end of the previous window, so the onsets are not
+exactly a multiple of the hop apart: use the saved onsets, not the window’s
+index times the hop.</p>
+<p><code class="docutils literal notranslate"><span class="pre">record_main(estimate_delays=True)</span></code> measures the <a class="reference internal" href="glossary.html#term-latency"><span class="xref std std-term">latency</span></a>, from a
+window’s newest sample to its outputs having been sent. That needs the
+samples’ timestamps on this machine’s clock: an array stream, the mock player,
+or an LSL stream connected with clocksync (<code class="docutils literal notranslate"><span class="pre">processing_flags=&quot;all&quot;</span></code>). On
+another clock it is not measured, with a warning, rather than guessed.
+<a class="reference internal" href="../latency.html"><span class="doc">Latency</span></a> has the numbers.</p>
+</section>
+<section id="the-end-of-a-run">
+<h2>The end of a run<a class="headerlink" href="#the-end-of-a-run" title="Link to this heading">#</a></h2>
+<p>The run ends after <code class="docutils literal notranslate"><span class="pre">duration</span></code> seconds, when the operator ends it, or on an
+error. The acquisition thread is stopped and the session saved
+(<a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.save" title="mne_rt.RTStream.save"><code class="xref py py-meth docutils literal notranslate"><span class="pre">save()</span></code></a>). If the thread does not stop within 10 s, the
+session is saved up to its last whole window without it, and
+<a class="reference internal" href="../generated/mne_rt.RTStream.html#mne_rt.RTStream.record_main" title="mne_rt.RTStream.record_main"><code class="xref py py-meth docutils literal notranslate"><span class="pre">record_main()</span></code></a> then raises a <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">RuntimeError</span></code></a>.</p>
+<p>An error in a window ends the run: the protocols that judged the window undo
+it, as it is not recorded; the session is saved, and the error is raised
+again. Four failures are only logged, and the run goes on:</p>
+<ul class="simple">
+<li><p>a <a class="reference internal" href="glossary.html#term-modality"><span class="xref std std-term">modality</span></a> of your own (a subclass of <a class="reference internal" href="../generated/mne_rt.Modality.html#mne_rt.Modality" title="mne_rt.Modality"><code class="xref py py-class docutils literal notranslate"><span class="pre">Modality</span></code></a>,
+not of a built-in one): the window is saved as n/a;</p></li>
+<li><p>a <a class="reference internal" href="glossary.html#term-combiner"><span class="xref std std-term">combiner</span></a>’s <code class="docutils literal notranslate"><span class="pre">combine()</span></code>: the combined value is saved as 0.0;</p></li>
+<li><p>a <a class="reference internal" href="glossary.html#term-feedback-sender"><span class="xref std std-term">feedback sender</span></a>: the run goes on without it, the first failure
+logged;</p></li>
+<li><p>the raw and brain viewers’ feeds: the viewer misses the window.</p></li>
+</ul>
+<p>A <a class="reference internal" href="glossary.html#term-protocol"><span class="xref std std-term">protocol</span></a> of your own whose <code class="docutils literal notranslate"><span class="pre">evaluate()</span></code> raises ends the run, as
+any other error does.</p>
+<p>A protocol of your own that cannot undo a failed window says so in the log.
+In a session without viewers, Ctrl-C does the same: what was recorded is saved,
+then the interrupt goes on. With viewers open, end the run from the operator
+panel or by closing the windows.</p>
+</section>
+<section id="refused-not-approximated">
+<h2>Refused, not approximated<a class="headerlink" href="#refused-not-approximated" title="Link to this heading">#</a></h2>
+<p>What cannot be computed exactly in time stops the session before it starts,
+with an error saying why:</p>
+<ul class="simple">
+<li><p>a band with no frequency bin at the window’s length: lengthen the window,
+or widen the band;</p></li>
+<li><p>an option the spectral or connectivity method would ignore, or one that
+does not fit the window, such as a Welch segment longer than it;</p></li>
+<li><p>a phase measure on a free-orientation source estimate, which has no phase;</p></li>
+<li><p>a protocol keyed by a modality’s base name while the modality runs under
+an <a class="reference internal" href="glossary.html#term-instance-label"><span class="xref std std-term">instance label</span></a>, even one: the key would name every instance, and
+a protocol keeps state, so one cannot judge two series. Key each instance
+by its full name, with its own protocol object; the same object under two
+instances’ names is not refused yet;</p></li>
+<li><p>a modality whose needs are not met.</p></li>
+</ul>
+<p>A source model without the one-matrix path (a free-orientation minimum-norm
+estimate, say) still gives exact values, but runs a full source estimate on
+every window, about a hundred times slower: it warns.
+<a class="reference internal" href="../generated/mne_rt.SourceModel.html#mne_rt.SourceModel.supports_kernel" title="mne_rt.SourceModel.supports_kernel"><code class="xref py py-attr docutils literal notranslate"><span class="pre">SourceModel.supports_kernel</span></code></a> says
+which models avoid it: an LCMV beamformer with a fixed orientation, or a
+minimum-norm estimate with <code class="docutils literal notranslate"><span class="pre">pick_ori=&quot;normal&quot;</span></code>.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="../auto_examples/studies/ex_sham_controlled_study.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">A sham-controlled study over two sessions</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="../visualization.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Visualisation</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#before-the-first-window">Before the first window</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#two-threads">Two threads</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#one-window">One window</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#clocks">Clocks</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-end-of-a-run">The end of a run</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#refused-not-approximated">Refused, not approximated</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  
+  <script defer src="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2024-2027, Payam S. Shabestari.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.26.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

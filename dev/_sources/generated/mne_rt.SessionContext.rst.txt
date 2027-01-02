@@ -1,0 +1,38 @@
+﻿mne\_rt.SessionContext
+======================
+
+.. currentmodule:: mne_rt
+
+.. autoclass:: SessionContext
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SessionContext.__init__
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SessionContext.name
+      ~SessionContext.base
+      ~SessionContext.params
+      ~SessionContext.sfreq
+      ~SessionContext.info
+      ~SessionContext.n_times
+      ~SessionContext.picks
+      ~SessionContext.stream
+   
+   
+
+.. minigallery:: mne_rt.SessionContext
+   :add-heading: Examples using ``SessionContext``

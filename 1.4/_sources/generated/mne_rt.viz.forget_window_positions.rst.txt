@@ -1,0 +1,9 @@
+﻿mne\_rt.viz.forget\_window\_positions
+=====================================
+
+.. currentmodule:: mne_rt.viz
+
+.. autofunction:: forget_window_positions
+
+.. minigallery:: mne_rt.viz.forget_window_positions
+   :add-heading: Examples using ``forget_window_positions``

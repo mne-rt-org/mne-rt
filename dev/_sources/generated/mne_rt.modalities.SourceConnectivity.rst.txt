@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.SourceConnectivity
+=====================================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: SourceConnectivity
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~SourceConnectivity.__init__
+      ~SourceConnectivity.fork
+      ~SourceConnectivity.prepare
+      ~SourceConnectivity.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~SourceConnectivity.name
+      ~SourceConnectivity.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.SourceConnectivity
+   :add-heading: Examples using ``SourceConnectivity``

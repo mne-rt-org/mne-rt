@@ -1,0 +1,36 @@
+﻿mne\_rt.modalities.LateralityErdErs
+===================================
+
+.. currentmodule:: mne_rt.modalities
+
+.. autoclass:: LateralityErdErs
+   :inherited-members: object, QObject, QWidget, QMainWindow, _MockQMainWindow
+
+   
+   .. automethod:: __init__
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      ~LateralityErdErs.__init__
+      ~LateralityErdErs.fork
+      ~LateralityErdErs.prepare
+      ~LateralityErdErs.timed
+   
+   
+
+   
+   
+   .. rubric:: Attributes
+
+   .. autosummary::
+   
+      ~LateralityErdErs.name
+      ~LateralityErdErs.needs
+   
+   
+
+.. minigallery:: mne_rt.modalities.LateralityErdErs
+   :add-heading: Examples using ``LateralityErdErs``
