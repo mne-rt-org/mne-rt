@@ -8,7 +8,7 @@ What's new
 Version 1.4.0
 --------------
 
-*unreleased*
+*2027-01-02*
 
 Enhancements
 ^^^^^^^^^^^^
