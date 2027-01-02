@@ -13,6 +13,8 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- A :ref:`how-a-session-runs` page: what is prepared before the session, what each window goes through and in
+  which order, the clocks, the end of a run, and what is refused rather than approximated.
 - The spectral modalities take a ``method_kw``, as MNE's ``compute_psd(method_kw=)``: the options of their spectral
   estimate (Welch's ``nperseg``, multitaper's ``bandwidth``, …), refused before the session when the method does not
   take them; :class:`~mne_rt.modalities.Entropy` takes its spectral estimate's as ``psd_method_kw``. Welch on a window

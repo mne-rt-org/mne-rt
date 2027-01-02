@@ -26,6 +26,8 @@ recording played back as a stream.
 Guides
 ------
 
+- :doc:`session`: what happens before, during and after a session, window by
+  window.
 - :doc:`/visualization`: the live viewers, what each shows and when to use it.
 - :doc:`/protocols`: how each window is judged a success, with the formulas.
 - :doc:`/denoising`: the artifact correction methods, with the formulas.
@@ -52,6 +54,7 @@ The project
    :hidden:
    :caption: Guides
 
+   session
    /visualization
    /protocols
    /denoising
