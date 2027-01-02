@@ -13,6 +13,7 @@ Version 1.4.0
 Enhancements
 ^^^^^^^^^^^^
 
+- :ref:`design` and :ref:`citing` pages under Documentation: the rules MNE-RT is built by, and how to cite it.
 - A :ref:`how-a-session-runs` page: what is prepared before the session, what each window goes through and in
   which order, the clocks, the end of a run, and what is refused rather than approximated.
 - The spectral modalities take a ``method_kw``, as MNE's ``compute_psd(method_kw=)``: the options of their spectral

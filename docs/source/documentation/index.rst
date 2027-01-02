@@ -39,6 +39,8 @@ Guides
 The project
 -----------
 
+- :doc:`design`: the rules MNE-RT is built by.
+- :doc:`citing`: how to cite MNE-RT.
 - :doc:`/whats_new`: the changes in each version.
 - :doc:`/roadmap`: what is built, and the larger goals ahead.
 
@@ -67,4 +69,6 @@ The project
    :hidden:
    :caption: The project
 
+   design
+   citing
    /roadmap
