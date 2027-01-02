@@ -108,7 +108,7 @@ autodoc_mock_imports = _MOCK_MODULES
 # Project information
 
 project = 'MNE-RT'
-copyright = '2024-2026, Payam S. Shabestari'
+copyright = '2024-2027, Payam S. Shabestari'
 author = 'Payam S. Shabestari'
 release = '1.3.1'
 
