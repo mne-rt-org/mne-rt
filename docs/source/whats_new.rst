@@ -145,6 +145,9 @@ Enhancements
 Bug fixes
 ^^^^^^^^^
 
+- :class:`~mne_rt.combiners.WeightedSumCombiner` divides by the sum of the weights' absolute values: weights summing to
+  zero gave 0.0 with a wrong warning, and weights summing below zero flipped the combined value's sign. Values change
+  for weights of both signs.
 - A function given ``verbose=`` puts MNE's log level back after the call, as it does MNE-RT's; it used to leave MNE at
   that level for the rest of the process.
 - A window where a modality has no value (``nan``) is recorded as one and left out of the smoothing, the z-score, the
@@ -366,6 +369,8 @@ API changes
 Documentation
 ^^^^^^^^^^^^^
 
+- An example combining two features into one feedback value, with a weighted sum, the distance from baseline and a
+  learned combiner side by side; each combiner's formula is now typeset.
 - A :ref:`roadmap` page: what is built and the larger goals ahead, as a tree.
 - :class:`~mne_rt.RTStream`'s reference lists what a session fills (``nf_data``, ``rewarded_data``, ``window_onsets``, the latencies, ...), with an example; :meth:`~mne_rt.RTStream.save` documents its saved columns and ``disconnect``.
 - Two examples on source space: why source power separates left and right occipital alpha that every electrode mixes, and how many epochs an evoked response needs before its source estimate stands out from the noise.
