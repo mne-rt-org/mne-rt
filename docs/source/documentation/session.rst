@@ -39,6 +39,8 @@ frequency bin at this window length; the options a method is given
 (``method_kw``), tried on noise so that an option the method would refuse
 fails now.
 
+.. _session-two-threads:
+
 Two threads
 -----------
 
